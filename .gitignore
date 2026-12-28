@@ -41,3 +41,6 @@ venv.bak/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# State management state directory
+~/.config/windows-tweaks/

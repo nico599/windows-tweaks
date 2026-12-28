@@ -14,10 +14,12 @@ from ..core.registry import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Registry
 from ..profile import ProfileGenerator
 from ..registry.operations import (
     apply_tweak,
+    cache_current_state,
     load_results,
     query_tweak,
     save_results,
 )
+from ..state import StateManager, TransactionLog
 
 
 def _load_tweaks(config_path: Path) -> List[dict]:
@@ -522,6 +524,101 @@ def profile_interactive():
     click.echo(f"Name: {profile.name}")
     click.echo(f"Selected tweaks: {len(profile.selected_tweak_ids)}")
     click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
+
+
+@main.group()
+def state():
+    """Manage state snapshots, cache, and audit logs."""
+    pass
+
+
+@state.command()
+@click.option(
+    "-r",
+    "--retention-days",
+    type=int,
+    default=30,
+    help="Number of days to retain backups and logs (default: 30)",
+)
+def cleanup(retention_days: int):
+    """Remove backups and logs older than retention_days."""
+    sm = StateManager(retention_days=retention_days)
+    removed_backups = sm.cleanup_old_backups()
+    removed_logs = sm.cleanup_old_logs()
+
+    click.echo(f"Cleanup complete:")
+    click.echo(f"  Backups removed: {removed_backups}")
+    click.echo(f"  Logs removed: {removed_logs}")
+
+
+@state.command("list-backups")
+def list_backups():
+    """List all state backup directories."""
+    sm = StateManager()
+    backups = sm.list_backups()
+
+    if not backups:
+        click.echo("No backups found.")
+        return
+
+    click.echo(f"Found {len(backups)} backups:\n")
+    for b in backups:
+        click.echo(f"  [{b['timestamp']}] {b['path']}")
+        click.echo(f"      Files: {', '.join(b['files'])}")
+
+
+@state.command("restore")
+@click.argument("backup_path")
+def restore_backup(backup_path: str):
+    """Restore state from a backup directory."""
+    sm = StateManager()
+    if sm.restore(backup_path):
+        click.echo(f"Successfully restored from {backup_path}")
+    else:
+        click.echo(f"Failed to restore from {backup_path}", err=True)
+
+
+@state.command("logs")
+@click.option(
+    "-n",
+    "--limit",
+    type=int,
+    default=10,
+    help="Limit number of log lines to show (default: 10)",
+)
+def view_logs(limit: int):
+    """View recent transaction logs."""
+    sm = StateManager()
+    log_files = sm.list_logs()
+
+    if not log_files:
+        click.echo("No log files found.")
+        return
+
+    click.echo(f"Found {len(log_files)} log files:\n")
+    for log_file in log_files[:5]:  # Show first 5
+        click.echo(f"  {log_file}")
+
+    # Show last N lines from the most recent log
+    if log_files:
+        latest = sorted(log_files)[-1]
+        try:
+            with open(latest, "r", encoding="utf-8") as f:
+                lines = f.readlines()
+            click.echo(f"\nLast {min(limit, len(lines))} entries from {latest}:")
+            for line in lines[-limit:]:
+                entry = json.loads(line)
+                click.echo(f"  [{entry['timestamp']}] {entry['operation']} - {entry['status']}")
+        except (json.JSONDecodeError, IOError):
+            click.echo("Failed to read log file.", err=True)
+
+
+@state.command("cache-clear")
+def clear_cache():
+    """Clear all cached state."""
+    sm = StateManager()
+    removed = sm.clear_cache()
+    click.echo(f"Cleared {len(removed)} cache files.")
 
 
 if __name__ == "__main__":
