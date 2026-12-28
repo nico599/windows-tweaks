@@ -20,7 +20,12 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install -e ".[dev]"
+          # Install core dependencies (cross-platform)
+          pip install "PyYAML>=6.0" "click>=8.0"
+          # Install dev tooling
+          pip install "pytest>=7.0" "pytest-cov>=4.0" "black>=23.0" "flake8>=6.0"
+          # pywin32 is Windows-only; install if available, otherwise skip gracefully
+          pip install "pywin32>=305" || echo "WARNING: pywin32 not installed (Windows-only package)"
 
       - name: Run tests
         run: pytest tests/ -v
