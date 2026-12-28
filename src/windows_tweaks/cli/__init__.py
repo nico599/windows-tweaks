@@ -72,6 +72,18 @@ def main():
     type=click.Path(),
     help="Save results to JSON file (optional)",
 )
+def help():
+    """Show usage information and available commands."""
+    main.help()
+
+
+@main.command()
+def version():
+    """Print the version of wintweaks."""
+    click.echo("wintweaks 0.1.0")
+
+
+@main.command()
 def query(config: str, output: Optional[str]):
     """Query current values of all defined tweaks."""
     config_path = Path(config)
@@ -180,6 +192,49 @@ def load(profile_path: str):
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description} ({r.status.value})")
+
+
+@main.command()
+@click.option(
+    "-b",
+    "--branch",
+    type=click.Choice(["main", "dev"]),
+    default="dev",
+    help="Branch to update from (default: dev)",
+)
+def update(branch: str):
+    """Update wintweaks from a Git branch using auto-update mechanism."""
+    from ..update import UpdateError, check_for_updates, update
+
+    # Check for updates first
+    status = check_for_updates(branch)
+
+    if not status.get("has_remote"):
+        click.echo("No remote repository configured. Cannot check for updates.", err=True)
+        return
+
+    if status.get("error"):
+        click.echo(f"Error checking for updates: {status['error']}", err=True)
+        return
+
+    if not status.get("update_available"):
+        click.echo(f"You are already up to date on branch '{branch}'.")
+        return
+
+    click.echo(f"Update available! Current: {status.get('local_commit')[:8]} -> Remote: {status.get('remote_commit')[:8]}")
+    confirm = click.confirm("Proceed with update? This will replace the installed package.")
+    if not confirm:
+        click.echo("Update cancelled.")
+        return
+
+    try:
+        success = update(branch)
+        if success:
+            click.echo("Update completed successfully!")
+        else:
+            click.echo("Update failed.", err=True)
+    except UpdateError as e:
+        click.echo(f"Update error: {e}", err=True)
 
 
 @main.command()

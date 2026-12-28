@@ -22,6 +22,29 @@ pip install -e .
 
 > **Note:** This tool is designed for **Windows 10/11**. Registry and Group Policy operations require Windows-specific APIs. Development can occur on any platform, but execution requires Windows.
 
+### Dependencies & Requirements
+
+- **Python 3.9+** — Required for the core functionality. Download from [python.org](https://www.python.org/downloads/) if not already installed. Make sure "Add Python to PATH" is checked during installation.
+- **pip (Python package manager)** — Comes bundled with Python 3.4+. Verify with `python --version` and `pip --version`. If missing, install via `get-pip.py` or your system package manager.
+- **pywin32 (>=305)** — Provides access to Windows Registry API via `ctypes.windll`. Install with: `pip install pywin32`
+- **PyYAML (>=6.0)** — Used for parsing tweak configuration files. Install with: `pip install pyyaml`
+- **click (>=8.0)** — CLI framework. Install with: `pip install click`
+- **Administrator privileges** — Required for applying registry changes, modifying Group Policy, and running GPO operations. On Windows, run the command prompt or PowerShell as Administrator before executing `wintweaks apply`, `wintweaks gpo_apply`, etc.
+
+### Auto-Update
+
+Keep your tool up to date using Git-based auto-update:
+
+```bash
+# Update from main branch (stable)
+wintweaks update --branch main
+
+# Update from dev branch (latest features)
+wintweaks update --branch dev
+```
+
+The update mechanism uses `git clone` to fetch the latest code and replaces the installed package. Always back up your current configuration before updating.
+
 ## Usage
 
 ### Query Current Settings
