@@ -1,0 +1,444 @@
+"""AppX package management for Windows 11 bloatware removal.
+
+This module provides functionality to list, query, and remove unnecessary
+Windows AppX packages (bloatware) while preserving gaming-related packages
+like Xbox Game Bar and Game Mode support.
+"""
+
+import subprocess
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import List, Optional
+
+
+class PackageStatus(Enum):
+    """Status of an AppX package operation."""
+    INSTALLED = "installed"
+    REMOVED = "removed"
+    FAILED = "failed"
+    NOT_FOUND = "not_found"
+
+
+@dataclass
+class AppxPackage:
+    """Represents a Windows AppX package."""
+    name: str
+    publisher: str
+    family: str
+    version: str
+    install_location: str
+    is_system: bool
+    is_non_business: bool
+    architecture: str
+    status: PackageStatus = PackageStatus.INSTALLED
+    error: Optional[str] = None
+
+    def __str__(self) -> str:
+        return (
+            f"{self.name} | {self.publisher} | "
+            f"{self.family} | v{self.version}"
+        )
+
+
+class AppxManager:
+    """Manages Windows AppX packages via PowerShell."""
+
+    # Packages to preserve - gaming-related features
+    PRESERVE_PACKAGES = [
+        "Microsoft.XboxApp",
+        "Microsoft.XboxGameCallableUI",
+        "Microsoft.XboxGamingOverlay",
+        "Microsoft.XboxIdentityProvider",
+        "Microsoft.XboxSpeechToTextOverlay",
+        "Microsoft.GamingApp",
+        "Microsoft.GamingApp.StorePurchaseApp",
+        "Microsoft.Kinect.UWP",
+        "Microsoft.Windows.GPUPerfOverlay",
+        "Microsoft.Windows.GPUPerfOverlayTelemetry",
+        "Microsoft.Windows.XGpuPerfOverlay",
+    ]
+
+    # Known bloatware packages to target for removal
+    BLOATWARE_PACKAGES = [
+        {
+            "name": "Microsoft.Windows.WebExperiencePack",
+            "family": "8wekyb3d8bbwe!Windows.WebExperiencePack_8wekyb3d8bbwe!",
+            "description": "Windows Web Experience Pack (Settings app)",
+        },
+        {
+            "name": "Microsoft.MicrosoftSolitaireCollection",
+            "family": "8wekyb3d8bbwe!1ngwekym3d8w!Microsoft.SolitaireCollection_8wekyb3d8bbwe!",
+            "description": "Microsoft Solitaire Collection",
+        },
+        {
+            "name": "Microsoft.BingNews",
+            "family": "8wekyb3d8bbwe!Microsoft.BingNews_8wekyb3d8bbwe!",
+            "description": "Bing News",
+        },
+        {
+            "name": "Microsoft.BingSports",
+            "family": "8wekyb3d8bbwe!Microsoft.BingSports_8wekyb3d8bbwe!",
+            "description": "Bing Sports",
+        },
+        {
+            "name": "Microsoft.MicrosoftOfficeHub",
+            "family": "8wekyb3d8bbwe!Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe!",
+            "description": "Microsoft Office Hub",
+        },
+        {
+            "name": "Microsoft.WindowsAlarms",
+            "family": "8wekyb3d8bbwe!Microsoft.Windows.AlarmsClock_8wekyb3d8bbwe!",
+            "description": "Windows Alarms & Clock",
+        },
+        {
+            "name": "Microsoft.WindowsCalendar",
+            "family": "8wekyb3d8bbwe!Microsoft.Windows.Calendar_8wekyb3d8bbwe!",
+            "description": "Windows Calendar",
+        },
+        {
+            "name": "Microsoft.WindowsCamera",
+            "family": "8wekyb3d8bbwe!Microsoft.Windows.CameraCaptureManager_8wekyb3d8bbwe!",
+            "description": "Windows Camera",
+        },
+        {
+            "name": "Microsoft.WindowsFeedbackHub",
+            "family": "8wekyb3d8bbwe!Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe!",
+            "description": "Windows Feedback Hub",
+        },
+        {
+            "name": "Microsoft.GetHelp",
+            "family": "8wekyb3d8bbwe!Microsoft.GetHelp_8wekyb3d8bbwe!",
+            "description": "Get Help app",
+        },
+        {
+            "name": "Microsoft.WindowsMaps",
+            "family": "8wekyb3d8bbwe!Microsoft.WindowsMaps_8wekyb3d8bbwe!",
+            "description": "Windows Maps",
+        },
+        {
+            "name": "Microsoft.WindowsStore",
+            "family": "8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe!",
+            "description": "Microsoft Store (system - do not remove)",
+        },
+        {
+            "name": "Microsoft.XboxGameCallableUI",
+            "family": "8wekyb3d8bbwe!Microsoft.XboxGameCallableUI_8wekyb3d8bbwe!",
+            "description": "Xbox Game Callable UI (preserve for Game Mode)",
+        },
+    ]
+
+    def __init__(self, use_powershell: bool = True):
+        """Initialize the AppX manager.
+
+        Args:
+            use_powershell: Whether to use PowerShell for operations.
+                Defaults to True. Set to False to use winget instead.
+        """
+        self.use_powershell = use_powershell
+
+    def _run_command(self, command: str) -> subprocess.CompletedProcess:
+        """Run a PowerShell command and return the result."""
+        try:
+            result = subprocess.run(
+                ["powershell", "-Command", command],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            return result
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(
+                ["powershell"],
+                returncode=-1,
+                stdout="",
+                stderr="Command timed out after 60 seconds",
+            )
+
+    def list_all_packages(self) -> List[AppxPackage]:
+        """List all installed AppX packages.
+
+        Returns:
+            List of AppxPackage objects for all installed packages.
+        """
+        packages = []
+        if not self.use_powershell:
+            return packages
+
+        result = self._run_command(
+            "Get-AppxPackage -AllUsers | Select-Object "
+            "Name, Publisher, FamilyName, Version, InstallLocation, "
+            "IsSystemPackage, IsNonBusiness, Architecture"
+        )
+
+        if result.returncode != 0:
+            return packages
+
+        lines = result.stdout.strip().split("\n")
+        for line in lines[1:]:  # Skip header
+            parts = line.split("|")
+            if len(parts) >= 8:
+                packages.append(
+                    AppxPackage(
+                        name=parts[0].strip(),
+                        publisher=parts[1].strip(),
+                        family=parts[2].strip(),
+                        version=parts[3].strip(),
+                        install_location=parts[4].strip(),
+                        is_system=parts[5].strip().lower() == "true",
+                        is_non_business=parts[6].strip().lower() == "true",
+                        architecture=parts[7].strip(),
+                    )
+                )
+
+        return packages
+
+    def list_bloatware_packages(self) -> List[AppxPackage]:
+        """List bloatware packages that can be safely removed.
+
+        Returns:
+            List of AppxPackage objects for removable bloatware packages.
+        """
+        all_packages = self.list_all_packages()
+        bloatware = []
+
+        for pkg in all_packages:
+            # Skip system-critical packages
+            if pkg.is_system and "Microsoft.Store" in pkg.name:
+                continue
+
+            # Check if package name matches known bloatware
+            is_bloatware = False
+            for bloat in self.BLOATWARE_PACKAGES:
+                if (
+                    bloat["name"] in pkg.name
+                    or bloat["family"] in pkg.family
+                ):
+                    is_bloatware = True
+                    break
+
+            # Skip gaming-related packages
+            if any(preserve in pkg.name for preserve in self.PRESERVE_PACKAGES):
+                continue
+
+            if is_bloatware:
+                bloatware.append(pkg)
+
+        return bloatware
+
+    def remove_package(self, package_name: str) -> AppxPackage:
+        """Remove a specific AppX package.
+
+        Args:
+            package_name: The name of the package to remove.
+
+        Returns:
+            AppxPackage object with updated status.
+        """
+        result = self._run_command(
+            f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
+            "Remove-AppxPackage -AllUsers"
+        )
+
+        if result.returncode == 0:
+            return AppxPackage(
+                name=package_name,
+                publisher="",
+                family="",
+                version="",
+                install_location="",
+                is_system=False,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.REMOVED,
+            )
+        else:
+            return AppxPackage(
+                name=package_name,
+                publisher="",
+                family="",
+                version="",
+                install_location="",
+                is_system=False,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.FAILED,
+                error=result.stderr.strip() or f"Return code {result.returncode}",
+            )
+
+    def remove_bloatware(self) -> List[AppxPackage]:
+        """Remove all identified bloatware packages.
+
+        Returns:
+            List of AppxPackage objects showing removal results.
+        """
+        results = []
+        bloatware = self.list_bloatware_packages()
+
+        for pkg in bloatware:
+            result = self.remove_package(pkg.name)
+            results.append(result)
+
+        return results
+
+    def remove_by_family(self, family_name: str) -> AppxPackage:
+        """Remove a package by its family name.
+
+        Args:
+            family_name: The family name of the package to remove.
+
+        Returns:
+            AppxPackage object with updated status.
+        """
+        result = self._run_command(
+            f"Get-AppxPackage -Name '{family_name}' -AllUsers | "
+            "Remove-AppxPackage -AllUsers"
+        )
+
+        if result.returncode == 0:
+            return AppxPackage(
+                name=family_name,
+                publisher="",
+                family=family_name,
+                version="",
+                install_location="",
+                is_system=False,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.REMOVED,
+            )
+        else:
+            return AppxPackage(
+                name=family_name,
+                publisher="",
+                family=family_name,
+                version="",
+                install_location="",
+                is_system=False,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.FAILED,
+                error=result.stderr.strip() or f"Return code {result.returncode}",
+            )
+
+    def remove_all_bloatware(self) -> List[AppxPackage]:
+        """Remove all bloatware packages in one operation.
+
+        Returns:
+            List of AppxPackage objects showing removal results.
+        """
+        results = []
+        bloatware = self.list_bloatware_packages()
+
+        for pkg in bloatware:
+            result = self.remove_package(pkg.name)
+            results.append(result)
+
+        return results
+
+    def get_package_info(self, package_name: str) -> Optional[AppxPackage]:
+        """Get detailed information about a specific package.
+
+        Args:
+            package_name: The name of the package to query.
+
+        Returns:
+            AppxPackage object or None if not found.
+        """
+        result = self._run_command(
+            f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
+            "Select-Object Name, Publisher, FamilyName, Version, "
+            "InstallLocation, IsSystemPackage, IsNonBusiness, Architecture"
+        )
+
+        if result.returncode != 0 or not result.stdout.strip():
+            return None
+
+        lines = result.stdout.strip().split("\n")
+        for line in lines[1:]:  # Skip header
+            parts = line.split("|")
+            if len(parts) >= 8:
+                return AppxPackage(
+                    name=parts[0].strip(),
+                    publisher=parts[1].strip(),
+                    family=parts[2].strip(),
+                    version=parts[3].strip(),
+                    install_location=parts[4].strip(),
+                    is_system=parts[5].strip().lower() == "true",
+                    is_non_business=parts[6].strip().lower() == "true",
+                    architecture=parts[7].strip(),
+                )
+
+        return None
+
+
+def main():
+    """CLI entry point for AppX management."""
+    import click
+
+    @click.group()
+    def cli():
+        """Windows AppX package manager for bloatware removal."""
+        pass
+
+    @cli.command()
+    def list_all():
+        """List all installed AppX packages."""
+        manager = AppxManager()
+        packages = manager.list_all_packages()
+
+        if not packages:
+            click.echo("No AppX packages found.")
+            return
+
+        click.echo(f"Found {len(packages)} AppX packages:\n")
+        for pkg in packages:
+            click.echo(f"[{'SYS' if pkg.is_system else 'USR'}] {pkg}")
+
+    @cli.command()
+    def list_bloatware():
+        """List bloatware packages that can be removed."""
+        manager = AppxManager()
+        bloatware = manager.list_bloatware_packages()
+
+        if not bloatware:
+            click.echo("No removable bloatware packages found.")
+            return
+
+        click.echo(f"Found {len(bloatware)} bloatware packages:\n")
+        for pkg in bloatware:
+            click.echo(f"[REMOVABLE] {pkg}")
+
+    @cli.command()
+    def remove_all():
+        """Remove all identified bloatware packages."""
+        manager = AppxManager()
+        results = manager.remove_all_bloatware()
+
+        removed = sum(1 for r in results if r.status == PackageStatus.REMOVED)
+        failed = sum(1 for r in results if r.status == PackageStatus.FAILED)
+
+        click.echo(f"\nRemoval complete:")
+        click.echo(f"  Removed: {removed}")
+        click.echo(f"  Failed: {failed}")
+
+        for r in results:
+            if r.status == PackageStatus.FAILED:
+                click.echo(f"  [!] {r.name}: {r.error}")
+
+    @cli.command()
+    @click.argument("package_name")
+    def remove(package_name: str):
+        """Remove a specific AppX package."""
+        manager = AppxManager()
+        result = manager.remove_package(package_name)
+
+        if result.status == PackageStatus.REMOVED:
+            click.echo(f"Successfully removed: {result.name}")
+        else:
+            click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,528 @@
+"""Command-line interface for Windows Tweaks."""
+
+import json
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+import click
+import yaml
+
+from ..appx import AppxManager, PackageStatus
+from ..core.gpo import GroupPolicy, PolicyError, TweakResult
+from ..core.registry import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Registry
+from ..profile import ProfileGenerator
+from ..registry.operations import (
+    apply_tweak,
+    load_results,
+    query_tweak,
+    save_results,
+)
+
+
+def _load_tweaks(config_path: Path) -> List[dict]:
+    """Load tweaks from YAML config."""
+    with open(config_path, "r", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    return data.get("tweaks", [])
+
+
+def _registry_for_hive(hive_name: str) -> Registry:
+    """Get a Registry instance for the specified hive."""
+    if hive_name == "HKEY_CURRENT_USER":
+        return Registry(HKEY_CURRENT_USER)
+    return Registry(HKEY_LOCAL_MACHINE)
+
+
+def _make_tweak(tweak_def: dict) -> RegistryTweak:
+    """Convert a YAML tweak definition into a RegistryTweak object."""
+    hive_name = tweak_def.get("hive", "HKEY_LOCAL_MACHINE")
+    hive_value = getattr(Registry, hive_name, HKEY_LOCAL_MACHINE)
+    return RegistryTweak(
+        id=tweak_def["id"],
+        description=tweak_def["description"],
+        category=tweak_def.get("category", "uncategorized"),
+        hive=hive_value,
+        subkey=tweak_def["subkey"],
+        values=tweak_def.get("values", []),
+        note=tweak_def.get("note"),
+    )
+
+
+@click.group()
+@click.version_option(version="0.1.0", prog_name="wintweaks")
+def main():
+    """Windows 11 privacy and security hardening tool."""
+    pass
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    help="Save results to JSON file (optional)",
+)
+def query(config: str, output: Optional[str]):
+    """Query current values of all defined tweaks."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    click.echo(f"Querying {len(tweaks)} tweaks from {config_path}...")
+    results = []
+
+    for tweak in tweaks:
+        registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
+        result = query_tweak(_make_tweak(tweak))
+        results.append(result)
+
+    # Print summary
+    applied = sum(1 for r in results if r.status.value == "applied")
+    skipped = sum(1 for r in results if r.status.value == "already_set")
+    failed = sum(1 for r in results if r.status.value == "failed")
+
+    click.echo("\n=== Query Results ===")
+    click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
+
+    for r in results:
+        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+            r.status.value, "[?]"
+        )
+        click.echo(f"{status_icon} {r.id}: {r.description}")
+        if r.error:
+            click.echo(f"     Error: {r.error}")
+
+    # Save to file if requested
+    if output:
+        out_path = Path(output)
+        save_results(results, out_path)
+        click.echo(f"\nResults saved to {out_path}")
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    help="Save results to JSON file (optional)",
+)
+@click.option(
+    "-d",
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Preview changes without applying them",
+)
+def apply(config: str, output: Optional[str], dry_run: bool):
+    """Apply all defined tweaks to the system."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    if not dry_run:
+        click.echo("Applying tweaks... (requires admin privileges)")
+    else:
+        click.echo("DRY RUN: Previewing changes without applying")
+
+    results = []
+    for tweak in tweaks:
+        registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
+        result = apply_tweak(_make_tweak(tweak))
+        results.append(result)
+
+    # Print summary
+    applied = sum(1 for r in results if r.status.value == "applied")
+    skipped = sum(1 for r in results if r.status.value == "already_set")
+    failed = sum(1 for r in results if r.status.value == "failed")
+
+    click.echo("\n=== Apply Results ===")
+    click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
+
+    for r in results:
+        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+            r.status.value, "[?]"
+        )
+        click.echo(f"{status_icon} {r.id}: {r.description}")
+        if r.error:
+            click.echo(f"     Error: {r.error}")
+
+    # Save to file if requested
+    if output:
+        out_path = Path(output)
+        save_results(results, out_path)
+        click.echo(f"\nResults saved to {out_path}")
+
+
+@main.command()
+@click.argument("profile_path", type=click.Path(exists=True))
+def load(profile_path: str):
+    """Load a previously saved tweak results profile."""
+    results = load_results(Path(profile_path))
+    click.echo(f"Loaded {len(results)} results from {profile_path}")
+
+    for r in results:
+        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+            r.status.value, "[?]"
+        )
+        click.echo(f"{status_icon} {r.id}: {r.description} ({r.status.value})")
+
+
+@main.command()
+@click.argument("output_path", type=click.Path())
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+def save(config: str, output_path: str):
+    """Save current tweak state to a profile file."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    results = []
+    for tweak in tweaks:
+        registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
+        result = query_tweak(_make_tweak(tweak))
+        results.append(result)
+
+    out_path = Path(output_path)
+    save_results(results, out_path)
+    click.echo(f"Saved current tweak state to {out_path}")
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    help="Save results to JSON file (optional)",
+)
+@click.option(
+    "-g",
+    "--group",
+    type=click.Choice(["privacy", "security", "performance"]),
+    help="Filter tweaks by category",
+)
+def gpo(config: str, output: Optional[str], group: Optional[str]):
+    """Query Group Policy settings for defined tweaks."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    # Filter by category if specified
+    if group:
+        tweaks = [t for t in tweaks if t.get("category") == group]
+
+    click.echo(f"Querying GPO settings for {len(tweaks)} tweaks...")
+    gpo_obj = GroupPolicy(use_powershell=True)
+
+    results = []
+    for tweak in tweaks:
+        setting = gpo_obj.get_effective_policy(tweak["id"])
+        result = TweakResult(
+            id=tweak["id"],
+            description=tweak["description"],
+            status="applied" if setting else "not_set",
+            current_value=setting.value if setting else None,
+            hive=tweak.get("hive", ""),
+            subkey=tweak.get("subkey", ""),
+        )
+        results.append(result)
+
+    applied = sum(1 for r in results if r.status == "applied")
+    not_set = sum(1 for r in results if r.status == "not_set")
+
+    click.echo("\n=== GPO Query Results ===")
+    click.echo(f"Total: {len(results)} | Applied: {applied} | Not set: {not_set}")
+
+    for r in results:
+        status_icon = {"applied": "[OK]", "not_set": "[ ]"}.get(r.status, "[?]")
+        click.echo(f"{status_icon} {r.id}: {r.description}")
+        if r.current_value is not None:
+            click.echo(f"     Current value: {r.current_value}")
+
+    # Save to file if requested
+    if output:
+        out_path = Path(output)
+        save_results(results, out_path)
+        click.echo(f"\nResults saved to {out_path}")
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-g",
+    "--group",
+    type=click.Choice(["privacy", "security", "performance"]),
+    help="Filter tweaks by category",
+)
+def gpo_apply(config: str, group: Optional[str]):
+    """Apply Group Policy settings for defined tweaks."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    if not group:
+        click.echo("Applying GPO settings... (requires admin privileges)")
+    else:
+        click.echo(f"Applying GPO settings for {group} category...")
+
+    gpo_obj = GroupPolicy(use_powershell=True)
+    results = []
+
+    for tweak in tweaks:
+        if group and tweak.get("category") != group:
+            continue
+
+        result = TweakResult(
+            id=tweak["id"],
+            description=tweak["description"],
+            status="pending",
+            hive=tweak.get("hive", ""),
+            subkey=tweak.get("subkey", ""),
+        )
+
+        try:
+            # Try to modify via GPO
+            success = gpo_obj.modify_setting(
+                0,
+                f"HKLM\\{tweak['subkey']}",
+                tweak["values"][0]["value"],
+                str(tweak["values"][0].get("type", "DWord")),
+            )
+            if success:
+                result.status = "applied"
+                result.desired_value = tweak["values"][0]["value"]
+            else:
+                result.status = "failed"
+                result.error = "GPO modification failed"
+        except PolicyError as e:
+            result.status = "failed"
+            result.error = str(e)
+
+        results.append(result)
+
+    applied = sum(1 for r in results if r.status == "applied")
+    failed = sum(1 for r in results if r.status == "failed")
+
+    click.echo("\n=== GPO Apply Results ===")
+    click.echo(f"Total: {len(results)} | Applied: {applied} | Failed: {failed}")
+
+    for r in results:
+        status_icon = {"applied": "[OK]", "failed": "[!]"}.get(r.status, "[?]")
+        click.echo(f"{status_icon} {r.id}: {r.description}")
+        if r.error:
+            click.echo(f"     Error: {r.error}")
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+def gpo_report(config: str):
+    """Generate a Group Policy report using gpresult."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    click.echo("Generating policy report...")
+    gpo_obj = GroupPolicy(use_powershell=True)
+
+    try:
+        report = gpo_obj.get_policy_report()
+        click.echo("\n=== Policy Report Generated ===")
+        click.echo(report)
+    except PolicyError as e:
+        click.echo(f"Error generating report: {e}", err=True)
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-g",
+    "--group",
+    type=click.Choice(["privacy", "security", "performance"]),
+    help="Filter tweaks by category",
+)
+def gpo_registry(config: str, group: Optional[str]):
+    """Enumerate all registry-based policies under SOFTWARE\\Policies."""
+    config_path = Path(config)
+    tweaks = _load_tweaks(config_path)
+
+    if not group:
+        click.echo("Enumerating registry policies...")
+    else:
+        click.echo(f"Enumerating registry policies for {group} category...")
+
+    gpo_obj = GroupPolicy(use_powershell=True)
+    settings = gpo_obj.query_registry_policies()
+
+    click.echo(f"\nFound {len(settings)} registry policy entries:")
+
+    # Filter to show only relevant policies
+    if group:
+        relevant_paths = [
+            f"HKLM\\{t['subkey']}"
+            for t in tweaks
+            if t.get("category") == group
+        ]
+        settings = [
+            s
+            for s in settings
+            if any(s.path.endswith(p) for p in relevant_paths)
+        ]
+
+    for s in settings:
+        click.echo(f"  {s.path}")
+        click.echo(f"    Name: {s.name}")
+        click.echo(f"    Value: {s.value}")
+
+
+@main.command()
+def appx_list_all():
+    """List all installed AppX packages."""
+    manager = AppxManager()
+    packages = manager.list_all_packages()
+
+    if not packages:
+        click.echo("No AppX packages found.")
+        return
+
+    click.echo(f"Found {len(packages)} AppX packages:\n")
+    for pkg in packages:
+        marker = "SYS" if pkg.is_system else "USR"
+        click.echo(f"[{marker}] {pkg.name} | {pkg.publisher} | v{pkg.version}")
+
+
+@main.command()
+def appx_list_bloatware():
+    """List bloatware packages that can be removed."""
+    manager = AppxManager()
+    bloatware = manager.list_bloatware_packages()
+
+    if not bloatware:
+        click.echo("No removable bloatware packages found.")
+        return
+
+    click.echo(f"Found {len(bloatware)} bloatware packages:\n")
+    for pkg in bloatware:
+        click.echo(f"[REMOVABLE] {pkg.name} | {pkg.description}")
+
+
+@main.command()
+def appx_remove_all():
+    """Remove all identified bloatware packages."""
+    manager = AppxManager()
+    results = manager.remove_all_bloatware()
+
+    removed = sum(1 for r in results if r.status == PackageStatus.REMOVED)
+    failed = sum(1 for r in results if r.status == PackageStatus.FAILED)
+
+    click.echo(f"\nRemoval complete:")
+    click.echo(f"  Removed: {removed}")
+    click.echo(f"  Failed: {failed}")
+
+    for r in results:
+        if r.status == PackageStatus.FAILED:
+            click.echo(f"  [!] {r.name}: {r.error}")
+
+
+@main.command()
+@click.argument("package_name")
+def appx_remove(package_name: str):
+    """Remove a specific AppX package."""
+    manager = AppxManager()
+    result = manager.remove_package(package_name)
+
+    if result.status == PackageStatus.REMOVED:
+        click.echo(f"Successfully removed: {result.name}")
+    else:
+        click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+
+
+@main.command()
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    help="Save profile to JSON file (optional)",
+)
+def profile_generate(output: Optional[str]):
+    """Generate a tailored profile based on user preferences."""
+    generator = ProfileGenerator()
+
+    # Non-interactive mode: use defaults
+    profile = generator.generate_profile(
+        name="Custom Profile",
+        description="Generated from CLI wizard",
+    )
+
+    click.echo(f"\nGenerated profile: {profile.name}")
+    click.echo(f"Selected tweaks ({len(profile.selected_tweak_ids)}):")
+    for tweak_id in profile.selected_tweak_ids:
+        click.echo(f"  - {tweak_id}")
+
+    if profile.excluded_tweak_ids:
+        click.echo(f"\nExcluded tweaks ({len(profile.excluded_tweak_ids)}):")
+        for tweak_id in profile.excluded_tweak_ids:
+            click.echo(f"  - {tweak_id}")
+
+    # Save to file if requested
+    if output:
+        out_path = Path(output)
+        import json
+
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(profile.to_dict(), f, indent=2)
+        click.echo(f"\nProfile saved to {out_path}")
+
+
+@main.command()
+def profile_interactive():
+    """Run the interactive profile wizard."""
+    generator = ProfileGenerator()
+    profile = generator.interactive_generate()
+
+    click.echo("\nProfile generated successfully!")
+    click.echo(f"Name: {profile.name}")
+    click.echo(f"Selected tweaks: {len(profile.selected_tweak_ids)}")
+    click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
+
+
+if __name__ == "__main__":
+    main()

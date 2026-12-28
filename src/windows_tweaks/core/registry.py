@@ -1,0 +1,319 @@
+"""Registry operations for Windows system hardening."""
+
+import ctypes
+import ctypes.wintypes
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+
+# Registry constants
+HKEY_LOCAL_MACHINE = 0x80000000
+HKEY_CURRENT_USER = 0x80000001
+HKEY_CLASSES_ROOT = 0x80000000 | 0x80000001
+HKEY_USERS = 0x80000002
+HKEY_CURRENT_CONFIG = 0x80000003
+HKEY_DYN_DATA = 0x80000006
+
+REG_NONE = 0
+REG_SZ = 1
+REG_EXPAND_SZ = 2
+REG_BINARY = 3
+REG_DWORD = 4
+REG_QWORD = 11
+
+
+class RegistryError(Exception):
+    """Base exception for registry operations."""
+    pass
+
+
+class RegistryKeyNotFoundError(RegistryError):
+    """Raised when a registry key does not exist."""
+    pass
+
+
+class RegistryPermissionError(RegistryError):
+    """Raised when registry access is denied."""
+    pass
+
+
+@dataclass
+class RegistryValue:
+    """Represents a registry value."""
+    name: str
+    data: Any
+    vtype: int
+
+
+@dataclass
+class RegistrySubkey:
+    """Represents a subkey within a registry key."""
+    name: str
+    path: str
+
+
+class Registry:
+    """Wrapper for Windows Registry operations using ctypes."""
+
+    def __init__(self, hive: int = HKEY_LOCAL_MACHINE):
+        self.hive = hive
+        self._kernel32 = ctypes.windll.kernel32
+
+    def _open_key(self, subkey: str, options: int = 0) -> Optional[int]:
+        """Open a registry key. Returns key handle or None on failure."""
+        full_path = f"{self.hive}\\{subkey}"
+        return self._kernel32.RegOpenKeyExW(
+            self.hive,
+            subkey.encode("utf-16-le"),
+            0,
+            options,
+        )
+
+    def _close_key(self, key_handle: int) -> None:
+        """Close a registry key handle."""
+        if key_handle != 0:
+            self._kernel32.RegCloseKey(key_handle)
+
+    def _query_value(
+        self,
+        key_handle: int,
+        value_name: str,
+    ) -> Optional[RegistryValue]:
+        """Query a registry value. Returns value or None if not found."""
+        size = 0
+        # First call to get required size
+        if not self._kernel32.RegQueryValueExW(
+            key_handle,
+            value_name.encode("utf-16-le"),
+            None,
+            None,
+            None,
+            ctypes.byref(size),
+        ):
+            return None
+
+        buffer = ctypes.create_unicode_buffer(size)
+        data_type = REG_NONE
+        actual_size = size
+
+        if self._kernel32.RegQueryValueExW(
+            key_handle,
+            value_name.encode("utf-16-le"),
+            None,
+            ctypes.byref(data_type),
+            buffer,
+            ctypes.byref(actual_size),
+        ):
+            return RegistryValue(value_name, buffer.value, data_type)
+        return None
+
+    def _query_subkeys(self, key_handle: int) -> List[RegistrySubkey]:
+        """Query all subkeys under a registry key."""
+        subkeys = []
+        index = 0
+        while True:
+            name_size = ctypes.c_ulong(0)
+            if not self._kernel32.RegEnumKeyExW(
+                key_handle,
+                index,
+                None,
+                None,
+                None,
+                None,
+                None,
+                ctypes.byref(name_size),
+            ):
+                break
+
+            name_buffer = ctypes.create_unicode_buffer(name_size.value)
+            last_write = ctypes.c_filetime()
+
+            if self._kernel32.RegEnumKeyExW(
+                key_handle,
+                index,
+                name_buffer,
+                ctypes.byref(name_size),
+                None,
+                None,
+                ctypes.byref(last_write),
+                None,
+            ):
+                subkeys.append(RegistrySubkey(name_buffer.value, ""))
+
+            index += 1
+
+        return subkeys
+
+    def _set_value(
+        self,
+        key_handle: int,
+        value_name: str,
+        data: Any,
+        vtype: int = REG_SZ,
+    ) -> bool:
+        """Set a registry value. Returns True on success."""
+        if isinstance(data, bool):
+            data = int(data)
+            vtype = REG_DWORD
+        elif isinstance(data, (int, float)):
+            vtype = REG_DWORD
+
+        encoded = data.encode("utf-16-le") if isinstance(data, str) else data
+        return self._kernel32.RegSetValueExW(
+            key_handle,
+            value_name.encode("utf-16-le"),
+            0,
+            vtype,
+            encoded,
+            len(encoded),
+        )
+
+    def _create_key(self, subkey: str, options: int = 0) -> bool:
+        """Create a registry key. Returns True on success."""
+        full_path = f"{self.hive}\\{subkey}"
+        return self._kernel32.RegCreateKeyExW(
+            self.hive,
+            subkey.encode("utf-16-le"),
+            0,
+            None,
+            0,
+            options,
+            None,
+            None,
+            None,
+        )
+
+    def get_value(self, subkey: str, value_name: str) -> Optional[RegistryValue]:
+        """Get a registry value. Returns None if key or value not found."""
+        key_handle = self._open_key(subkey)
+        if key_handle is None:
+            return None
+        try:
+            return self._query_value(key_handle, value_name)
+        finally:
+            self._close_key(key_handle)
+
+    def get_all_values(self, subkey: str) -> Dict[str, RegistryValue]:
+        """Get all values under a registry key."""
+        result = {}
+        key_handle = self._open_key(subkey)
+        if key_handle is None:
+            return result
+        try:
+            # Get value count
+            value_count = ctypes.c_ulong(0)
+            if not self._kernel32.RegQueryInfoKeyW(
+                key_handle,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                ctypes.byref(value_count),
+            ):
+                return result
+
+            for i in range(value_count.value):
+                value_name = ctypes.create_unicode_buffer(1024)
+                data_type = REG_NONE
+                data_size = ctypes.c_ulong(0)
+                reserved = ctypes.c_ulong(0)
+
+                if self._kernel32.RegEnumValueW(
+                    key_handle,
+                    i,
+                    value_name,
+                    None,
+                    None,
+                    ctypes.byref(data_type),
+                    ctypes.byref(data_size),
+                    None,
+                ):
+                    # Query actual data
+                    buffer = ctypes.create_unicode_buffer(data_size.value)
+                    if self._kernel32.RegQueryValueExW(
+                        key_handle,
+                        value_name.value.encode("utf-16-le"),
+                        None,
+                        ctypes.byref(data_type),
+                        buffer,
+                        None,
+                    ):
+                        result[value_name.value] = RegistryValue(
+                            value_name.value, buffer.value, data_type
+                        )
+        finally:
+            self._close_key(key_handle)
+        return result
+
+    def get_subkeys(self, subkey: str) -> List[RegistrySubkey]:
+        """Get all subkeys under a registry key."""
+        key_handle = self._open_key(subkey)
+        if key_handle is None:
+            return []
+        try:
+            return self._query_subkeys(key_handle)
+        finally:
+            self._close_key(key_handle)
+
+    def set_value(
+        self,
+        subkey: str,
+        value_name: str,
+        data: Any,
+        vtype: int = REG_SZ,
+    ) -> bool:
+        """Set or create a registry value. Returns True on success."""
+        key_handle = self._open_key(subkey, 0x20019)  # KEY_SET_VALUE | KEY_WOW64_64KEY
+        if key_handle is None:
+            # Try to create the key first
+            if not self._create_key(subkey):
+                return False
+            key_handle = self._open_key(subkey, 0x20019)
+            if key_handle is None:
+                return False
+        try:
+            return self._set_value(key_handle, value_name, data, vtype)
+        finally:
+            self._close_key(key_handle)
+
+    def create_key(self, subkey: str) -> bool:
+        """Create a registry key. Returns True on success."""
+        return self._create_key(subkey)
+
+    def delete_value(self, subkey: str, value_name: str) -> bool:
+        """Delete a registry value. Returns True on success."""
+        key_handle = self._open_key(subkey, 0x20019)
+        if key_handle is None:
+            return False
+        try:
+            return self._kernel32.RegDeleteValueW(
+                key_handle, value_name.encode("utf-16-le")
+            )
+        finally:
+            self._close_key(key_handle)
+
+    def delete_subkey(self, subkey: str, subkey_name: str) -> bool:
+        """Delete a registry subkey. Returns True on success."""
+        key_handle = self._open_key(subkey, 0x20019)
+        if key_handle is None:
+            return False
+        try:
+            return self._kernel32.RegDeleteKeyW(
+                key_handle, subkey_name.encode("utf-16-le")
+            )
+        finally:
+            self._close_key(key_handle)
+
+    def exists(self, subkey: str) -> bool:
+        """Check if a registry key exists."""
+        return self._open_key(subkey) is not None
+
+    def value_exists(self, subkey: str, value_name: str) -> bool:
+        """Check if a registry value exists."""
+        return self.get_value(subkey, value_name) is not None

@@ -1,0 +1,156 @@
+"""Tests for the Windows Registry wrapper."""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from windows_tweaks.core.registry import (
+    HKEY_LOCAL_MACHINE,
+    HKEY_CURRENT_USER,
+    Registry,
+    RegistryError,
+    RegistryValue,
+)
+
+
+class TestRegistryInit:
+    def test_default_hive(self):
+        reg = Registry()
+        assert reg.hive == HKEY_LOCAL_MACHINE
+
+    def test_custom_hive(self):
+        reg = Registry(HKEY_CURRENT_USER)
+        assert reg.hive == HKEY_CURRENT_USER
+
+
+class TestRegistryOpenKey:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    def test_open_key_success(self, mock_func):
+        mock_func.return_value = 0x1234
+        reg = Registry()
+        result = reg._open_key("Test\\Subkey")
+        assert result == 0x1234
+
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    def test_open_key_failure(self, mock_func):
+        mock_func.return_value = None
+        reg = Registry()
+        result = reg._open_key("NonExistent")
+        assert result is None
+
+
+class TestRegistryCloseKey:
+    @patch("ctypes.windll.kernel32.RegCloseKey")
+    def test_close_key(self, mock_func):
+        reg = Registry()
+        reg._close_key(0x1234)
+        mock_func.assert_called_once_with(0x1234)
+
+    @patch("ctypes.windll.kernel32.RegCloseKey")
+    def test_close_null_key(self, mock_func):
+        reg = Registry()
+        reg._close_key(0)
+        mock_func.assert_not_called()
+
+
+class TestRegistryGetSubkeys:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    @patch("ctypes.windll.kernel32.RegEnumKeyA")
+    @patch("ctypes.windll.kernel32.RegQueryInfoKeyA")
+    def test_get_subkeys_success(self, mock_info, mock_enum, mock_open):
+        mock_open.return_value = 0x1234
+        mock_info.return_value = (5, 0)  # num_subkeys, max_length
+        mock_enum.side_effect = [b"Subkey1", b"Subkey2", b"", b""]
+
+        reg = Registry()
+        result = reg._query_subkeys(0x1234)
+
+        assert len(result) == 2
+        assert result[0].name == "Subkey1"
+
+
+class TestRegistryGetValues:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    @patch("ctypes.windll.kernel32.RegEnumValueA")
+    @patch("ctypes.windll.kernel32.RegQueryValueExA")
+    def test_get_values_success(self, mock_query, mock_enum, mock_open):
+        mock_open.return_value = 0x1234
+        mock_enum.return_value = (0, b"Value1", 1, REG_DWORD)  # first call
+        mock_query.return_value = True
+        mock_query.side_effect = [
+            (0, b"Value1", 1, REG_DWORD, b"\x00\x00\x00\x00"),
+            (0, b"Value2", 1, REG_SZ, b"Hello"),
+        ]
+
+        reg = Registry()
+        result = reg._query_values(0x1234)
+
+        assert "Value1" in result
+        assert "Value2" in result
+
+
+# Import constants for type hints
+from windows_tweaks.core.registry import REG_DWORD, REG_SZ
+
+
+class TestRegistrySetValue:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    @patch("ctypes.windll.kernel32.RegSetValueExW")
+    def test_set_value_success(self, mock_set, mock_open):
+        mock_open.return_value = 0x1234
+        mock_set.return_value = True
+
+        reg = Registry()
+        result = reg._set_value(0x1234, "Value1", 1, REG_DWORD)
+
+        assert result is True
+
+
+class TestRegistryExists:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    def test_exists_true(self, mock_func):
+        mock_func.return_value = 0x1234
+        reg = Registry()
+        assert reg.exists("Test\\Key") is True
+
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    def test_exists_false(self, mock_func):
+        mock_func.return_value = None
+        reg = Registry()
+        assert reg.exists("NonExistent") is False
+
+
+class TestRegistryCreateKey:
+    @patch("ctypes.windll.kernel32.RegCreateKeyExW")
+    def test_create_key_success(self, mock_func):
+        mock_func.return_value = True
+        reg = Registry()
+        assert reg._create_key("Test\\NewKey") is True
+
+    @patch("ctypes.windll.kernel32.RegCreateKeyExW")
+    def test_create_key_failure(self, mock_func):
+        mock_func.return_value = False
+        reg = Registry()
+        assert reg._create_key("Test\\NewKey") is False
+
+
+class TestRegistryDeleteValue:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    @patch("ctypes.windll.kernel32.RegDeleteValueW")
+    def test_delete_value_success(self, mock_del, mock_open):
+        mock_open.return_value = 0x1234
+        mock_del.return_value = True
+
+        reg = Registry()
+        assert reg._delete_value(0x1234, "Value1") is True
+
+
+class TestRegistryDeleteSubkey:
+    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
+    @patch("ctypes.windll.kernel32.RegDeleteKeyW")
+    def test_delete_subkey_success(self, mock_del, mock_open):
+        mock_open.return_value = 0x1234
+        mock_del.return_value = True
+
+        reg = Registry()
+        assert reg._delete_subkey(0x1234, "Subkey1") is True

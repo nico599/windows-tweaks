@@ -1,0 +1,135 @@
+"""Tests for AppX package management."""
+
+import subprocess
+from unittest.mock import patch
+
+import pytest
+
+from windows_tweaks.appx import (
+    AppxManager,
+    AppxPackage,
+    PackageStatus,
+)
+
+
+@pytest.fixture
+def mock_subprocess():
+    """Mock subprocess.run to return controlled output."""
+    def _mock_run(*args, **kwargs):
+        # Simulate PowerShell returning package data
+        if "Get-AppxPackage" in args[0]:
+            output = (
+                "Name | Publisher | FamilyName | Version | InstallLocation | IsSystemPackage | IsNonBusiness | Architecture\n"
+                "---- | --------- | ---------- | ------- | --------------- | --------------- | ------------- | ------------\n"
+                "Microsoft.WindowsStore | Microsoft Corporation | 8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe! | 1.17.24069.1000 | C:\\Windows\\AppX | True | False | x64\n"
+                "Microsoft.BingNews | Microsoft Corporation | 8wekyb3d8bbwe!Microsoft.BingNews_8wekyb3d8bbwe! | 1.0.24069.1000 | C:\\Windows\\AppX | True | False | x64\n"
+            )
+        elif "Remove-AppxPackage" in args[0]:
+            output = ""  # Success - empty output
+        else:
+            output = ""
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    with patch("windows_tweaks.appx.subprocess.run", side_effect=_mock_run):
+        yield _mock_run
+
+
+def test_appx_manager_initialization():
+    """Test AppxManager initialization."""
+    manager = AppxManager()
+    assert manager.use_powershell is True
+
+    no_ps = AppxManager(use_powershell=False)
+    assert no_ps.use_powershell is False
+
+
+def test_list_all_packages(mock_subprocess):
+    """Test listing all AppX packages."""
+    manager = AppxManager()
+    packages = manager.list_all_packages()
+
+    assert len(packages) == 2
+    assert packages[0].name == "Microsoft.WindowsStore"
+    assert packages[0].is_system is True
+    assert packages[1].name == "Microsoft.BingNews"
+
+
+def test_list_bloatware_packages(mock_subprocess):
+    """Test listing bloatware packages."""
+    manager = AppxManager()
+    bloatware = manager.list_bloatware_packages()
+
+    # Should find BingNews as bloatware but not Store (system-critical)
+    names = [pkg.name for pkg in bloatware]
+    assert "Microsoft.BingNews" in names
+    assert "Microsoft.WindowsStore" not in names
+
+
+def test_remove_package_success(mock_subprocess):
+    """Test successful package removal."""
+    manager = AppxManager()
+    result = manager.remove_package("Microsoft.BingNews")
+
+    assert result.status == PackageStatus.REMOVED
+
+
+def test_remove_package_failure(mock_subprocess):
+    """Test failed package removal."""
+    def _mock_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, "", "Package not found")
+
+    with patch("windows_tweaks.appx.subprocess.run", side_effect=_mock_run):
+        manager = AppxManager()
+        result = manager.remove_package("NonExistent.Package")
+
+        assert result.status == PackageStatus.FAILED
+        assert result.error is not None
+
+
+def test_remove_all_bloatware(mock_subprocess):
+    """Test removing all bloatware packages."""
+    manager = AppxManager()
+    results = manager.remove_all_bloatware()
+
+    removed = sum(1 for r in results if r.status == PackageStatus.REMOVED)
+    assert removed == 1  # Only BingNews in mock data
+
+
+def test_get_package_info(mock_subprocess):
+    """Test getting package info."""
+    manager = AppxManager()
+    pkg = manager.get_package_info("Microsoft.WindowsStore")
+
+    assert pkg is not None
+    assert pkg.name == "Microsoft.WindowsStore"
+    assert pkg.is_system is True
+
+
+def test_get_nonexistent_package(mock_subprocess):
+    """Test getting info for nonexistent package."""
+    def _mock_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, "", "")
+
+    with patch("windows_tweaks.appx.subprocess.run", side_effect=_mock_run):
+        manager = AppxManager()
+        pkg = manager.get_package_info("NonExistent.Package")
+
+        assert pkg is None
+
+
+def test_preserve_gaming_packages(mock_subprocess):
+    """Test that gaming packages are preserved from bloatware list."""
+    manager = AppxManager()
+    bloatware = manager.list_bloatware_packages()
+
+    # Gaming packages should not appear in bloatware list
+    for preserve in manager.PRESERVE_PACKAGES:
+        assert preserve not in [pkg.name for pkg in bloatware]
+
+
+def test_remove_by_family(mock_subprocess):
+    """Test removing package by family name."""
+    manager = AppxManager()
+    result = manager.remove_by_family("8wekyb3d8bbwe!Microsoft.BingNews_8wekyb3d8bbwe!")
+
+    assert result.status == PackageStatus.REMOVED

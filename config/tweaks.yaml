@@ -1,0 +1,337 @@
+# Windows 11 Privacy & Security Hardening Tweaks
+# Each tweak defines a registry key path, value name, and desired value
+# Categories: privacy, security, performance
+
+tweaks:
+  # ============================================================================
+  # PRIVACY TWEAKS
+  # ============================================================================
+  - id: telemetry_disable_core
+    description: "Disable core telemetry (diagnostic data)"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
+    values:
+      - name: DiagnosticsValue
+        value: 0
+        type: REG_DWORD
+
+  - id: telemetry_insider_feedback
+    description: "Disable Windows Insider feedback"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\Feedback
+    values:
+      - name: DisableSoftMSEnrollment_WinFeedback
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_cortana
+    description: "Disable Cortana and search indexing"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\Windows Search
+    values:
+      - name: AllowCortana
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_activity_history
+    description: "Disable Windows activity history"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\System
+    values:
+      - name: EnableActivityFeed
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_personalized_ads
+    description: "Disable personalized ads and content"
+    category: privacy
+    hive: HKEY_CURRENT_USER
+    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
+    values:
+      - name: ContentDeliveryManager
+        value: 0
+        type: REG_DWORD
+      - name: SoftLandingForConsumer
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_edge_telemetry
+    description: "Disable Microsoft Edge telemetry"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Edge
+    values:
+      - name: TelemetryEnabled
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_onedrive_backup
+    description: "Disable OneDrive backup of personal folders"
+    category: privacy
+    hive: HKEY_CURRENT_USER
+    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Cloud Storage\OneDrive
+    values:
+      - name: BkUpPcFolders
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_tips_tricks
+    description: "Disable Windows tips, tricks, and suggestions"
+    category: privacy
+    hive: HKEY_CURRENT_USER
+    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
+    values:
+      - name: SubscribedExperienceNotifications
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_widgets
+    description: "Disable Windows Widgets"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+    values:
+      - name: HideSidebarApps
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_copilot
+    description: "Disable Windows Copilot"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot
+    values:
+      - name: TurnOffWindowsCopilot
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_search_suggestions
+    description: "Disable search box suggestions"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+    values:
+      - name: DisableSearchBoxSuggestions
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_telemetry
+    description: "Set diagnostic data to Security level (minimal)"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
+    values:
+      - name: AllowTelemetry
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_siuf
+    description: "Disable scheduled feedback (Siuf) notifications"
+    category: privacy
+    hive: HKEY_CURRENT_USER
+    subkey: SOFTWARE\Microsoft\Siuf\Rules
+    values:
+      - name: NumberOfSIUFInPeriod
+        value: 0
+        type: REG_DWORD
+      - name: PeriodInNanoSeconds
+        value: 18446744073709551615
+        type: REG_DWORD
+
+  - id: privacy_teams_autostart
+    description: "Disable Microsoft Teams auto-start"
+    category: privacy
+    hive: HKEY_CURRENT_USER
+    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+    values:
+      - name: Teams
+        value: ""
+        type: REG_SZ
+
+  - id: privacy_search_indexing
+    description: "Disable Windows Search indexing of user documents"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows NT\Search Service
+    values:
+      - name: AllowIndexingPrivacyOverrides
+        value: 1
+        type: REG_DWORD
+
+  - id: privacy_store_telemetry
+    description: "Disable Microsoft Store telemetry"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+    values:
+      - name: PublishTelemetry
+        value: 0
+        type: REG_DWORD
+
+  - id: privacy_update_telemetry
+    description: "Disable Windows Update telemetry"
+    category: privacy
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+    values:
+      - name: WUStatus
+        value: 2
+        type: REG_DWORD
+
+  # ============================================================================
+  # SECURITY TWEAKS
+  # ============================================================================
+  - id: security_store_smartscreen
+    description: "Enable SmartScreen for Microsoft Store"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+    values:
+      - name: PublishTelemetry
+        value: 0
+        type: REG_DWORD
+
+  - id: security_update_telemetry
+    description: "Disable Windows Update telemetry"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+    values:
+      - name: WUStatus
+        value: 2
+        type: REG_DWORD
+
+  - id: security_powershell_execution
+    description: "Set PowerShell execution policy to RemoteSigned"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Microsoft\PowerShellCore\PowerShell\Sessions
+    values:
+      - name: ExecutionPolicy
+        value: 2
+        type: REG_DWORD
+
+  - id: security_defender_cloud
+    description: "Disable Defender cloud diagnostics"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows Defender
+    values:
+      - name: DisableCloudEnabledFeatures
+        value: 1
+        type: REG_DWORD
+        note: "May reduce malware intelligence; use with caution"
+
+  - id: security_secure_boot
+    description: "Enable secure boot enforcement"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Control\SecureBoot\State
+    values:
+      - name: UshBoTState
+        value: 1
+        type: REG_DWORD
+
+  - id: security_smbv1
+    description: "Disable SMBv1 protocol support (ransomware mitigation)"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters
+    values:
+      - name: EnableSMB1
+        value: 0
+        type: REG_DWORD
+
+  - id: security_registry_protection
+    description: "Enable registry protection for HKLM"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Control\ComputerManagement\ComputerManagementPolicy
+    values:
+      - name: ProtectHKLM
+        value: 1
+        type: REG_DWORD
+
+  - id: security_store_app_telemetry
+    description: "Disable Windows Store app telemetry"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+    values:
+      - name: EnableAppInstalls
+        value: 0
+        type: REG_DWORD
+
+  - id: security_store_publish_telemetry
+    description: "Disable Windows Store publish telemetry"
+    category: security
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+    values:
+      - name: PublishTelemetry
+        value: 0
+        type: REG_DWORD
+
+  # ============================================================================
+  # PERFORMANCE TWEAKS
+  # ============================================================================
+  - id: perf_virtual_memory
+    description: "Optimize virtual memory settings"
+    category: performance
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management
+    values:
+      - name: CommitLimit
+        value: 0
+        type: REG_DWORD
+        note: "0 = auto-managed by system"
+
+  - id: perf_hibernate
+    description: "Disable hibernation to save disk space and speed boot"
+    category: performance
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Control\Power
+    values:
+      - name: HibernateEnabled
+        value: 0
+        type: REG_DWORD
+
+  - id: perf_network
+    description: "Optimize network stack for performance"
+    category: performance
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
+    values:
+      - name: TcpTimedWaitDelay
+        value: 20
+        type: REG_DWORD
+      - name: DefaultTTL
+        value: 128
+        type: REG_DWORD
+
+  - id: perf_search_service
+    description: "Disable Windows Search service (if not needed)"
+    category: performance
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SYSTEM\CurrentControlSet\Services\WSearch
+    values:
+      - name: Start
+        value: 4
+        type: REG_DWORD
+        note: "4 = Disabled; only if you don't use search"
+
+  - id: perf_update_autodownload
+    description: "Disable automatic download of Windows updates"
+    category: performance
+    hive: HKEY_LOCAL_MACHINE
+    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+    values:
+      - name: AUOptions
+        value: 3
+        type: REG_DWORD
+        note: "3 = Notify for download and notify to install"
+
