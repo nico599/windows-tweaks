@@ -1,13 +1,18 @@
-# Windows Tweaks - Privacy & Security Hardening Tool
+# Windows Tweaks
 
-A Python tool for programmatically querying, applying, and saving Windows 11 group policy and registry configurations focused on **privacy** and **security**.
+A Python CLI tool for programmatically querying, applying, and saving Windows 11 group policy and registry configurations focused on **privacy**, **security**, and **performance**. Includes an interactive profile generator and AppX bloatware management.
+
+![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## Features
 
-- **Query current settings** — Inspect current registry values and GPO settings
-- **Apply hardening tweaks** — Programmatically set security-focused registry keys and policies
-- **Save/load profiles** — Export and import your configuration as JSON
-- **Focus areas**: privacy, security, attack surface reduction
+- **Query current settings** — Inspect current registry values and GPO settings across privacy, security, and performance categories
+- **Apply hardening tweaks** — Programmatically set security-focused registry keys and policies with dry-run support
+- **Save/load profiles** — Export and import your configuration as JSON for backup or sharing
+- **Smart profile generator** — Interactive wizard that asks about your usage (Copilot, Teams, OneDrive, Office 365, Xbox) and generates a tailored configuration
+- **AppX bloatware management** — List and remove unnecessary Windows packages while preserving gaming features (Xbox Game Bar, Game Mode)
+- **Group Policy integration** — Full GPO query and apply operations via PowerShell
 
 ## Installation
 
@@ -15,9 +20,11 @@ A Python tool for programmatically querying, applying, and saving Windows 11 gro
 pip install -e .
 ```
 
+> **Note:** This tool is designed for **Windows 10/11**. Registry and Group Policy operations require Windows-specific APIs. Development can occur on any platform, but execution requires Windows.
+
 ## Usage
 
-### Query current settings
+### Query Current Settings
 
 Check the current state of all defined tweaks:
 
@@ -31,26 +38,27 @@ Save results to a JSON file:
 wintweaks query -o profile.json
 ```
 
-### Apply tweaks
+### Apply Tweaks
 
-Apply all defined privacy and security tweaks:
+Apply all defined privacy and security tweaks (requires admin privileges):
 
 ```bash
-wintweaks apply
+# Run as administrator
+sudo wintweaks apply
 ```
 
 Preview changes without applying (dry-run):
 
 ```bash
-wintweaks apply --dry-run
+sudo wintweaks apply --dry-run
 ```
 
-### Save/Load profiles
+### Save/Load Profiles
 
 Save the current state of all tweaks:
 
 ```bash
-wintweaks save current.json
+sudo wintweaks save current.json
 ```
 
 Load a previously saved profile to inspect results:
@@ -59,7 +67,7 @@ Load a previously saved profile to inspect results:
 wintweaks load current.json
 ```
 
-### Custom config
+### Custom Config
 
 Use a custom tweaks configuration:
 
@@ -94,20 +102,177 @@ Remove a specific package by name:
 wintweaks appx_remove Microsoft.BingNews
 ```
 
+### Smart Profile Generator
+
+Generate a tailored profile based on your usage patterns. The wizard asks about Copilot, Teams, OneDrive, Office 365, and other features to automatically include or exclude related tweaks:
+
+```bash
+# Interactive wizard
+wintweaks profile_interactive
+
+# Non-interactive (uses defaults)
+wintweaks profile_generate -o my-profile.json
+```
+
+### Group Policy Operations
+
+Query GPO settings:
+
+```bash
+wintweaks gpo
+wintweaks gpo --group security
+```
+
+Apply GPO settings:
+
+```bash
+sudo wintweaks gpo_apply --group privacy
+```
+
+Generate a policy report:
+
+```bash
+sudo wintweaks gpo_report
+```
+
+Enumerate registry policies:
+
+```bash
+sudo wintweaks gpo_registry
+```
+
 ## Configuration
 
-Edit `config/tweaks.yaml` to customize the registry keys, GPO settings, and default values.
+Edit `config/tweaks.yaml` to customize the registry keys, GPO settings, and default values. The file uses YAML format with the following structure:
+
+```yaml
+tweaks:
+  - id: unique_identifier
+    description: Human-readable description
+    category: privacy|security|performance
+    hive: HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER
+    subkey: REGISTRY_PATH
+    values:
+      - name: ValueName
+        value: DesiredValue
+        type: REG_DWORD|REG_SZ|REG_BINARY
+        note: Optional explanation
+```
+
+## Included Tweaks
+
+### Privacy (17 tweaks)
+- Telemetry control (Basic/Security level and full disable)
+- Windows Insider feedback
+- Cortana and search indexing
+- Activity history
+- Personalized ads and content
+- Edge telemetry
+- OneDrive backup
+- Tips, tricks, and suggestions
+- Widgets panel
+- Copilot
+- Search box suggestions
+- Scheduled feedback (Siuf)
+- Teams auto-start
+- Search indexing privacy
+- Store telemetry
+- Update telemetry
+
+### Security (9 tweaks)
+- SmartScreen for Microsoft Store
+- Windows Update telemetry
+- PowerShell execution policy
+- Defender cloud diagnostics
+- Secure Boot enforcement
+- SMBv1 protocol disable (ransomware mitigation)
+- HKLM registry protection
+- Store app telemetry
+- Store publish telemetry
+
+### Performance (5 tweaks)
+- Virtual memory optimization
+- Hibernation disable
+- Network stack optimization
+- Windows Search service control
+- Update auto-download control
 
 ## Project Structure
 
 ```
 windows-tweaks/
-├── config/          # tweak definitions (tweaks.yaml)
+├── config/
+│   └── tweaks.yaml          # Registry/GPO tweak definitions
 ├── src/windows_tweaks/
-│   ├── core/        # Registry & GPO operations
-│   ├── registry/    # Registry-specific tweaks
-│   ├── policy/      # Group Policy tweaks
-│   └── cli/         # Command-line interface
-├── tests/           # Unit tests
-└── docs/            # Documentation
+│   ├── __init__.py          # Package exports
+│   ├── appx.py              # AppX bloatware management
+│   ├── cli/                 # Click-based CLI interface
+│   ├── core/
+│   │   ├── registry.py      # ctypes-based Windows Registry API
+│   │   └── gpo.py           # Group Policy operations
+│   ├── profile.py           # Smart profile generator
+│   └── registry/
+│       └── operations.py    # Tweak apply/query/save logic
+├── tests/                   # Unit tests
+├── docs/                    # Documentation
+├── Makefile                 # Dev tooling
+└── pyproject.toml           # Package configuration
 ```
+
+## Development
+
+### Prerequisites
+
+- Python 3.9+
+- Windows 10/11 (for execution)
+
+### Setup
+
+```bash
+make install
+# or
+pip install -e ".[dev]"
+```
+
+### Running Tests
+
+```bash
+make test
+# or
+pytest tests/
+```
+
+### Linting
+
+```bash
+make lint
+```
+
+## Safety Warnings
+
+⚠️ **This tool modifies system settings.** Before applying tweaks:
+
+1. **Run as administrator** — Registry and GPO changes require elevated privileges
+2. **Use dry-run first** — Always preview with `--dry-run` before applying
+3. **Backup your registry** — Export HKLM before making changes
+4. **Understand each tweak** — Review the description and note in `config/tweaks.yaml`
+5. **Some tweaks may reduce protection** — e.g., disabling Defender cloud diagnostics
+6. **Reboot may be required** — Some policy changes take effect after restart
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.
+
+## Contributing
+
+Contributions are welcome! Please:
+
+1. Fork the repository
+2. Create a feature branch
+3. Add tests for new functionality
+4. Update documentation
+5. Open a pull request
+
+## Disclaimer
+
+This tool is provided as-is for educational and personal use. The authors are not responsible for any issues arising from the use of this software. Always backup your system before making registry or policy changes.
