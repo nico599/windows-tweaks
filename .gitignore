@@ -44,3 +44,10 @@ htmlcov/
 
 # State management state directory
 ~/.config/windows-tweaks/
+
+# SSH private keys (never commit these!)
+*.pem
+id_*
+*.key
+.wintweaks_test/
+.ssh/wintweaks_test/
