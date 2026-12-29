@@ -17,6 +17,7 @@ from ..registry.operations import (
     cache_current_state,
     load_results,
     query_tweak,
+    RegistryTweak,
     save_results,
 )
 from ..state import StateManager, TransactionLog
@@ -48,6 +49,7 @@ def _make_tweak(tweak_def: dict) -> RegistryTweak:
         subkey=tweak_def["subkey"],
         values=tweak_def.get("values", []),
         note=tweak_def.get("note"),
+        disabled=tweak_def.get("disabled", False),
     )
 
 
@@ -84,7 +86,7 @@ def version():
 
 
 @main.command()
-def query(config: str, output: Optional[str]):
+def query(config: str, output: Optional[str], skip_disabled: bool = False):
     """Query current values of all defined tweaks."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
@@ -93,6 +95,8 @@ def query(config: str, output: Optional[str]):
     results = []
 
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = query_tweak(_make_tweak(tweak))
         results.append(result)
@@ -141,7 +145,14 @@ def query(config: str, output: Optional[str]):
     default=False,
     help="Preview changes without applying them",
 )
-def apply(config: str, output: Optional[str], dry_run: bool):
+@click.option(
+    "-s",
+    "--skip-disabled",
+    is_flag=True,
+    default=False,
+    help="Skip disabled tweaks (domain-only settings)",
+)
+def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool):
     """Apply all defined tweaks to the system."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
@@ -153,6 +164,8 @@ def apply(config: str, output: Optional[str], dry_run: bool):
 
     results = []
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = apply_tweak(_make_tweak(tweak))
         results.append(result)
@@ -246,13 +259,22 @@ def update(branch: str):
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
-def save(config: str, output_path: str):
+@click.option(
+    "-s",
+    "--skip-disabled",
+    is_flag=True,
+    default=False,
+    help="Skip disabled tweaks (domain-only settings)",
+)
+def save(config: str, output_path: str, skip_disabled: bool = False):
     """Save current tweak state to a profile file."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
 
     results = []
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = query_tweak(_make_tweak(tweak))
         results.append(result)

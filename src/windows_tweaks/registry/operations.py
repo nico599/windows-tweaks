@@ -27,6 +27,7 @@ class RegistryTweak:
     subkey: str
     values: List[Dict[str, Any]] = field(default_factory=list)
     note: Optional[str] = None
+    disabled: bool = False
 
 
 class TweakStatus(Enum):
@@ -74,6 +75,7 @@ class RegistryTweak:
     subkey: str
     values: List[Dict[str, Any]] = field(default_factory=list)
     note: Optional[str] = None
+    disabled: bool = False
 
     def get_desired_value(self, value_name: str) -> Any:
         """Get the desired value for a specific value name."""

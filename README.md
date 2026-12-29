@@ -184,7 +184,7 @@ tweaks:
 
 ## Included Tweaks
 
-### Privacy (17 tweaks)
+### Privacy (33 tweaks)
 - Telemetry control (Basic/Security level and full disable)
 - Windows Insider feedback
 - Cortana and search indexing
@@ -201,24 +201,67 @@ tweaks:
 - Search indexing privacy
 - Store telemetry
 - Update telemetry
+- Cloud content third-party suggestions
+- Lock screen camera and slideshow
+- RSS feed enclosures and basic auth
+- Bluetooth connectivity
+- Push notifications on lock screen
+- Save zone information for attachments
 
-### Security (9 tweaks)
+### Security (76 tweaks)
 - SmartScreen for Microsoft Store
 - Windows Update telemetry
 - PowerShell execution policy
 - Defender cloud diagnostics
 - Secure Boot enforcement
-- SMBv1 protocol disable (ransomware mitigation)
-- HKLM registry protection
-- Store app telemetry
-- Store publish telemetry
+- SMBv1 protocol disable (server and client, ransomware mitigation)
+- Secondary Logon service disable
+- Insecure guest logon disable
+- Shared access UI disable
+- HTTP printing and Web PnP download disable
+- Kerberos PKINIT and AES encryption types
+- Network selection UI and local user enumeration disable
+- Remote assistance "get help" disable
+- RPC remote client restriction
+- Microsoft account optional sign-in disable
+- Application Compatibility Inventory disable
+- No autorun, no drive type auto-run, web services disable
+- Credential UI admin enumeration disable
+- WinRM basic/digest authentication and unencrypted traffic disable (client and service)
+- WinRM RunAs disable
+- App privacy voice activation above lock and general disable
+- Domain PIN logon disable
+- Netlogon signing/sealing/strong key requirements
+- LanmanWorkstation/LanManServer security signature and null session restrictions
+- Restrict anonymous SAM, anonymous, and everyone includes anonymous
+- LSA null session fallback and PKU2U online ID disable
+- No LM hash and NTLMv2-only compatibility level
+- LDAP client integrity
+- NTLM minimum client/server security
+- Limit blank password use and SCENoApplyLegacyAuditPolicy
+- Filter administrator token, UAC consent prompts, installer detection, secure UIA paths, LUA, virtualization
+- Disable automatic restart on sign-on
+- PowerShell script block logging and transcription
+- Early launch driver load policy
+- Group Policy minimize connections and non-domain block
+- SSL/TLS NIST P-384 elliptic curve
+- Installer always-elevated, safe-for-scripting, user control settings
 
-### Performance (5 tweaks)
+### Performance (25 tweaks)
 - Virtual memory optimization
 - Hibernation disable
 - Network stack optimization
 - Windows Search service control
 - Update auto-download control
+- IP source routing disable (IPv4/IPv6)
+- ICMP redirect disable
+- NetBT name release on demand disable
+- Power plan DC/AC setting indices
+- Early launch driver load policy
+- Group Policy minimize connections and non-domain block
+- SSL/TLS NIST P-384 elliptic curve
+- Installer always-elevated, safe-for-scripting, user control settings
+- Session inactivity timeout
 
 ## Project Structure
 

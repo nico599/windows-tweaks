@@ -1,337 +1,1249 @@
-# Windows 11 Privacy & Security Hardening Tweaks
-# Each tweak defines a registry key path, value name, and desired value
-# Categories: privacy, security, performance
-
 tweaks:
-  # ============================================================================
-  # PRIVACY TWEAKS
-  # ============================================================================
-  - id: telemetry_disable_core
-    description: "Disable core telemetry (diagnostic data)"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
-    values:
-      - name: DiagnosticsValue
-        value: 0
-        type: REG_DWORD
-
-  - id: telemetry_insider_feedback
-    description: "Disable Windows Insider feedback"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\Feedback
-    values:
-      - name: DisableSoftMSEnrollment_WinFeedback
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_cortana
-    description: "Disable Cortana and search indexing"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\Windows Search
-    values:
-      - name: AllowCortana
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_activity_history
-    description: "Disable Windows activity history"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\System
-    values:
-      - name: EnableActivityFeed
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_personalized_ads
-    description: "Disable personalized ads and content"
-    category: privacy
-    hive: HKEY_CURRENT_USER
-    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
-    values:
-      - name: ContentDeliveryManager
-        value: 0
-        type: REG_DWORD
-      - name: SoftLandingForConsumer
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_edge_telemetry
-    description: "Disable Microsoft Edge telemetry"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Edge
-    values:
-      - name: TelemetryEnabled
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_onedrive_backup
-    description: "Disable OneDrive backup of personal folders"
-    category: privacy
-    hive: HKEY_CURRENT_USER
-    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Cloud Storage\OneDrive
-    values:
-      - name: BkUpPcFolders
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_tips_tricks
-    description: "Disable Windows tips, tricks, and suggestions"
-    category: privacy
-    hive: HKEY_CURRENT_USER
-    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
-    values:
-      - name: SubscribedExperienceNotifications
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_widgets
-    description: "Disable Windows Widgets"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
-    values:
-      - name: HideSidebarApps
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_copilot
-    description: "Disable Windows Copilot"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot
-    values:
-      - name: TurnOffWindowsCopilot
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_search_suggestions
-    description: "Disable search box suggestions"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
-    values:
-      - name: DisableSearchBoxSuggestions
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_telemetry
-    description: "Set diagnostic data to Security level (minimal)"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
-    values:
-      - name: AllowTelemetry
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_siuf
-    description: "Disable scheduled feedback (Siuf) notifications"
-    category: privacy
-    hive: HKEY_CURRENT_USER
-    subkey: SOFTWARE\Microsoft\Siuf\Rules
-    values:
-      - name: NumberOfSIUFInPeriod
-        value: 0
-        type: REG_DWORD
-      - name: PeriodInNanoSeconds
-        value: 18446744073709551615
-        type: REG_DWORD
-
-  - id: privacy_teams_autostart
-    description: "Disable Microsoft Teams auto-start"
-    category: privacy
-    hive: HKEY_CURRENT_USER
-    subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run
-    values:
-      - name: Teams
-        value: ""
-        type: REG_SZ
-
-  - id: privacy_search_indexing
-    description: "Disable Windows Search indexing of user documents"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows NT\Search Service
-    values:
-      - name: AllowIndexingPrivacyOverrides
-        value: 1
-        type: REG_DWORD
-
-  - id: privacy_store_telemetry
-    description: "Disable Microsoft Store telemetry"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
-    values:
-      - name: PublishTelemetry
-        value: 0
-        type: REG_DWORD
-
-  - id: privacy_update_telemetry
-    description: "Disable Windows Update telemetry"
-    category: privacy
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
-    values:
-      - name: WUStatus
-        value: 2
-        type: REG_DWORD
-
-  # ============================================================================
-  # SECURITY TWEAKS
-  # ============================================================================
-  - id: security_store_smartscreen
-    description: "Enable SmartScreen for Microsoft Store"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
-    values:
-      - name: PublishTelemetry
-        value: 0
-        type: REG_DWORD
-
-  - id: security_update_telemetry
-    description: "Disable Windows Update telemetry"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
-    values:
-      - name: WUStatus
-        value: 2
-        type: REG_DWORD
-
-  - id: security_powershell_execution
-    description: "Set PowerShell execution policy to RemoteSigned"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Microsoft\PowerShellCore\PowerShell\Sessions
-    values:
-      - name: ExecutionPolicy
-        value: 2
-        type: REG_DWORD
-
-  - id: security_defender_cloud
-    description: "Disable Defender cloud diagnostics"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows Defender
-    values:
-      - name: DisableCloudEnabledFeatures
-        value: 1
-        type: REG_DWORD
-        note: "May reduce malware intelligence; use with caution"
-
-  - id: security_secure_boot
-    description: "Enable secure boot enforcement"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Control\SecureBoot\State
-    values:
-      - name: UshBoTState
-        value: 1
-        type: REG_DWORD
-
-  - id: security_smbv1
-    description: "Disable SMBv1 protocol support (ransomware mitigation)"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters
-    values:
-      - name: EnableSMB1
-        value: 0
-        type: REG_DWORD
-
-  - id: security_registry_protection
-    description: "Enable registry protection for HKLM"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Control\ComputerManagement\ComputerManagementPolicy
-    values:
-      - name: ProtectHKLM
-        value: 1
-        type: REG_DWORD
-
-  - id: security_store_app_telemetry
-    description: "Disable Windows Store app telemetry"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
-    values:
-      - name: EnableAppInstalls
-        value: 0
-        type: REG_DWORD
-
-  - id: security_store_publish_telemetry
-    description: "Disable Windows Store publish telemetry"
-    category: security
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\WindowsStore
-    values:
-      - name: PublishTelemetry
-        value: 0
-        type: REG_DWORD
-
-  # ============================================================================
-  # PERFORMANCE TWEAKS
-  # ============================================================================
-  - id: perf_virtual_memory
-    description: "Optimize virtual memory settings"
-    category: performance
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management
-    values:
-      - name: CommitLimit
-        value: 0
-        type: REG_DWORD
-        note: "0 = auto-managed by system"
-
-  - id: perf_hibernate
-    description: "Disable hibernation to save disk space and speed boot"
-    category: performance
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Control\Power
-    values:
-      - name: HibernateEnabled
-        value: 0
-        type: REG_DWORD
-
-  - id: perf_network
-    description: "Optimize network stack for performance"
-    category: performance
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
-    values:
-      - name: TcpTimedWaitDelay
-        value: 20
-        type: REG_DWORD
-      - name: DefaultTTL
-        value: 128
-        type: REG_DWORD
-
-  - id: perf_search_service
-    description: "Disable Windows Search service (if not needed)"
-    category: performance
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SYSTEM\CurrentControlSet\Services\WSearch
-    values:
-      - name: Start
-        value: 4
-        type: REG_DWORD
-        note: "4 = Disabled; only if you don't use search"
-
-  - id: perf_update_autodownload
-    description: "Disable automatic download of Windows updates"
-    category: performance
-    hive: HKEY_LOCAL_MACHINE
-    subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
-    values:
-      - name: AUOptions
-        value: 3
-        type: REG_DWORD
-        note: "3 = Notify for download and notify to install"
-
+- id: telemetry_disable_core
+  description: Disable core telemetry (diagnostic data)
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
+  values:
+  - name: DiagnosticsValue
+    value: 0
+    type: REG_DWORD
+- id: telemetry_insider_feedback
+  description: Disable Windows Insider feedback
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Feedback
+  values:
+  - name: DisableSoftMSEnrollment_WinFeedback
+    value: 1
+    type: REG_DWORD
+- id: privacy_cortana
+  description: Disable Cortana and search indexing
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Windows Search
+  values:
+  - name: AllowCortana
+    value: 0
+    type: REG_DWORD
+- id: privacy_activity_history
+  description: Disable Windows activity history
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\System
+  values:
+  - name: EnableActivityFeed
+    value: 0
+    type: REG_DWORD
+- id: privacy_personalized_ads
+  description: Disable personalized ads and content
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
+  values:
+  - name: ContentDeliveryManager
+    value: 0
+    type: REG_DWORD
+  - name: SoftLandingForConsumer
+    value: 0
+    type: REG_DWORD
+- id: privacy_edge_telemetry
+  description: Disable Microsoft Edge telemetry
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Edge
+  values:
+  - name: TelemetryEnabled
+    value: 0
+    type: REG_DWORD
+- id: privacy_onedrive_backup
+  description: Disable OneDrive backup of personal folders
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Cloud Storage\OneDrive
+  values:
+  - name: BkUpPcFolders
+    value: 0
+    type: REG_DWORD
+- id: privacy_tips_tricks
+  description: Disable Windows tips, tricks, and suggestions
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager
+  values:
+  - name: SubscribedExperienceNotifications
+    value: 0
+    type: REG_DWORD
+- id: privacy_widgets
+  description: Disable Windows Widgets
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+  values:
+  - name: HideSidebarApps
+    value: 1
+    type: REG_DWORD
+- id: privacy_copilot
+  description: Disable Windows Copilot
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot
+  values:
+  - name: TurnOffWindowsCopilot
+    value: 1
+    type: REG_DWORD
+- id: privacy_search_suggestions
+  description: Disable search box suggestions
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+  values:
+  - name: DisableSearchBoxSuggestions
+    value: 1
+    type: REG_DWORD
+- id: privacy_telemetry
+  description: Set diagnostic data to Security level (minimal)
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\DataCollection
+  values:
+  - name: AllowTelemetry
+    value: 1
+    type: REG_DWORD
+- id: privacy_siuf
+  description: Disable scheduled feedback (Siuf) notifications
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Microsoft\Siuf\Rules
+  values:
+  - name: NumberOfSIUFInPeriod
+    value: 0
+    type: REG_DWORD
+  - name: PeriodInNanoSeconds
+    value: 18446744073709551615
+    type: REG_DWORD
+- id: privacy_teams_autostart
+  description: Disable Microsoft Teams auto-start
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+  values:
+  - name: Teams
+    value: ''
+    type: REG_SZ
+- id: privacy_search_indexing
+  description: Disable Windows Search indexing of user documents
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Search Service
+  values:
+  - name: AllowIndexingPrivacyOverrides
+    value: 1
+    type: REG_DWORD
+- id: privacy_store_telemetry
+  description: Disable Microsoft Store telemetry
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+  values:
+  - name: PublishTelemetry
+    value: 0
+    type: REG_DWORD
+- id: privacy_update_telemetry
+  description: Disable Windows Update telemetry
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+  values:
+  - name: WUStatus
+    value: 2
+    type: REG_DWORD
+- id: security_store_smartscreen
+  description: Enable SmartScreen for Microsoft Store
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+  values:
+  - name: PublishTelemetry
+    value: 0
+    type: REG_DWORD
+- id: security_update_telemetry
+  description: Disable Windows Update telemetry
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+  values:
+  - name: WUStatus
+    value: 2
+    type: REG_DWORD
+- id: security_powershell_execution
+  description: Set PowerShell execution policy to RemoteSigned
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\PowerShellCore\PowerShell\Sessions
+  values:
+  - name: ExecutionPolicy
+    value: 2
+    type: REG_DWORD
+- id: security_defender_cloud
+  description: Disable Defender cloud diagnostics
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows Defender
+  values:
+  - name: DisableCloudEnabledFeatures
+    value: 1
+    type: REG_DWORD
+    note: May reduce malware intelligence; use with caution
+- id: security_secure_boot
+  description: Enable secure boot enforcement
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\SecureBoot\State
+  values:
+  - name: UshBoTState
+    value: 1
+    type: REG_DWORD
+- id: security_smbv1
+  description: Disable SMBv1 protocol support (ransomware mitigation)
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters
+  values:
+  - name: EnableSMB1
+    value: 0
+    type: REG_DWORD
+- id: security_registry_protection
+  description: Enable registry protection for HKLM
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\ComputerManagement\ComputerManagementPolicy
+  values:
+  - name: ProtectHKLM
+    value: 1
+    type: REG_DWORD
+- id: security_store_app_telemetry
+  description: Disable Windows Store app telemetry
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+  values:
+  - name: EnableAppInstalls
+    value: 0
+    type: REG_DWORD
+- id: security_store_publish_telemetry
+  description: Disable Windows Store publish telemetry
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\WindowsStore
+  values:
+  - name: PublishTelemetry
+    value: 0
+    type: REG_DWORD
+- id: perf_virtual_memory
+  description: Optimize virtual memory settings
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management
+  values:
+  - name: CommitLimit
+    value: 0
+    type: REG_DWORD
+    note: 0 = auto-managed by system
+- id: perf_hibernate
+  description: Disable hibernation to save disk space and speed boot
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Power
+  values:
+  - name: HibernateEnabled
+    value: 0
+    type: REG_DWORD
+- id: perf_network
+  description: Optimize network stack for performance
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
+  values:
+  - name: TcpTimedWaitDelay
+    value: 20
+    type: REG_DWORD
+  - name: DefaultTTL
+    value: 128
+    type: REG_DWORD
+- id: perf_search_service
+  description: Disable Windows Search service (if not needed)
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\WSearch
+  values:
+  - name: Start
+    value: 4
+    type: REG_DWORD
+    note: 4 = Disabled; only if you don't use search
+- id: perf_update_autodownload
+  description: Disable automatic download of Windows updates
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+  values:
+  - name: AUOptions
+    value: 3
+    type: REG_DWORD
+    note: 3 = Notify for download and notify to install
+- id: privacy_camera_access
+  description: Deny camera access unless device is disconnected or covered
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam
+  values:
+  - name: Value
+    value: Deny
+    type: REG_SZ
+- id: privacy_autoplay_all_drives
+  description: Turn off Autoplay for all drives
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers
+  values:
+  - name: DisableAutoplay
+    value: 1
+    type: REG_DWORD
+- id: privacy_hardened_unc_paths_sysvol
+  description: Require mutual authentication and integrity for *\SYSVOL UNC paths
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\NetworkProvider\HardenedPaths
+  values:
+  - name: '*\SYSVOL'
+    value: RequireMutualAuthentication=1, RequireIntegrity=1
+    type: REG_SZ
+- id: privacy_hardened_unc_paths_netlogon
+  description: Require mutual authentication and integrity for *\NETLOGON UNC paths
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\NetworkProvider\HardenedPaths
+  values:
+  - name: '*\NETLOGON'
+    value: RequireMutualAuthentication=1, RequireIntegrity=1
+    type: REG_SZ
+- id: privacy_rss_enclosures
+  description: Prevent downloading of RSS enclosures
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Feeds
+  values:
+  - name: DisableEnclosureDownload
+    value: 1
+    type: REG_DWORD
+- id: privacy_rss_basic_auth
+  description: Disable Basic authentication over HTTP for RSS feeds
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Feeds
+  values:
+  - name: DisableBasicAuthOverHttp
+    value: 1
+    type: REG_DWORD
+- id: privacy_app_voice_activation
+  description: Disable voice activation while system is locked
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\AppPrivacy
+  values:
+  - name: LetWindowsAppsActivateWithVoice
+    value: 0
+    type: REG_DWORD
+- id: privacy_microsoft_account_blocking
+  description: Block all consumer Microsoft accounts from signing into Windows
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\AccountManagement
+  values:
+  - name: BlockConsumerAccounts
+    value: 1
+    type: REG_DWORD
+- id: security_wdigest_disabled
+  description: Disable WDigest authentication (requires KB2871997)
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: DisableWinDg
+    value: 1
+    type: REG_DWORD
+- id: security_remove_run_as_different_user
+  description: Remove 'Run as Different User' from context menus
+  category: security
+  hive: HKEY_CURRENT_USER
+  subkey: Software\Microsoft\Windows\CurrentVersion\Policies\Explorer
+  values:
+  - name: NoRunAsDifferentUser
+    value: 1
+    type: REG_DWORD
+- id: security_rpc_unauthenticated_clients
+  description: Restrict unauthenticated RPC clients
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa\Rpc
+  values:
+  - name: RestrictUnauthenticatedClients
+    value: 1
+    type: REG_DWORD
+- id: security_ntlm_outbound
+  description: Restrict NTLM outbound authentication
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Rpc
+  values:
+  - name: RestrictOutboundNTLM
+    value: 1
+    type: REG_DWORD
+- id: security_ntlm_inbound
+  description: Restrict NTLM inbound authentication
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Rpc
+  values:
+  - name: RestrictInboundNTLM
+    value: 1
+    type: REG_DWORD
+- id: security_uac_uiaccess_elevation
+  description: Only elevate UIAccess applications that request elevation
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: EnableUIADesktopToggle
+    value: 0
+    type: REG_DWORD
+- id: security_uac_virtualize_failures
+  description: Virtualize file and registry write failures to per-user locations
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: VirtualizeFileAndRegistryWriteFailures
+    value: 1
+    type: REG_DWORD
+- id: security_interactive_logon_message
+  description: Enable interactive logon message text for administrators
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT
+  values:
+  - name: InteractiveLogonMessageText
+    value: 1
+    type: REG_DWORD
+- id: security_solicited_remote_assistance
+  description: Disable solicited remote assistance
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\RemoteAssistance
+  values:
+  - name: DisableSolicitedRemoteAssistance
+    value: 1
+    type: REG_DWORD
+- id: perf_sleep_password_requirement
+  description: Require password when computer wakes from sleep states
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51
+  values:
+  - name: RequirePasswordOnWake
+    value: 1
+    type: REG_DWORD
+- id: perf_file_explorer_smartscreen
+  description: Enable Windows Defender SmartScreen in File Explorer
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+  values:
+  - name: EnableSmartScreen
+    value: 1
+    type: REG_DWORD
+- id: perf_file_explorer_dep
+  description: Enable Data Execution Prevention for File Explorer
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\explorer.exe
+  values:
+  - name: DEPEnabled
+    value: 1
+    type: REG_DWORD
+- id: perf_file_explorer_heap_termination
+  description: Enable heap termination on corruption for File Explorer
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\explorer.exe
+  values:
+  - name: HeapTerminationOnCorruption
+    value: 1
+    type: REG_DWORD
+- id: perf_file_explorer_shell_protected_mode
+  description: Enable shell protected mode for File Explorer
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\explorer.exe
+  values:
+  - name: ShellProtectedMode
+    value: 1
+    type: REG_DWORD
+- id: perf_delivery_optimization_download
+  description: Enable Delivery Optimization download mode
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization
+  values:
+  - name: DownloadMode
+    value: 2
+    type: REG_DWORD
+    note: 2 = Download from any peer
+- id: security_smbv1_server
+  description: Disable SMBv1 server support
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters
+  values:
+  - name: SMB1
+    value: 0
+    type: REG_DWORD
+- id: security_smbv1_client
+  description: Disable SMBv1 client driver
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\mrxsmb10
+  values:
+  - name: Start
+    value: 4
+    type: REG_DWORD
+- id: security_secondary_logon_disabled
+  description: Disable the Secondary Logon service
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Seclogon2.0
+  values:
+  - name: Start
+    value: 4
+    type: REG_DWORD
+- id: security_insecure_guest_auth
+  description: Disable insecure guest logons
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\LanmanWorkstation
+  values:
+  - name: AllowInsecureGuestAuth
+    value: 0
+    type: REG_DWORD
+- id: security_shared_access_ui
+  description: Disable the shared access UI for network connections
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Network Connections
+  values:
+  - name: NC_ShowSharedAccessUI
+    value: 0
+    type: REG_DWORD
+- id: security_http_printing_disabled
+  description: Disable HTTP printing
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Printers
+  values:
+  - name: DisableHTTPPrinting
+    value: 1
+    type: REG_DWORD
+- id: security_web_pnp_download_disabled
+  description: Disable Web PnP downloads
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Printers
+  values:
+  - name: DisableWebPnPDownload
+    value: 1
+    type: REG_DWORD
+- id: security_kerberos_pkinit
+  description: Enable Kerberos PKINIT for device authentication
+  category: security
+  disabled: true
+  note: This setting requires joining a Windows domain; irrelevant on standalone gaming PCs.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Kerberos\Parameters
+  values:
+  - name: DevicePKInitEnabled
+    value: 1
+    type: REG_DWORD
+- id: security_network_selection_ui
+  description: Disable the network selection UI
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\System
+  values:
+  - name: DontDisplayNetworkSelectionUI
+    value: 1
+    type: REG_DWORD
+- id: security_local_user_enumeration
+  description: Disable local user enumeration
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\System
+  values:
+  - name: EnumerateLocalUsers
+    value: 0
+    type: REG_DWORD
+- id: security_remote_assistance_help
+  description: Disable remote assistance "get help" feature
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services
+  values:
+  - name: fAllowToGetHelp
+    value: 0
+    type: REG_DWORD
+- id: security_rpc_restriction
+  description: Restrict remote clients to authenticated connections
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows NT\Rpc
+  values:
+  - name: RestrictRemoteClients
+    value: 1
+    type: REG_DWORD
+- id: security_msa_optional_disabled
+  description: Disable optional Microsoft Account sign-in
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: MSAOptional
+    value: 1
+    type: REG_DWORD
+- id: security_appcompat_inventory
+  description: Disable Application Compatibility Inventory
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\AppCompat
+  values:
+  - name: DisableInventory
+    value: 1
+    type: REG_DWORD
+- id: security_no_autorun
+  description: Disable autorun for removable media
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer
+  values:
+  - name: NoAutorun
+    value: 1
+    type: REG_DWORD
+- id: security_no_drive_type_autorun
+  description: Disable drive type auto-run behavior
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\policies\Explorer
+  values:
+  - name: NoDriveTypeAutoRun
+    value: 255
+    type: REG_DWORD
+- id: security_credui_admin_enumeration
+  description: Disable administrator enumeration in credential UI
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\CredUI
+  values:
+  - name: EnumerateAdministrators
+    value: 0
+    type: REG_DWORD
+- id: security_no_web_services
+  description: Disable Windows web services
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer
+  values:
+  - name: NoWebServices
+    value: 1
+    type: REG_DWORD
+- id: security_kerberos_encryption_types
+  description: Restrict Kerberos to AES encryption types only
+  category: security
+  disabled: true
+  note: Kerberos encryption policy is only meaningful in a domain environment; disable to avoid breaking any domain auth.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Kerberos\Parameters
+  values:
+  - name: SupportedEncryptionTypes
+    value: 248
+    type: REG_DWORD
+- id: security_netlogon_sign_seal
+  description: Require signing and sealing of secure channel traffic
+  category: security
+  disabled: true
+  note: Netlogon secure channel settings require domain join; disabling avoids unnecessary restrictions.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Netlogon\Parameters
+  values:
+  - name: RequireSignOrSeal
+    value: 1
+    type: REG_DWORD
+  - name: SealSecureChannel
+    value: 1
+    type: REG_DWORD
+  - name: SignSecureChannel
+    value: 1
+    type: REG_DWORD
+- id: security_netlogon_disable_pwd_change
+  description: Disable automatic password change on Netlogon
+  category: security
+  disabled: true
+  note: Netlogon password change control is domain-specific; disable for standalone systems.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Netlogon\Parameters
+  values:
+  - name: DisablePasswordChange
+    value: 0
+    type: REG_DWORD
+- id: security_netlogon_max_pwd_age
+  description: Set maximum password age to 30 days for Netlogon
+  category: security
+  disabled: true
+  note: Netlogon maximum password age applies only to domain accounts; disable for standalone PCs.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Netlogon\Parameters
+  values:
+  - name: MaximumPasswordAge
+    value: 30
+    type: REG_DWORD
+- id: security_netlogon_strong_key
+  description: Require strong key for secure channel encryption
+  category: security
+  disabled: true
+  note: Netlogon strong key requirement is domain-only; disabling prevents potential issues on standalone systems.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Netlogon\Parameters
+  values:
+  - name: RequireStrongKey
+    value: 1
+    type: REG_DWORD
+- id: security_lanman_ws_signature
+  description: Require security signature on inbound connections
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters
+  values:
+  - name: RequireSecuritySignature
+    value: 1
+    type: REG_DWORD
+- id: security_lanman_ws_no_plaintext
+  description: Disable plaintext password for inbound connections
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters
+  values:
+  - name: EnablePlainTextPassword
+    value: 0
+    type: REG_DWORD
+- id: security_lanman_server_signature
+  description: Require security signature on outbound connections
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanManServer\Parameters
+  values:
+  - name: RequireSecuritySignature
+    value: 1
+    type: REG_DWORD
+- id: security_lanman_server_null_session
+  description: Restrict null session access on file server
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LanManServer\Parameters
+  values:
+  - name: RestrictNullSessAccess
+    value: 1
+    type: REG_DWORD
+- id: security_restrict_anonymous_sam
+  description: Restrict anonymous access to SAM enumeration and name resolution
+  category: security
+  disabled: true
+  note: SAM enumeration restriction can break local admin tools and some gaming peripherals; disabled for gaming PC use case.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: RestrictAnonymousSAM
+    value: 1
+    type: REG_DWORD
+- id: security_restrict_anonymous
+  description: Restrict anonymous access to named pipes and shares
+  category: security
+  disabled: true
+  note: Anonymous access restriction may interfere with cloud printers, remote management tools, and some NAS devices; disabled for flexibility.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: RestrictAnonymous
+    value: 1
+    type: REG_DWORD
+- id: security_everyone_excludes_anonymous
+  description: Prevent "Everyone" from including anonymous users
+  category: security
+  disabled: true
+  note: Everyone group modification can affect local user experience and some third-party apps; disabled to preserve functionality.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: EveryoneIncludesAnonymous
+    value: 0
+    type: REG_DWORD
+- id: security_lsa_no_null_fallback
+  description: Disable null session fallback in LSA
+  category: security
+  disabled: true
+  note: LSA null session fallback is domain-only; disabling may cause issues with certain remote tools on standalone systems.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\LSA\MSV1_0
+  values:
+  - name: allownullsessionfallback
+    value: 0
+    type: REG_DWORD
+- id: security_pku2u_no_online_id
+  description: Disable PKU2U online ID authentication
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\LSA\pku2u
+  values:
+  - name: AllowOnlineID
+    value: 0
+    type: REG_DWORD
+- id: security_no_lm_hash
+  description: Disable NTLMv1/LM hash authentication
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: NoLMHash
+    value: 1
+    type: REG_DWORD
+- id: security_lm_compatibility_level_5
+  description: Set NTLM authentication to NTLMv2 only
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: LmCompatibilityLevel
+    value: 5
+    type: REG_DWORD
+- id: security_ldap_client_integrity
+  description: Require LDAP client signing and sealing
+  category: security
+  disabled: true
+  note: LDAP client signing/sealing requires domain LDAP infrastructure; disable to avoid breaking any LDAP-based services.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\LDAP
+  values:
+  - name: LDAPClientIntegrity
+    value: 1
+    type: REG_DWORD
+- id: security_ntlm_min_client_sec
+  description: Set minimum NTLM client security to require signing/sealing
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0
+  values:
+  - name: NTLMMinClientSec
+    value: 536870912
+    type: REG_DWORD
+- id: security_ntlm_min_server_sec
+  description: Set minimum NTLM server security to require signing/sealing
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0
+  values:
+  - name: NTLMMinServerSec
+    value: 536870912
+    type: REG_DWORD
+- id: security_limit_blank_password
+  description: Limit use of blank passwords for local accounts
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: LimitBlankPasswordUse
+    value: 1
+    type: REG_DWORD
+- id: security_scenoapplylegacyauditpolicy
+  description: Do not apply legacy audit policy for service control events
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Control\Lsa
+  values:
+  - name: SCENoApplyLegacyAuditPolicy
+    value: 1
+    type: REG_DWORD
+- id: security_filter_admin_token
+  description: Filter tokens for administrators to reduce privilege escalation
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: FilterAdministratorToken
+    value: 1
+    type: REG_DWORD
+- id: security_uac_consent_admin
+  description: Set UAC admin consent prompt to prompt for credentials
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: ConsentPromptBehaviorAdmin
+    value: 2
+    type: REG_DWORD
+- id: security_uac_consent_user
+  description: Set UAC user consent prompt to auto deny
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: ConsentPromptBehaviorUser
+    value: 0
+    type: REG_DWORD
+- id: security_enable_installer_detection
+  description: Enable detection of unsigned installers
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: EnableInstallerDetection
+    value: 1
+    type: REG_DWORD
+- id: security_enable_secure_uia
+  description: Enable secure UI Automation paths
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: EnableSecureUIAPaths
+    value: 1
+    type: REG_DWORD
+- id: security_enable_lua
+  description: Enable User Account Control (UAC)
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: EnableLUA
+    value: 1
+    type: REG_DWORD
+- id: security_enable_virtualization
+  description: Enable Windows virtualization-based security
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: EnableVirtualization
+    value: 1
+    type: REG_DWORD
+- id: security_no_auto_restart_signon
+  description: Disable automatic restart after password change on sign-on
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: DisableAutomaticRestartSignOn
+    value: 1
+    type: REG_DWORD
+- id: security_powershell_scriptblock_logging
+  description: Enable PowerShell script block logging
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging
+  values:
+  - name: EnableScriptBlockLogging
+    value: 1
+    type: REG_DWORD
+- id: security_powershell_transcription
+  description: Enable PowerShell command transcription
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription
+  values:
+  - name: EnableTranscripting
+    value: 1
+    type: REG_DWORD
+- id: security_winrm_client_no_basic
+  description: Disable basic authentication for WinRM clients
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+  values:
+  - name: AllowBasic
+    value: 0
+    type: REG_DWORD
+- id: security_winrm_client_no_unencrypted
+  description: Disable unencrypted traffic for WinRM clients
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+  values:
+  - name: AllowUnencryptedTraffic
+    value: 0
+    type: REG_DWORD
+- id: security_winrm_service_no_basic
+  description: Disable basic authentication for WinRM service
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+  values:
+  - name: AllowBasic
+    value: 0
+    type: REG_DWORD
+- id: security_winrm_service_no_unencrypted
+  description: Disable unencrypted traffic for WinRM service
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+  values:
+  - name: AllowUnencryptedTraffic
+    value: 0
+    type: REG_DWORD
+- id: security_winrm_disable_runas
+  description: Disable RunAs for WinRM service
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+  values:
+  - name: DisableRunAs
+    value: 1
+    type: REG_DWORD
+- id: security_winrm_client_no_digest
+  description: Disable digest authentication for WinRM clients
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+  values:
+  - name: AllowDigest
+    value: 0
+    type: REG_DWORD
+- id: security_app_privacy_voice_above_lock
+  description: Disable apps from activating with voice above lock screen
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\AppPrivacy
+  values:
+  - name: LetAppsActivateWithVoiceAboveLock
+    value: 2
+    type: REG_DWORD
+- id: security_app_privacy_voice
+  description: Disable apps from activating with voice input
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\AppPrivacy
+  values:
+  - name: LetAppsActivateWithVoice
+    value: 2
+    type: REG_DWORD
+- id: security_domain_pin_logon
+  description: Disable domain PIN logon
+  category: security
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\System
+  values:
+  - name: AllowDomainPINLogon
+    value: 0
+    type: REG_DWORD
+- id: privacy_cloud_content_suggestions
+  description: Disable third-party suggestions in cloud content
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\CloudContent
+  values:
+  - name: DisableThirdPartySuggestions
+    value: 1
+    type: REG_DWORD
+- id: privacy_lockscreen_camera
+  description: Disable lock screen camera
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Personalization
+  values:
+  - name: NoLockScreenCamera
+    value: 1
+    type: REG_DWORD
+- id: privacy_lockscreen_slideshow
+  description: Disable lock screen slideshow
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Personalization
+  values:
+  - name: NoLockScreenSlideshow
+    value: 1
+    type: REG_DWORD
+- id: privacy_rss_enclosures_ie
+  description: Prevent downloading of RSS enclosures (IE)
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Internet Explorer\Feeds
+  values:
+  - name: DisableEnclosureDownload
+    value: 1
+    type: REG_DWORD
+- id: privacy_rss_basic_auth_ie
+  description: Disable basic authentication in clear for RSS feeds (IE)
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Internet Explorer\Feeds
+  values:
+  - name: AllowBasicAuthInClear
+    value: 0
+    type: REG_DWORD
+- id: privacy_bluetooth_disabled
+  description: Disable Bluetooth connectivity
+  category: privacy
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\PolicyManager\current\device\Connectivity
+  values:
+  - name: AllowBluetooth
+    value: 0
+    type: REG_DWORD
+- id: perf_ip_source_routing_ipv6
+  description: Disable IP source routing for IPv6
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters
+  values:
+  - name: DisableIpSourceRouting
+    value: 2
+    type: REG_DWORD
+- id: perf_ip_source_routing_ipv4
+  description: Disable IP source routing for IPv4
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
+  values:
+  - name: DisableIPSourceRouting
+    value: 2
+    type: REG_DWORD
+- id: perf_icmp_redirect_disabled
+  description: Disable accepting ICMP redirects
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Tcpip\Parameters
+  values:
+  - name: EnableICMPRedirect
+    value: 0
+    type: REG_DWORD
+- id: perf_netbt_no_name_release
+  description: Disable NetBT name release on demand
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Services\Netbt\Parameters
+  values:
+  - name: NoNameReleaseOnDemand
+    value: 1
+    type: REG_DWORD
+- id: perf_power_dc_index
+  description: Set power plan DC setting index to performance
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51
+  values:
+  - name: DCSettingIndex
+    value: 1
+    type: REG_DWORD
+- id: perf_power_ac_index
+  description: Set power plan AC setting index to performance
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51
+  values:
+  - name: ACSettingIndex
+    value: 1
+    type: REG_DWORD
+- id: perf_early_launch_driver_policy
+  description: Enforce early launch driver load policy (block unsigned drivers)
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SYSTEM\CurrentControlSet\Policies\EarlyLaunch
+  values:
+  - name: DriverLoadPolicy
+    value: 1
+    type: REG_DWORD
+- id: perf_gpo_minimize_connections
+  description: Minimize Group Policy connection attempts
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy
+  values:
+  - name: fMinimizeConnections
+    value: 3
+    type: REG_DWORD
+- id: perf_gpo_block_non_domain
+  description: Block Group Policy connections from non-domain systems
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy
+  values:
+  - name: fBlockNonDomain
+    value: 1
+    type: REG_DWORD
+- id: perf_ssl_ecc_curves
+  description: Configure SSL/TLS to use NIST P-384 elliptic curve
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002
+  values:
+  - name: EccCurves
+    value: NistP384
+    type: REG_MULTI_SZ
+- id: perf_installer_always_elevated
+  description: Always install applications with elevated privileges
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Installer
+  values:
+  - name: AlwaysInstallElevated
+    value: 1
+    type: REG_DWORD
+- id: perf_installer_safe_for_scripting
+  description: Disable Windows Script Host for MSI installations
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Installer
+  values:
+  - name: SafeForScripting
+    value: 0
+    type: REG_DWORD
+- id: perf_installer_user_control
+  description: Disable user control during MSI installation
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Installer
+  values:
+  - name: EnableUserControl
+    value: 0
+    type: REG_DWORD
+- id: perf_inactivity_timeout
+  description: Set session inactivity timeout to 15 minutes
+  category: performance
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+  values:
+  - name: InactivityTimeoutSecs
+    value: 900
+    type: REG_DWORD
+- id: perf_push_notifications_lockscreen
+  description: Disable push notifications on lock screen
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\PushNotifications
+  values:
+  - name: NoToastApplicationNotificationOnLockScreen
+    value: 1
+    type: REG_DWORD
+- id: perf_save_zone_info
+  description: Disable saving zone information for attachments
+  category: privacy
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Policies\Attachments
+  values:
+  - name: SaveZoneInformation
+    value: 2
+    type: REG_DWORD
