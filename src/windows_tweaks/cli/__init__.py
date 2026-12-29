@@ -215,7 +215,21 @@ def load(profile_path: str):
     default="dev",
     help="Branch to update from (default: dev)",
 )
-def update(branch: str):
+@click.option(
+    "-n",
+    "--no-backup",
+    is_flag=True,
+    default=False,
+    help="Skip creating a backup before updating",
+)
+@click.option(
+    "-d",
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Preview changes without applying the update",
+)
+def update(branch: str, no_backup: bool, dry_run: bool):
     """Update wintweaks from a Git branch using auto-update mechanism."""
     from ..update import UpdateError, check_for_updates, update
 
@@ -241,7 +255,7 @@ def update(branch: str):
         return
 
     try:
-        success = update(branch)
+        success = update(branch, backup=not no_backup, dry_run=dry_run)
         if success:
             click.echo("Update completed successfully!")
         else:
