@@ -80,6 +80,21 @@ def help():
 
 
 @main.command()
+@click.option(
+    "-b",
+    "--branch",
+    type=click.Choice(["main", "dev"]),
+    default="dev",
+    help="Branch to check for updates from (default: dev)",
+)
+def run(branch: str):
+    """Run the unified interactive wintweaks process."""
+    from ..interactive import run_interactive_flow
+
+    run_interactive_flow(branch=branch)
+
+
+@main.command()
 def version():
     """Print the version of wintweaks."""
     click.echo("wintweaks 0.1.0")
