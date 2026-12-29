@@ -43,7 +43,7 @@ wintweaks update --branch main
 wintweaks update --branch dev
 ```
 
-The update mechanism uses `git clone` to fetch the latest code and replaces the installed package. Always back up your current configuration before updating.
+**Important:** After updating, run `pip install -e .` to reinstall the package with the new code. The update mechanism copies files but does not automatically reinstall the Python package. Always back up your current configuration before updating.
 
 ## Usage
 
