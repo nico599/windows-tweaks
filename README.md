@@ -66,14 +66,20 @@ wintweaks query -o profile.json
 Apply all defined privacy and security tweaks (requires admin privileges):
 
 ```bash
-# Run as administrator
-sudo wintweaks apply
+# Run as administrator (Windows)
+wintweaks apply
+```
+
+If you get an "access denied" error, run the command via PowerShell's elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks apply
 ```
 
 Preview changes without applying (dry-run):
 
 ```bash
-sudo wintweaks apply --dry-run
+wintweaks apply --dry-run
 ```
 
 ### Save/Load Profiles
@@ -81,7 +87,13 @@ sudo wintweaks apply --dry-run
 Save the current state of all tweaks:
 
 ```bash
-sudo wintweaks save current.json
+wintweaks save current.json
+```
+
+If you get an "access denied" error, run via the elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks save current.json
 ```
 
 Load a previously saved profile to inspect results:
@@ -149,19 +161,25 @@ wintweaks gpo --group security
 Apply GPO settings:
 
 ```bash
-sudo wintweaks gpo_apply --group privacy
+wintweaks gpo_apply --group privacy
+```
+
+If you get an "access denied" error, run via the elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks gpo_apply --group privacy
 ```
 
 Generate a policy report:
 
 ```bash
-sudo wintweaks gpo_report
+wintweaks gpo_report
 ```
 
 Enumerate registry policies:
 
 ```bash
-sudo wintweaks gpo_registry
+wintweaks gpo_registry
 ```
 
 ## Configuration
