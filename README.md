@@ -326,6 +326,23 @@ make test
 pytest tests/
 ```
 
+### Self-Test Runner (Windows)
+
+On Windows, use the self-test runner to exercise all capabilities and capture output to a log file for debugging:
+
+```powershell
+python scripts/self-test.py
+# Output goes to wintweaks_selftest.log in the current directory
+```
+
+You can skip specific commands with `--skip-commands`:
+
+```powershell
+python scripts/self-test.py --skip-commands apply,update
+```
+
+The log file captures stdout/stderr for every command, exit codes, and a summary at the end. This is useful for identifying random bugs when running on a fresh Windows installation.
+
 ### Linting
 
 ```bash
