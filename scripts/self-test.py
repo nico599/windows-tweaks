@@ -28,22 +28,19 @@ TEST_COMMANDS = [
     ("query", "Query all tweaks"),
     ("help", "Show help/usage"),
     ("version", "Print version"),
-    ("state", "Show current state"),
-    ("list-backups", "List backup files"),
-    ("clear-cache", "Clear cache (safe operation)"),
-    ("view-logs", "View logs"),
+    ("state cache-clear", "Clear cache (safe operation)"),
+    ("state list-backups", "List backup files"),
+    ("state logs --limit 5", "View recent logs"),
     ("gpo-report", "Generate GPO report"),
     ("gpo-registry", "Show GPO registry mappings"),
     ("appx-list-all", "List all AppX packages"),
     ("appx-list-bloatware", "List bloatware candidates"),
     # Dry-run safe operations
     ("apply --dry-run", "Apply tweaks in dry-run mode"),
-    ("save --dry-run", "Save config in dry-run mode"),
     ("profile-generate", "Generate profile (read-only)"),
     # Update check (non-destructive)
     ("update --dry-run", "Check for updates (dry-run, no changes)"),
     # Additional safe operations
-    ("load", "Load a profile (no args = show usage)"),
     ("gpo-apply --help", "Show gpo-apply help"),
 ]
 
