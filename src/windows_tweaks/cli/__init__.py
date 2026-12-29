@@ -14,10 +14,13 @@ from ..core.registry import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Registry
 from ..profile import ProfileGenerator
 from ..registry.operations import (
     apply_tweak,
+    cache_current_state,
     load_results,
     query_tweak,
+    RegistryTweak,
     save_results,
 )
+from ..state import StateManager, TransactionLog
 
 
 def _load_tweaks(config_path: Path) -> List[dict]:
@@ -46,6 +49,7 @@ def _make_tweak(tweak_def: dict) -> RegistryTweak:
         subkey=tweak_def["subkey"],
         values=tweak_def.get("values", []),
         note=tweak_def.get("note"),
+        disabled=tweak_def.get("disabled", False),
     )
 
 
@@ -70,7 +74,19 @@ def main():
     type=click.Path(),
     help="Save results to JSON file (optional)",
 )
-def query(config: str, output: Optional[str]):
+def help():
+    """Show usage information and available commands."""
+    main.help()
+
+
+@main.command()
+def version():
+    """Print the version of wintweaks."""
+    click.echo("wintweaks 0.1.0")
+
+
+@main.command()
+def query(config: str, output: Optional[str], skip_disabled: bool = False):
     """Query current values of all defined tweaks."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
@@ -79,6 +95,8 @@ def query(config: str, output: Optional[str]):
     results = []
 
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = query_tweak(_make_tweak(tweak))
         results.append(result)
@@ -127,7 +145,14 @@ def query(config: str, output: Optional[str]):
     default=False,
     help="Preview changes without applying them",
 )
-def apply(config: str, output: Optional[str], dry_run: bool):
+@click.option(
+    "-s",
+    "--skip-disabled",
+    is_flag=True,
+    default=False,
+    help="Skip disabled tweaks (domain-only settings)",
+)
+def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool):
     """Apply all defined tweaks to the system."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
@@ -139,6 +164,8 @@ def apply(config: str, output: Optional[str], dry_run: bool):
 
     results = []
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = apply_tweak(_make_tweak(tweak))
         results.append(result)
@@ -181,6 +208,63 @@ def load(profile_path: str):
 
 
 @main.command()
+@click.option(
+    "-b",
+    "--branch",
+    type=click.Choice(["main", "dev"]),
+    default="dev",
+    help="Branch to update from (default: dev)",
+)
+@click.option(
+    "-n",
+    "--no-backup",
+    is_flag=True,
+    default=False,
+    help="Skip creating a backup before updating",
+)
+@click.option(
+    "-d",
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Preview changes without applying the update",
+)
+def update(branch: str, no_backup: bool, dry_run: bool):
+    """Update wintweaks from a Git branch using auto-update mechanism."""
+    from ..update import UpdateError, check_for_updates, update
+
+    # Check for updates first
+    status = check_for_updates(branch)
+
+    if not status.get("has_remote"):
+        click.echo("No remote repository configured. Cannot check for updates.", err=True)
+        return
+
+    if status.get("error"):
+        click.echo(f"Error checking for updates: {status['error']}", err=True)
+        return
+
+    if not status.get("update_available"):
+        click.echo(f"You are already up to date on branch '{branch}'.")
+        return
+
+    click.echo(f"Update available! Current: {status.get('local_commit')[:8]} -> Remote: {status.get('remote_commit')[:8]}")
+    confirm = click.confirm("Proceed with update? This will replace the installed package.")
+    if not confirm:
+        click.echo("Update cancelled.")
+        return
+
+    try:
+        success = update(branch, backup=not no_backup, dry_run=dry_run)
+        if success:
+            click.echo("Update completed successfully!")
+        else:
+            click.echo("Update failed.", err=True)
+    except UpdateError as e:
+        click.echo(f"Update error: {e}", err=True)
+
+
+@main.command()
 @click.argument("output_path", type=click.Path())
 @click.option(
     "-c",
@@ -189,13 +273,22 @@ def load(profile_path: str):
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
-def save(config: str, output_path: str):
+@click.option(
+    "-s",
+    "--skip-disabled",
+    is_flag=True,
+    default=False,
+    help="Skip disabled tweaks (domain-only settings)",
+)
+def save(config: str, output_path: str, skip_disabled: bool = False):
     """Save current tweak state to a profile file."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
 
     results = []
     for tweak in tweaks:
+        if skip_disabled and tweak.get("disabled", False):
+            continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = query_tweak(_make_tweak(tweak))
         results.append(result)
@@ -522,6 +615,101 @@ def profile_interactive():
     click.echo(f"Name: {profile.name}")
     click.echo(f"Selected tweaks: {len(profile.selected_tweak_ids)}")
     click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
+
+
+@main.group()
+def state():
+    """Manage state snapshots, cache, and audit logs."""
+    pass
+
+
+@state.command()
+@click.option(
+    "-r",
+    "--retention-days",
+    type=int,
+    default=30,
+    help="Number of days to retain backups and logs (default: 30)",
+)
+def cleanup(retention_days: int):
+    """Remove backups and logs older than retention_days."""
+    sm = StateManager(retention_days=retention_days)
+    removed_backups = sm.cleanup_old_backups()
+    removed_logs = sm.cleanup_old_logs()
+
+    click.echo(f"Cleanup complete:")
+    click.echo(f"  Backups removed: {removed_backups}")
+    click.echo(f"  Logs removed: {removed_logs}")
+
+
+@state.command("list-backups")
+def list_backups():
+    """List all state backup directories."""
+    sm = StateManager()
+    backups = sm.list_backups()
+
+    if not backups:
+        click.echo("No backups found.")
+        return
+
+    click.echo(f"Found {len(backups)} backups:\n")
+    for b in backups:
+        click.echo(f"  [{b['timestamp']}] {b['path']}")
+        click.echo(f"      Files: {', '.join(b['files'])}")
+
+
+@state.command("restore")
+@click.argument("backup_path")
+def restore_backup(backup_path: str):
+    """Restore state from a backup directory."""
+    sm = StateManager()
+    if sm.restore(backup_path):
+        click.echo(f"Successfully restored from {backup_path}")
+    else:
+        click.echo(f"Failed to restore from {backup_path}", err=True)
+
+
+@state.command("logs")
+@click.option(
+    "-n",
+    "--limit",
+    type=int,
+    default=10,
+    help="Limit number of log lines to show (default: 10)",
+)
+def view_logs(limit: int):
+    """View recent transaction logs."""
+    sm = StateManager()
+    log_files = sm.list_logs()
+
+    if not log_files:
+        click.echo("No log files found.")
+        return
+
+    click.echo(f"Found {len(log_files)} log files:\n")
+    for log_file in log_files[:5]:  # Show first 5
+        click.echo(f"  {log_file}")
+
+    # Show last N lines from the most recent log
+    if log_files:
+        latest = sorted(log_files)[-1]
+        try:
+            with open(latest, "r", encoding="utf-8") as f:
+                lines = f.readlines()
+            click.echo(f"\nLast {min(limit, len(lines))} entries from {latest}:")
+            for line in lines[-limit:]:
+                entry = json.loads(line)
+                click.echo(f"  [{entry['timestamp']}] {entry['operation']} - {entry['status']}")
+        except (json.JSONDecodeError, IOError):
+            click.echo("Failed to read log file.", err=True)
+
+
+@state.command("cache-clear")
+def clear_cache():
+    """Clear all cached state."""
+    sm = StateManager()
+    removed = sm.clear_cache()
+    click.echo(f"Cleared {len(removed)} cache files.")
 
 
 if __name__ == "__main__":

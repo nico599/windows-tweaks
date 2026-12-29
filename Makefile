@@ -10,8 +10,8 @@ test:
 	pytest
 
 lint:
-	black --check src tests
-	flake8 src tests
+	python3 -m black --check src tests
+	python3 -m flake8 src tests
 
 clean:
 	rm -rf build dist *.egg-info

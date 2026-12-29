@@ -19,6 +19,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# Windows flag to prevent console window creation for subprocesses
+CREATE_NO_WINDOW = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000
+
 
 # GPO constants
 POLICY_OBJS = 0x1000
@@ -139,6 +142,7 @@ class GroupPolicy:
                 capture_output=True,
                 text=True,
                 timeout=10,
+                creationflags=CREATE_NO_WINDOW,
             )
             return result.returncode == 0
         except (subprocess.TimeoutExpired, FileNotFoundError):
@@ -164,6 +168,7 @@ class GroupPolicy:
                     ],
                     capture_output=True,
                     timeout=120,
+                    creationflags=CREATE_NO_WINDOW,
                 )
                 return True
             except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
@@ -185,11 +190,14 @@ class GroupPolicy:
             PolicyError: If PowerShell execution fails.
         """
         try:
+            # Redirect stdout/stderr to DEVNULL to prevent window flashing on Windows
             result = subprocess.run(
                 ["powershell", "-Command", script],
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
             )
             if result.returncode != 0:
                 raise PolicyError(
@@ -222,6 +230,7 @@ class GroupPolicy:
                 ],
                 capture_output=True,
                 timeout=30,
+                creationflags=CREATE_NO_WINDOW,
             )
             return True
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError):

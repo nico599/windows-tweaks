@@ -22,6 +22,29 @@ pip install -e .
 
 > **Note:** This tool is designed for **Windows 10/11**. Registry and Group Policy operations require Windows-specific APIs. Development can occur on any platform, but execution requires Windows.
 
+### Dependencies & Requirements
+
+- **Python 3.9+** — Required for the core functionality. Download from [python.org](https://www.python.org/downloads/) if not already installed. Make sure "Add Python to PATH" is checked during installation.
+- **pip (Python package manager)** — Comes bundled with Python 3.4+. Verify with `python --version` and `pip --version`. If missing, install via `get-pip.py` or your system package manager.
+- **pywin32 (>=305)** — Provides access to Windows Registry API via `ctypes.windll`. Install with: `pip install pywin32`
+- **PyYAML (>=6.0)** — Used for parsing tweak configuration files. Install with: `pip install pyyaml`
+- **click (>=8.0)** — CLI framework. Install with: `pip install click`
+- **Administrator privileges** — Required for applying registry changes, modifying Group Policy, and running GPO operations. On Windows, run the command prompt or PowerShell as Administrator before executing `wintweaks apply`, `wintweaks gpo_apply`, etc.
+
+### Auto-Update
+
+Keep your tool up to date using Git-based auto-update:
+
+```bash
+# Update from main branch (stable)
+wintweaks update --branch main
+
+# Update from dev branch (latest features)
+wintweaks update --branch dev
+```
+
+The update mechanism uses `git clone` to fetch the latest code and replaces the installed package. Always back up your current configuration before updating.
+
 ## Usage
 
 ### Query Current Settings
@@ -43,14 +66,20 @@ wintweaks query -o profile.json
 Apply all defined privacy and security tweaks (requires admin privileges):
 
 ```bash
-# Run as administrator
-sudo wintweaks apply
+# Run as administrator (Windows)
+wintweaks apply
+```
+
+If you get an "access denied" error, run the command via PowerShell's elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks apply
 ```
 
 Preview changes without applying (dry-run):
 
 ```bash
-sudo wintweaks apply --dry-run
+wintweaks apply --dry-run
 ```
 
 ### Save/Load Profiles
@@ -58,7 +87,13 @@ sudo wintweaks apply --dry-run
 Save the current state of all tweaks:
 
 ```bash
-sudo wintweaks save current.json
+wintweaks save current.json
+```
+
+If you get an "access denied" error, run via the elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks save current.json
 ```
 
 Load a previously saved profile to inspect results:
@@ -126,19 +161,25 @@ wintweaks gpo --group security
 Apply GPO settings:
 
 ```bash
-sudo wintweaks gpo_apply --group privacy
+wintweaks gpo_apply --group privacy
+```
+
+If you get an "access denied" error, run via the elevation helper:
+
+```powershell
+.\scripts\run-elevated.ps1 wintweaks gpo_apply --group privacy
 ```
 
 Generate a policy report:
 
 ```bash
-sudo wintweaks gpo_report
+wintweaks gpo_report
 ```
 
 Enumerate registry policies:
 
 ```bash
-sudo wintweaks gpo_registry
+wintweaks gpo_registry
 ```
 
 ## Configuration
@@ -161,7 +202,7 @@ tweaks:
 
 ## Included Tweaks
 
-### Privacy (17 tweaks)
+### Privacy (33 tweaks)
 - Telemetry control (Basic/Security level and full disable)
 - Windows Insider feedback
 - Cortana and search indexing
@@ -178,24 +219,67 @@ tweaks:
 - Search indexing privacy
 - Store telemetry
 - Update telemetry
+- Cloud content third-party suggestions
+- Lock screen camera and slideshow
+- RSS feed enclosures and basic auth
+- Bluetooth connectivity
+- Push notifications on lock screen
+- Save zone information for attachments
 
-### Security (9 tweaks)
+### Security (76 tweaks)
 - SmartScreen for Microsoft Store
 - Windows Update telemetry
 - PowerShell execution policy
 - Defender cloud diagnostics
 - Secure Boot enforcement
-- SMBv1 protocol disable (ransomware mitigation)
-- HKLM registry protection
-- Store app telemetry
-- Store publish telemetry
+- SMBv1 protocol disable (server and client, ransomware mitigation)
+- Secondary Logon service disable
+- Insecure guest logon disable
+- Shared access UI disable
+- HTTP printing and Web PnP download disable
+- Kerberos PKINIT and AES encryption types
+- Network selection UI and local user enumeration disable
+- Remote assistance "get help" disable
+- RPC remote client restriction
+- Microsoft account optional sign-in disable
+- Application Compatibility Inventory disable
+- No autorun, no drive type auto-run, web services disable
+- Credential UI admin enumeration disable
+- WinRM basic/digest authentication and unencrypted traffic disable (client and service)
+- WinRM RunAs disable
+- App privacy voice activation above lock and general disable
+- Domain PIN logon disable
+- Netlogon signing/sealing/strong key requirements
+- LanmanWorkstation/LanManServer security signature and null session restrictions
+- Restrict anonymous SAM, anonymous, and everyone includes anonymous
+- LSA null session fallback and PKU2U online ID disable
+- No LM hash and NTLMv2-only compatibility level
+- LDAP client integrity
+- NTLM minimum client/server security
+- Limit blank password use and SCENoApplyLegacyAuditPolicy
+- Filter administrator token, UAC consent prompts, installer detection, secure UIA paths, LUA, virtualization
+- Disable automatic restart on sign-on
+- PowerShell script block logging and transcription
+- Early launch driver load policy
+- Group Policy minimize connections and non-domain block
+- SSL/TLS NIST P-384 elliptic curve
+- Installer always-elevated, safe-for-scripting, user control settings
 
-### Performance (5 tweaks)
+### Performance (25 tweaks)
 - Virtual memory optimization
 - Hibernation disable
 - Network stack optimization
 - Windows Search service control
 - Update auto-download control
+- IP source routing disable (IPv4/IPv6)
+- ICMP redirect disable
+- NetBT name release on demand disable
+- Power plan DC/AC setting indices
+- Early launch driver load policy
+- Group Policy minimize connections and non-domain block
+- SSL/TLS NIST P-384 elliptic curve
+- Installer always-elevated, safe-for-scripting, user control settings
+- Session inactivity timeout
 
 ## Project Structure
 

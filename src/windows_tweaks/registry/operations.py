@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -12,6 +13,7 @@ from ..core.registry import (
     Registry,
     RegistryValue,
 )
+from ..state import StateManager, TransactionLog
 
 
 @dataclass
@@ -25,6 +27,7 @@ class RegistryTweak:
     subkey: str
     values: List[Dict[str, Any]] = field(default_factory=list)
     note: Optional[str] = None
+    disabled: bool = False
 
 
 class TweakStatus(Enum):
@@ -72,6 +75,7 @@ class RegistryTweak:
     subkey: str
     values: List[Dict[str, Any]] = field(default_factory=list)
     note: Optional[str] = None
+    disabled: bool = False
 
     def get_desired_value(self, value_name: str) -> Any:
         """Get the desired value for a specific value name."""
@@ -81,10 +85,28 @@ class RegistryTweak:
         return None
 
 
+# Module-level state manager for transaction logging
+_state_manager = StateManager()
+
+
 def _get_registry() -> Registry:
     """Get a registry instance with appropriate hive."""
     # Determine hive based on tweak category
     return Registry(HKEY_LOCAL_MACHINE)
+
+
+def _log_transaction(operation: str, config_file: str, status: str, changes: List[str], errors: List[str]) -> None:
+    """Log a transaction event to the audit log."""
+    log = TransactionLog(
+        timestamp=datetime.now().isoformat(),
+        operation=operation,
+        config_file=config_file,
+        backup_path=None,
+        status=status,
+        changes=changes,
+        errors=errors,
+    )
+    _state_manager.log_transaction(log)
 
 
 def apply_tweak(tweak: RegistryTweak) -> TweakResult:
@@ -103,7 +125,18 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
         status=TweakStatus.PENDING,
     )
 
+    changes: List[str] = []
+    errors: List[str] = []
+
     try:
+        # Auto-backup before modifying state
+        backup_path = _state_manager.backup({
+            "tweak_id": tweak.id,
+            "subkey": tweak.subkey,
+            "values": {v["name"]: v.get("value") for v in tweak.values},
+        })
+        result._backup_path = backup_path  # type: ignore[attr-defined]
+
         registry = _get_registry()
 
         # Ensure the parent key exists
@@ -111,6 +144,7 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
             if not registry.create_key(tweak.subkey):
                 result.status = TweakStatus.FAILED
                 result.error = f"Failed to create key: {tweak.subkey}"
+                errors.append(result.error)
                 return result
 
         # Apply each value
@@ -128,13 +162,16 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
                 ):
                     result.status = TweakStatus.FAILED
                     result.error = f"Failed to set {value_name}"
+                    errors.append(result.error)
                     return result
                 result.desired_value = desired
+                changes.append(f"Created {value_name}={desired}")
             elif current.data == desired:
                 # Already set correctly
                 result.status = TweakStatus.ALREADY_SET
                 result.current_value = current.data
                 result.desired_value = desired
+                changes.append(f"{value_name} already at {desired}")
             else:
                 # Value exists but has different data, update it
                 if not registry.set_value(
@@ -142,14 +179,20 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
                 ):
                     result.status = TweakStatus.FAILED
                     result.error = f"Failed to update {value_name}"
+                    errors.append(result.error)
                     return result
                 result.desired_value = desired
+                changes.append(f"Updated {value_name}={desired}")
 
         result.status = TweakStatus.APPLIED
 
     except Exception as e:
         result.status = TweakStatus.FAILED
         result.error = str(e)
+        errors.append(str(e))
+
+    # Log the transaction
+    _log_transaction("apply", tweak.id, result.status.value, changes, errors)
 
     return result
 
@@ -175,7 +218,18 @@ def query_tweak(tweak: RegistryTweak) -> TweakResult:
         status=TweakStatus.APPLIED,  # Query doesn't change state
     )
 
+    changes: List[str] = []
+    errors: List[str] = []
+
     try:
+        # Auto-backup before querying (for audit trail)
+        backup_path = _state_manager.backup({
+            "tweak_id": tweak.id,
+            "subkey": tweak.subkey,
+            "values": {v["name"]: v.get("value") for v in tweak.values},
+        })
+        result._backup_path = backup_path  # type: ignore[attr-defined]
+
         registry = _get_registry()
 
         for value_def in tweak.values:
@@ -186,14 +240,20 @@ def query_tweak(tweak: RegistryTweak) -> TweakResult:
 
             if current is None:
                 result.current_value = None
+                changes.append(f"{value_name} not set")
             else:
                 result.current_value = current.data
+                changes.append(f"{value_name}={current.data}")
 
-            result.desired_value = desired
+        result.desired_value = [v["value"] for v in tweak.values]
 
     except Exception as e:
         result.status = TweakStatus.FAILED
         result.error = str(e)
+        errors.append(str(e))
+
+    # Log the transaction
+    _log_transaction("query", tweak.id, result.status.value, changes, errors)
 
     return result
 
@@ -246,3 +306,18 @@ def load_results(input_path: Path) -> List[TweakResult]:
     except Exception as e:
         print(f"Failed to load results: {e}")
         return []
+
+
+def cache_current_state(tweaks: List[RegistryTweak]) -> None:
+    """Cache the current state of all tweaks for later comparison.
+
+    Uses a hash of the config file name as the cache key.
+    """
+    import hashlib
+    from ..core.registry import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE
+
+    # Compute a simple cache key based on tweak IDs
+    key = hashlib.md5(",".join(t.id for t in tweaks).encode()).hexdigest()
+
+    results = query_tweaks(tweaks)
+    _state_manager.cache(key, {r.id: r.to_dict() for r in results})
