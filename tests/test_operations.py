@@ -128,18 +128,56 @@ class TestQueryTweak:
 
         mock_registry_class.return_value = mock_registry
 
-        tweak = {
-            "id": "test",
-            "description": "Test",
-            "category": "privacy",
-            "hive": HKEY_LOCAL_MACHINE,
-            "subkey": "TestKey",
-            "values": [{"name": "Value1", "value": 1}],
-        }
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
         result = query_tweak(tweak)
 
-        assert result.status == TweakStatus.APPLIED
+        assert result.status == TweakStatus.PENDING
         assert result.current_value == 42
+
+    @patch("windows_tweaks.registry.operations.Registry")
+    def test_query_marks_different_value_as_pending(self, mock_registry_class):
+        mock_registry = MagicMock(spec=Registry)
+        mock_registry.get_value.return_value = MagicMock(data=42, name="Value1")
+        mock_registry_class.return_value = mock_registry
+
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
+
+        result = query_tweak(tweak)
+
+        assert result.status == TweakStatus.PENDING
+
+    @patch("windows_tweaks.registry.operations.Registry")
+    def test_query_marks_matching_value_as_already_set(self, mock_registry_class):
+        mock_registry = MagicMock(spec=Registry)
+        mock_registry.get_value.return_value = MagicMock(data=1, name="Value1")
+        mock_registry_class.return_value = mock_registry
+
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
+
+        result = query_tweak(tweak)
+
+        assert result.status == TweakStatus.ALREADY_SET
 
 
 class TestSaveLoadResults:

@@ -1,7 +1,12 @@
 """Command-line interface for Windows Tweaks."""
 
+import base64
+import ctypes
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -51,6 +56,80 @@ def _make_tweak(tweak_def: dict) -> RegistryTweak:
         note=tweak_def.get("note"),
         disabled=tweak_def.get("disabled", False),
     )
+
+
+def _is_admin() -> bool:
+    """Return whether the current Windows process is elevated."""
+    if os.name != "nt":
+        return False
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
+def _ps_quote(value: str) -> str:
+    """Quote a value for a PowerShell single-quoted string."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _run_elevated(args: List[str]) -> int:
+    """Re-run the command with a UAC elevation prompt and return its exit code."""
+    executable = sys.argv[0] or "wintweaks"
+    command = "& " + " ".join([_ps_quote(executable)] + [_ps_quote(arg) for arg in args])
+    encoded_command = base64.b64encode(command.encode("utf-16le")).decode("ascii")
+
+    output_path = None
+    error_path = None
+    try:
+        output_handle = tempfile.NamedTemporaryFile(delete=False)
+        output_path = output_handle.name
+        output_handle.close()
+        error_handle = tempfile.NamedTemporaryFile(delete=False)
+        error_path = error_handle.name
+        error_handle.close()
+
+        elevated_script = (
+            "$p = Start-Process "
+            "-FilePath powershell.exe "
+            "-ArgumentList @('-NoProfile','-EncodedCommand'," + _ps_quote(encoded_command) + ") "
+            "-Verb RunAs -Wait -PassThru "
+            "-RedirectStandardOutput " + _ps_quote(output_path) + " "
+            "-RedirectStandardError " + _ps_quote(error_path) + "; "
+            "exit $p.ExitCode"
+        )
+        elevated_encoded = base64.b64encode(
+            elevated_script.encode("utf-16le")
+        ).decode("ascii")
+        result = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-EncodedCommand",
+                elevated_encoded,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        click.echo(result.stdout, nl=False)
+        click.echo(result.stderr, err=True, nl=False)
+
+        for path in (output_path, error_path):
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as stream:
+                    click.echo(stream.read(), nl=False)
+            except OSError:
+                pass
+
+        return result.returncode
+    finally:
+        for path in (output_path, error_path):
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
 
 @click.group()
@@ -168,6 +247,16 @@ def query(config, output, skip_disabled: bool = False):
 )
 def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool):
     """Apply all defined tweaks to the system."""
+    if not dry_run and os.name == "nt" and not _is_admin():
+        args = ["apply"]
+        if config != "config/tweaks.yaml":
+            args.extend(["--config", config])
+        if output:
+            args.extend(["--output", output])
+        if skip_disabled:
+            args.append("--skip-disabled")
+        raise click.exceptions.Exit(_run_elevated(args))
+
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
 

@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from windows_tweaks.cli import main
+from windows_tweaks.cli import _run_elevated
 from windows_tweaks.core.gpo import PolicySetting
 
 
@@ -49,3 +50,18 @@ def test_hidden_specialized_commands_remain_available():
     result = CliRunner().invoke(main, ["appx-list-all", "--help"])
 
     assert result.exit_code == 0
+
+
+def test_elevated_apply_relaunches_with_requested_options():
+    with patch("windows_tweaks.cli.os.name", "nt"), patch(
+        "windows_tweaks.cli._is_admin", return_value=False
+    ), patch("windows_tweaks.cli._run_elevated", return_value=0) as elevate:
+        result = CliRunner().invoke(
+            main,
+            ["apply", "--config", "config/tweaks.yaml", "--skip-disabled"],
+        )
+
+    assert result.exit_code == 0
+    elevate.assert_called_once_with(
+        ["apply", "--skip-disabled"]
+    )
