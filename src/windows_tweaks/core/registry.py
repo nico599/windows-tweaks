@@ -228,6 +228,31 @@ class Registry:
 
     def get_value(self, subkey: str, value_name: str) -> Optional[RegistryValue]:
         """Get a registry value. Returns None if key or value not found."""
+        if winreg is not None:
+            try:
+                hive = {
+                    HKEY_LOCAL_MACHINE: winreg.HKEY_LOCAL_MACHINE,
+                    HKEY_CURRENT_USER: winreg.HKEY_CURRENT_USER,
+                    HKEY_CLASSES_ROOT: winreg.HKEY_CLASSES_ROOT,
+                    HKEY_USERS: winreg.HKEY_USERS,
+                    HKEY_CURRENT_CONFIG: winreg.HKEY_CURRENT_CONFIG,
+                }.get(self.hive)
+                if hive is None:
+                    return None
+                key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_QUERY_VALUE)
+                try:
+                    data, data_type = winreg.QueryValueEx(key, value_name)
+                finally:
+                    winreg.CloseKey(key)
+                return RegistryValue(value_name, data, data_type)
+            except OSError as exc:
+                self.last_error = (
+                    getattr(exc, "winerror", None)
+                    or exc.errno
+                    or 0
+                )
+                return None
+
         key_handle = self._open_key(subkey)
         if key_handle is None:
             return None

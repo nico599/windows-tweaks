@@ -224,7 +224,7 @@ def query_tweak(tweak: RegistryTweak) -> TweakResult:
         id=tweak.id,
         description=tweak.description,
         category=tweak.category,
-        status=TweakStatus.APPLIED,  # Query doesn't change state
+        status=TweakStatus.PENDING,
     )
 
     changes: List[str] = []
@@ -241,6 +241,7 @@ def query_tweak(tweak: RegistryTweak) -> TweakResult:
 
         registry = _get_registry()
 
+        all_match = True
         for value_def in tweak.values:
             value_name = value_def["name"]
             desired = value_def["value"]
@@ -249,12 +250,16 @@ def query_tweak(tweak: RegistryTweak) -> TweakResult:
 
             if current is None:
                 result.current_value = None
+                all_match = False
                 changes.append(f"{value_name} not set")
             else:
                 result.current_value = current.data
                 changes.append(f"{value_name}={current.data}")
+                if current.data != desired:
+                    all_match = False
 
         result.desired_value = [v["value"] for v in tweak.values]
+        result.status = TweakStatus.ALREADY_SET if all_match else TweakStatus.PENDING
 
     except Exception as e:
         result.status = TweakStatus.FAILED
