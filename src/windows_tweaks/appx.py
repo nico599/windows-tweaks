@@ -50,6 +50,7 @@ class AppxManager:
     PRESERVE_PACKAGES = [
         "Microsoft.XboxApp",
         "Microsoft.XboxGameCallableUI",
+        "Microsoft.XboxGameOverlay",
         "Microsoft.XboxGamingOverlay",
         "Microsoft.XboxIdentityProvider",
         "Microsoft.XboxSpeechToTextOverlay",
@@ -63,6 +64,11 @@ class AppxManager:
 
     # Known bloatware packages to target for removal
     BLOATWARE_PACKAGES = [
+        {
+            "name": "Clipchamp.Clipchamp",
+            "family": "",
+            "description": "Clipchamp video editor",
+        },
         {
             "name": "Microsoft.Windows.WebExperiencePack",
             "family": "8wekyb3d8bbwe!Windows.WebExperiencePack_8wekyb3d8bbwe!",
@@ -82,6 +88,11 @@ class AppxManager:
             "name": "Microsoft.BingSports",
             "family": "8wekyb3d8bbwe!Microsoft.BingSports_8wekyb3d8bbwe!",
             "description": "Bing Sports",
+        },
+        {
+            "name": "Microsoft.BingWeather",
+            "family": "",
+            "description": "Bing Weather",
         },
         {
             "name": "Microsoft.MicrosoftOfficeHub",
@@ -119,6 +130,21 @@ class AppxManager:
             "description": "Windows Maps",
         },
         {
+            "name": "Microsoft.MicrosoftStickyNotes",
+            "family": "",
+            "description": "Microsoft Sticky Notes",
+        },
+        {
+            "name": "Microsoft.PowerAutomateDesktop",
+            "family": "",
+            "description": "Power Automate Desktop",
+        },
+        {
+            "name": "Microsoft.Todos",
+            "family": "",
+            "description": "Microsoft To Do",
+        },
+        {
             "name": "Microsoft.WindowsStore",
             "family": "8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe!",
             "description": "Microsoft Store (system - do not remove)",
@@ -152,7 +178,9 @@ class AppxManager:
         if known:
             return known
         for item in cls.BLOATWARE_PACKAGES:
-            if item["name"] in package.name or item["family"] in package.family:
+            if item["name"] in package.name or (
+                item["family"] and item["family"] in package.family
+            ):
                 return item.get("description", item["name"])
         if package.name.startswith("Microsoft."):
             return package.name.removeprefix("Microsoft.").replace(".", " ")
@@ -168,7 +196,11 @@ class AppxManager:
         if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
             return "preserved"
         if any(
-            item["name"] in package.name or item["family"] in package.family
+            item["name"] in package.name
+            or (
+                item["family"]
+                and item["family"] in package.family
+            )
             for item in self.BLOATWARE_PACKAGES
         ):
             return "bloatware"
@@ -315,7 +347,10 @@ class AppxManager:
             for bloat in self.BLOATWARE_PACKAGES:
                 if (
                     bloat["name"] in pkg.name
-                    or bloat["family"] in pkg.family
+                    or (
+                        bloat["family"]
+                        and bloat["family"] in pkg.family
+                    )
                 ):
                     is_bloatware = True
                     break

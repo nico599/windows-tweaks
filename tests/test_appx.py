@@ -78,6 +78,23 @@ def test_package_description_and_classification():
     assert manager.classify_package(package) == "bloatware"
 
 
+def test_common_out_of_box_bloatware_candidates_are_fail_safe():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.Todos",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.classify_package(package) == "bloatware"
+    assert manager.describe_package(package) == "Microsoft To Do"
+
+
 def test_online_description_uses_winget_cache():
     manager = AppxManager()
     package = AppxPackage(
