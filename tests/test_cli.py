@@ -79,6 +79,13 @@ def test_status_output_is_visible_without_a_tty(monkeypatch):
     assert status("failed") == "❌"
 
 
+def test_status_output_can_include_ansi(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: True)
+
+    assert "\033[" in status("applied")
+
+
 def test_table_row_formats_fixed_width_columns():
     assert table_row(["Package", "State"], [30, 10]) == "Package                         State     "
 

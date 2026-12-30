@@ -30,7 +30,21 @@ def supports_color() -> bool:
 
 def status(status_name: str) -> str:
     """Format a status indicator for terminal or plain output."""
-    emoji, _ = STATUS.get(status_name, ("?", "UNKNOWN"))
+    emoji, plain = STATUS.get(status_name, ("?", "UNKNOWN"))
+    if supports_color():
+        color = {
+            "applied": "green",
+            "removed": "green",
+            "already_set": "cyan",
+            "failed": "red",
+            "protected": "red",
+            "candidate": "yellow",
+            "running": "green",
+            "not_set": "white",
+            "pending": "cyan",
+            "unknown": "yellow",
+        }.get(status_name, "white")
+        return click.style(emoji, fg=color)
     return emoji
 
 

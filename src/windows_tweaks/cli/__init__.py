@@ -26,7 +26,7 @@ from ..registry.operations import (
     save_results,
 )
 from ..state import StateManager, TransactionLog
-from .output import status
+from .output import status, supports_color
 
 
 def _load_tweaks(config_path: Path) -> List[dict]:
@@ -211,7 +211,7 @@ def query(config, output, skip_disabled: bool = False):
         }.get(
             r.status.value, "[?]"
         )
-        click.echo(f"{status_icon} {r.id}: {r.description}")
+        click.echo(f"{status_icon} {r.id}: {r.description}", color=supports_color())
         if r.error:
             click.echo(f"     Error: {r.error}")
 
@@ -325,7 +325,7 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
         }.get(
             r.status.value, "[?]"
         )
-        click.echo(f"{status_icon} {r.id}: {r.description}")
+        click.echo(f"{status_icon} {r.id}: {r.description}", color=supports_color())
         if r.error:
             click.echo(f"     Error: {r.error}")
 
@@ -351,7 +351,10 @@ def load(profile_path: str):
         }.get(
             r.status.value, "[?]"
         )
-        click.echo(f"{status_icon} {r.id}: {r.description} ({r.status.value})")
+        click.echo(
+            f"{status_icon} {r.id}: {r.description} ({r.status.value})",
+            color=supports_color(),
+        )
 
 
 @main.command()
@@ -498,7 +501,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
 
     for r in results:
         status_icon = {"applied": status("applied"), "not_set": status("not_set")}.get(r.status, "[?]")
-        click.echo(f"{status_icon} {r.id}: {r.description}")
+        click.echo(f"{status_icon} {r.id}: {r.description}", color=supports_color())
         if r.current_value is not None:
             click.echo(f"     Current value: {r.current_value}")
 
@@ -577,7 +580,7 @@ def gpo_apply(config: str, group: Optional[str]):
 
     for r in results:
         status_icon = {"applied": status("applied"), "failed": status("failed")}.get(r.status, "[?]")
-        click.echo(f"{status_icon} {r.id}: {r.description}")
+        click.echo(f"{status_icon} {r.id}: {r.description}", color=supports_color())
         if r.error:
             click.echo(f"     Error: {r.error}")
 
@@ -716,7 +719,10 @@ def appx_list_bloatware():
 
     click.echo(f"Found {len(bloatware)} bloatware packages:\n")
     for pkg in bloatware:
-        click.echo(f"{status('candidate')} {pkg.name} | {manager.describe_package(pkg)}")
+        click.echo(
+            f"{status('candidate')} {pkg.name} | {manager.describe_package(pkg)}",
+            color=supports_color(),
+        )
 
 
 @appx.command("remove-all")
@@ -734,7 +740,7 @@ def appx_remove_all():
 
     for r in results:
         if r.status == PackageStatus.FAILED:
-            click.echo(f"  {status('failed')} {r.name}: {r.error}")
+            click.echo(f"  {status('failed')} {r.name}: {r.error}", color=supports_color())
 
 
 @appx.command("remove")
@@ -745,9 +751,16 @@ def appx_remove(package_name: str):
     result = manager.remove_package(package_name)
 
     if result.status == PackageStatus.REMOVED:
-        click.echo(f"{status('removed')} Successfully removed: {result.name}")
+        click.echo(
+            f"{status('removed')} Successfully removed: {result.name}",
+            color=supports_color(),
+        )
     else:
-        click.echo(f"{status('failed')} Failed to remove {result.name}: {result.error}", err=True)
+        click.echo(
+            f"{status('failed')} Failed to remove {result.name}: {result.error}",
+            err=True,
+            color=supports_color(),
+        )
 
 
 @appx.command("remove-bloatware")
@@ -765,9 +778,13 @@ def appx_remove_bloatware():
         if click.confirm(f"Remove {pkg.name} ({description})?", default=False):
             result = manager.remove_package(pkg.name)
             if result.status == PackageStatus.REMOVED:
-                click.echo(f"{status('removed')} Removed {pkg.name}")
+                click.echo(f"{status('removed')} Removed {pkg.name}", color=supports_color())
             else:
-                click.echo(f"{status('failed')} Failed to remove {pkg.name}: {result.error}", err=True)
+                click.echo(
+                    f"{status('failed')} Failed to remove {pkg.name}: {result.error}",
+                    err=True,
+                    color=supports_color(),
+                )
 
 
 @main.command("appx-list-all", hidden=True)
