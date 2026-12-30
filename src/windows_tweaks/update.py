@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -246,7 +247,19 @@ def update(branch: str = "dev", backup: bool = True, dry_run: bool = False) -> b
     finally:
         # Clean up temp directory
         if temp_dir.exists():
-            shutil.rmtree(temp_dir)
+            _remove_tree(temp_dir)
+
+
+def _remove_tree(path: Path) -> None:
+    """Remove a temporary tree, clearing Windows read-only attributes."""
+    def onerror(func, target, exc_info):
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            func(target)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onerror=onerror)
 
 
 def _replace_package_from_temp(temp_dir: Path) -> None:

@@ -77,14 +77,10 @@ def run_wrapper() -> None:
     print("[wrapper] hive:", registry.hive)
     print("[wrapper] open SOFTWARE:", registry._open_key(r"SOFTWARE", 0x20019))
     print("[wrapper] create diagnostic:", registry.create_key(TEST_KEY))
-    print(
-        "[wrapper] set DWORD:",
-        registry.set_value(TEST_KEY, "DiagnosticDWORD", 1, 4),
-    )
-    print(
-        "[wrapper] set String:",
-        registry.set_value(TEST_KEY, "DiagnosticString", "diagnostic", 1),
-    )
+    dword_result = registry.set_value(TEST_KEY, "DiagnosticDWORD", 1, 4)
+    print("[wrapper] set DWORD:", dword_result, "last_error:", registry.last_error)
+    string_result = registry.set_value(TEST_KEY, "DiagnosticString", "diagnostic", 1)
+    print("[wrapper] set String:", string_result, "last_error:", registry.last_error)
     print("[wrapper] query DWORD:", registry.get_value(TEST_KEY, "DiagnosticDWORD"))
     print("[wrapper] query String:", registry.get_value(TEST_KEY, "DiagnosticString"))
     print("[wrapper] delete diagnostic:", registry.delete_subkey(r"SOFTWARE", "WindowsTweaksRegistryDiagnostic"))
