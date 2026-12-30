@@ -24,6 +24,7 @@ from ..registry.operations import (
     query_tweak,
     RegistryTweak,
     save_results,
+    TweakStatus,
 )
 from ..state import StateManager, TransactionLog
 
@@ -259,6 +260,9 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
 
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)
+    gpo_obj = None
+    if not dry_run:
+        gpo_obj = GroupPolicy(use_powershell=True)
 
     if not dry_run:
         click.echo("Applying tweaks... (requires admin privileges)")
@@ -271,6 +275,26 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
             continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))
         result = apply_tweak(_make_tweak(tweak))
+        if gpo_obj is not None:
+            gpo_succeeded = True
+            for value_def in tweak.get("values", []):
+                gpo_type = {
+                    "REG_DWORD": "DWord",
+                    "REG_QWORD": "QWord",
+                    "REG_SZ": "String",
+                    "REG_EXPAND_SZ": "ExpandString",
+                    "REG_BINARY": "Binary",
+                }.get(str(value_def.get("type", "REG_SZ")).upper(), "String")
+                gpo_succeeded = gpo_obj.modify_setting(
+                    0,
+                    f"HKLM\\{tweak['subkey']}",
+                    value_def.get("value"),
+                    gpo_type,
+                    value_def["name"],
+                ) and gpo_succeeded
+            if not gpo_succeeded:
+                result.status = TweakStatus.FAILED
+                result.error = "Registry and/or GPO application failed"
         results.append(result)
 
     # Print summary
@@ -511,6 +535,7 @@ def gpo_apply(config: str, group: Optional[str]):
                 f"HKLM\\{tweak['subkey']}",
                 tweak["values"][0]["value"],
                 str(tweak["values"][0].get("type", "DWord")),
+                tweak["values"][0]["name"],
             )
             if success:
                 result.status = "applied"

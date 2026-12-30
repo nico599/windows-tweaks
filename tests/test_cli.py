@@ -65,3 +65,34 @@ def test_elevated_apply_relaunches_with_requested_options():
     elevate.assert_called_once_with(
         ["apply", "--skip-disabled"]
     )
+
+
+def test_apply_uses_both_registry_and_gpo():
+    tweak = {
+        "id": "test",
+        "description": "Test",
+        "category": "privacy",
+        "hive": "HKEY_LOCAL_MACHINE",
+        "subkey": "SOFTWARE\\Test",
+        "values": [{"name": "Enabled", "value": 1, "type": "REG_DWORD"}],
+    }
+
+    with patch("windows_tweaks.cli._load_tweaks", return_value=[tweak]), patch(
+        "windows_tweaks.cli.apply_tweak"
+    ) as apply_registry, patch("windows_tweaks.cli.GroupPolicy") as group_policy, patch(
+        "windows_tweaks.cli._registry_for_hive"
+    ):
+        apply_registry.return_value = MagicMock(status=MagicMock(value="applied"))
+        group_policy.return_value.modify_setting.return_value = True
+
+        result = CliRunner().invoke(main, ["apply"])
+
+    assert result.exit_code == 0
+    apply_registry.assert_called_once()
+    group_policy.return_value.modify_setting.assert_called_once_with(
+        0,
+        r"HKLM\SOFTWARE\Test",
+        1,
+        "DWord",
+        "Enabled",
+    )

@@ -410,6 +410,7 @@ class GroupPolicy:
         setting_path: str,
         value: Any,
         value_type: str = "DWord",
+        value_name: str = "PolicySetting",
     ) -> bool:
         """Modify a policy setting within a GPO.
 
@@ -445,25 +446,29 @@ class GroupPolicy:
         elif isinstance(value, int):
             ps_value = hex(value) if value != 0 else "0"
 
-        script = f'''
-$gpoId = {gpo_id}
-$key = "{setting_path}"
-$value = "{ps_value}"
-$type = "{value_type}"
+        ps_value = ps_value.replace("'", "''")
+        setting_path = setting_path.replace("'", "''")
+        value_name = value_name.replace("'", "''")
+        value_type = value_type.replace("'", "''")
 
-# Create GPO if ID is 0
-if ($gpoId -eq 0) {{
-    $gpo = New-GPO -Name "Win11Hardening-Local"
-    $gpoId = $gpo.Id
+        script = f"""
+$gpoId = {gpo_id}
+$key = '{setting_path}'
+$valueName = '{value_name}'
+$value = '{ps_value}'
+$type = '{value_type}'
+
+$gpo = Get-GPO -Name 'Win11Hardening-Local' -ErrorAction SilentlyContinue
+if ($null -eq $gpo) {{
+    $gpo = New-GPO -Name 'Win11Hardening-Local'
 }}
 
-# Set the registry value in the GPO
-Set-GPRegistryValue -Name "Win11Hardening-Local" `
-    -Key "$key" `
-    -ValueName "PolicySetting" `
+Set-GPRegistryValue -Name 'Win11Hardening-Local' `
+    -Key $key `
+    -ValueName $valueName `
     -Type $type `
     -Value $value
-'''
+"""
         try:
             self._run_powershell(script, timeout=60)
             return True

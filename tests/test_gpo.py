@@ -220,13 +220,18 @@ def test_modify_setting_with_mock():
                 )
                 assert result is True
                 mock_run.assert_called_once()
+                script = mock_run.call_args.args[0]
+                assert "-ValueName $valueName" in script
+                assert "$valueName = 'PolicySetting'" in script
 
 
 def test_modify_setting_no_admin():
     """Test modify_setting raises error without admin."""
     gpo = GroupPolicy(use_powershell=True)
     
-    with patch.object(gpo, "_check_admin", return_value=False):
+    with patch.object(gpo, "_powershell_available", return_value=True), patch.object(
+        gpo, "_check_admin", return_value=False
+    ):
         try:
             gpo.modify_setting(0, r"HKLM\SOFTWARE", 1, "DWord")
             assert False, "Should have raised PolicyError"
