@@ -156,17 +156,32 @@ class Registry:
             data = int(data)
             vtype = REG_DWORD
         elif isinstance(data, (int, float)):
-            vtype = REG_DWORD
+            data = int(data)
+            if vtype != REG_QWORD:
+                vtype = REG_DWORD
 
-        encoded = data.encode("utf-16-le") if isinstance(data, str) else data
-        return self._kernel32.RegSetValueExW(
+        if vtype == REG_DWORD:
+            encoded = ctypes.c_ulong(data)
+            value = ctypes.byref(encoded)
+            data_size = ctypes.sizeof(encoded)
+        elif vtype == REG_QWORD:
+            encoded = ctypes.c_ulonglong(data)
+            value = ctypes.byref(encoded)
+            data_size = ctypes.sizeof(encoded)
+        else:
+            encoded = data.encode("utf-16-le") if isinstance(data, str) else data
+            value = encoded
+            data_size = len(encoded)
+
+        status = self._kernel32.RegSetValueExW(
             key_handle,
             value_name.encode("utf-16-le"),
             0,
             vtype,
-            encoded,
-            len(encoded),
+            value,
+            data_size,
         )
+        return status == 0
 
     def _create_key(self, subkey: str, options: int = 0) -> bool:
         """Create a registry key. Returns True on success."""
