@@ -76,7 +76,7 @@ def run_wrapper() -> None:
     registry = Registry(HKEY_LOCAL_MACHINE)
     print("[wrapper] hive:", registry.hive)
     print("[wrapper] open SOFTWARE:", registry._open_key(r"SOFTWARE", 0x20019))
-    print("[wrapper] create diagnostic:", registry.create_key(TEST_KEY))
+    print("[wrapper] create diagnostic:", registry.create_key(TEST_KEY), "last_error:", registry.last_error)
     dword_result = registry.set_value(TEST_KEY, "DiagnosticDWORD", 1, 4)
     print("[wrapper] set DWORD:", dword_result, "last_error:", registry.last_error)
     string_result = registry.set_value(TEST_KEY, "DiagnosticString", "diagnostic", 1)
