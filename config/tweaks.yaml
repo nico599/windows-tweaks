@@ -1186,7 +1186,11 @@ tweaks:
     type: REG_DWORD
 - id: perf_ssl_ecc_curves
   description: Configure SSL/TLS to use NIST P-384 elliptic curve
-  category: performance
+  # NOTE: This policy restricts Schannel ECC curve negotiation and can break
+  # HTTPS clients when remote endpoints require curves outside NistP384.
+  # Keep this tweak disabled unless strict NIST-P384-only TLS is intentional.
+  disabled: true
+  category: security
   hive: HKEY_LOCAL_MACHINE
   subkey: SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002
   values:
