@@ -661,7 +661,11 @@ def appx():
     help="Look up descriptions through the Microsoft Store winget source",
 )
 def appx_list_all(category: str, online: bool):
-    """List all installed AppX packages."""
+    """List AppX packages, optionally filtered and online-enriched.
+
+    Use --online to query winget's Microsoft Store source for descriptions.
+    Online lookup is opt-in to avoid network calls and delays for large lists.
+    """
     manager = AppxManager()
     packages = manager.list_all_packages()
 

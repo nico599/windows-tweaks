@@ -122,25 +122,38 @@ wintweaks apply -c /path/to/custom-tweaks.yaml
 List all installed AppX packages:
 
 ```bash
-wintweaks appx_list_all
+wintweaks appx list
+```
+
+Filter the list by classification:
+
+```bash
+wintweaks appx list --category bloatware
+```
+
+Enrich descriptions through the Microsoft Store winget source:
+
+```bash
+wintweaks appx list --online --category bloatware
 ```
 
 List removable bloatware packages (gaming packages like Xbox Game Bar are preserved):
 
 ```bash
-wintweaks appx_list_bloatware
+wintweaks appx bloatware
 ```
 
-Remove all identified bloatware:
+Interactively remove detected bloatware:
 
 ```bash
-wintweaks appx_remove_all
+wintweaks appx remove-bloatware
 ```
 
-Remove a specific package by name:
+Remove all identified bloatware, or one package by name:
 
 ```bash
-wintweaks appx_remove Microsoft.BingNews
+wintweaks appx remove-all
+wintweaks appx remove Microsoft.BingNews
 ```
 
 ### Smart Profile Generator
