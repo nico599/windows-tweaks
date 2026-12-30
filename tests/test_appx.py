@@ -121,6 +121,22 @@ def test_protected_appx_cannot_be_removed_directly():
     assert "protected" in result.error
 
 
+def test_unprotected_inventory_entries_are_explicitly_protected():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.Windows.CloudExperienceHost",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.is_protected(package) is True
+
+
 def test_online_description_uses_winget_cache():
     manager = AppxManager()
     package = AppxPackage(
