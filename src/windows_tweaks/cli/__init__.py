@@ -76,7 +76,8 @@ def main():
 )
 def help(config, output):
     """Show usage information and available commands."""
-    main.help()
+    context = click.get_current_context()
+    click.echo(context.parent.get_help())
 
 
 @main.command()

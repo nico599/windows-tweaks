@@ -89,6 +89,33 @@ class TestRegistryGetValues:
         assert "Value2" in result
 
 
+class TestRegistryQueryValue:
+    def test_query_value_uses_ctypes_output_values(self):
+        reg = object.__new__(Registry)
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegQueryValueExW.side_effect = [
+            0,
+            0,
+        ]
+
+        def set_size(key_handle, value_name, reserved, value_type, data, size):
+            if size is not None:
+                size._obj.value = 12
+            return 0
+
+        reg._kernel32.RegQueryValueExW.side_effect = set_size
+        result = reg._query_value(0x1234, "TestValue")
+
+        assert result is not None
+        assert result.name == "TestValue"
+        assert reg._kernel32.RegQueryValueExW.call_count == 2
+        first_call = reg._kernel32.RegQueryValueExW.call_args_list[0]
+        second_call = reg._kernel32.RegQueryValueExW.call_args_list[1]
+        assert first_call.args[5]._obj is not None
+        assert second_call.args[3]._obj is not None
+        assert second_call.args[5]._obj is not None
+
+
 # Import constants for type hints
 from windows_tweaks.core.registry import REG_DWORD, REG_SZ
 

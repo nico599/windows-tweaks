@@ -71,6 +71,20 @@ def test_reg_value_type_enum():
     assert str(RegValueType.Binary) == "Binary"
 
 
+def test_run_powershell_uses_capture_output_without_conflicting_pipe_arguments():
+    gpo = object.__new__(GroupPolicy)
+    completed = MagicMock(returncode=0, stdout='{"ok": true}', stderr="")
+
+    with patch("windows_tweaks.core.gpo.subprocess.run", return_value=completed) as run:
+        result = gpo._run_powershell("Write-Output '{}'")
+
+    assert result == {"ok": True}
+    kwargs = run.call_args.kwargs
+    assert kwargs["capture_output"] is True
+    assert "stdout" not in kwargs
+    assert "stderr" not in kwargs
+
+
 def test_group_policy_init():
     """Test GroupPolicy initialization."""
     gpo = GroupPolicy(use_powershell=False)
