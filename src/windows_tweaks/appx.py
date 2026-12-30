@@ -130,6 +130,47 @@ class AppxManager:
         },
     ]
 
+    PACKAGE_DESCRIPTIONS = {
+        "Microsoft.WindowsStore": "Microsoft Store",
+        "Microsoft.Windows.Photos": "Photos",
+        "Microsoft.WindowsCalculator": "Calculator",
+        "Microsoft.WindowsAlarms": "Alarms & Clock",
+        "Microsoft.WindowsCamera": "Camera",
+        "Microsoft.WindowsMaps": "Maps",
+        "Microsoft.GetHelp": "Get Help",
+        "Microsoft.MicrosoftOfficeHub": "Office Hub",
+        "Microsoft.BingNews": "Bing News",
+        "Microsoft.BingWeather": "Bing Weather",
+        "Microsoft.XboxGameBar": "Xbox Game Bar",
+        "Microsoft.XboxGamingOverlay": "Xbox Gaming Overlay",
+    }
+
+    @classmethod
+    def describe_package(cls, package: AppxPackage) -> str:
+        """Return a concise description for an AppX package."""
+        known = cls.PACKAGE_DESCRIPTIONS.get(package.name)
+        if known:
+            return known
+        if package.name.startswith("Microsoft."):
+            return package.name.removeprefix("Microsoft.").replace(".", " ")
+        return package.name
+
+    def classify_package(self, package: AppxPackage) -> str:
+        """Classify a package for concise list output."""
+        if package.name in {
+            "Microsoft.WindowsStore",
+            "Microsoft.Store",
+        }:
+            return "protected"
+        if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
+            return "preserved"
+        if any(
+            item["name"] in package.name or item["family"] in package.family
+            for item in self.BLOATWARE_PACKAGES
+        ):
+            return "bloatware"
+        return "other"
+
     def __init__(self, use_powershell: bool = True):
         """Initialize the AppX manager.
 

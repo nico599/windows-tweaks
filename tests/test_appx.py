@@ -61,6 +61,23 @@ def test_appx_manager_initialization():
     assert no_ps.use_powershell is False
 
 
+def test_package_description_and_classification():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.BingNews",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.describe_package(package) == "Bing News"
+    assert manager.classify_package(package) == "bloatware"
+
+
 def test_list_all_packages(mock_subprocess):
     """Test listing all AppX packages."""
     manager = AppxManager()

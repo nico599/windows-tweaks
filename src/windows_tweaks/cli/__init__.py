@@ -648,7 +648,13 @@ def appx():
 
 
 @appx.command("list")
-def appx_list_all():
+@click.option(
+    "--category",
+    type=click.Choice(["all", "bloatware", "protected", "preserved", "other"]),
+    default="all",
+    show_default=True,
+)
+def appx_list_all(category: str):
     """List all installed AppX packages."""
     manager = AppxManager()
     packages = manager.list_all_packages()
@@ -657,10 +663,22 @@ def appx_list_all():
         click.echo("No AppX packages found.")
         return
 
+    if category != "all":
+        packages = [
+            package
+            for package in packages
+            if manager.classify_package(package) == category
+        ]
+
     click.echo(f"Found {len(packages)} AppX packages:\n")
     for pkg in packages:
         marker = "SYS" if pkg.is_system else "USR"
-        click.echo(f"[{marker}] {pkg.name} | {pkg.publisher} | v{pkg.version}")
+        classification = manager.classify_package(pkg)
+        description = manager.describe_package(pkg)
+        click.echo(
+            f"[{marker}][{classification}] {pkg.name} | {description} | "
+            f"{pkg.publisher} | v{pkg.version}"
+        )
 
 
 @appx.command("bloatware")
