@@ -1,0 +1,35 @@
+# Conservative AppX removal allowlist.
+# Entries are exact package-name matches only.
+packages:
+  - name: Clipchamp.Clipchamp
+    description: Clipchamp video editor
+  - name: Microsoft.BingNews
+    description: Bing News
+  - name: Microsoft.BingSports
+    description: Bing Sports
+  - name: Microsoft.BingWeather
+    description: Bing Weather
+  - name: Microsoft.GetHelp
+    description: Get Help app
+  - name: Microsoft.MicrosoftOfficeHub
+    description: Microsoft Office Hub
+  - name: Microsoft.MicrosoftSolitaireCollection
+    description: Microsoft Solitaire Collection
+  - name: Microsoft.MicrosoftStickyNotes
+    description: Microsoft Sticky Notes
+  - name: Microsoft.PowerAutomateDesktop
+    description: Power Automate Desktop
+  - name: Microsoft.Todos
+    description: Microsoft To Do
+  - name: Microsoft.WindowsAlarms
+    description: Windows Alarms & Clock
+  - name: Microsoft.WindowsCalendar
+    description: Windows Calendar
+  - name: Microsoft.WindowsCamera
+    description: Windows Camera
+  - name: Microsoft.WindowsFeedbackHub
+    description: Windows Feedback Hub
+  - name: Microsoft.WindowsMaps
+    description: Windows Maps
+  - name: Microsoft.Windows.WebExperiencePack
+    description: Windows Web Experience Pack

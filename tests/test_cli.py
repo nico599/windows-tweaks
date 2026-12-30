@@ -6,6 +6,7 @@ from click.testing import CliRunner
 
 from windows_tweaks.cli import main
 from windows_tweaks.cli import _run_elevated
+from windows_tweaks.cli.output import status, table_row
 from windows_tweaks.core.gpo import PolicySetting
 
 
@@ -70,6 +71,29 @@ def test_appx_list_exposes_category_filter():
     assert "--category" in result.output
 
 
+def test_status_output_is_visible_without_a_tty(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: False)
+
+    assert status("applied") == "✓"
+    assert status("failed") == "✗"
+
+
+def test_query_resolves_config_from_current_directory(tmp_path, monkeypatch):
+    repo_config = tmp_path / "config" / "tweaks.yaml"
+    repo_config.parent.mkdir()
+    repo_config.write_text("tweaks: []\n", encoding="utf-8")
+
+    from windows_tweaks.cli import _resolve_config_path
+
+    monkeypatch.chdir(tmp_path)
+    assert _resolve_config_path("config/tweaks.yaml") == repo_config.resolve()
+
+
+def test_table_row_formats_fixed_width_columns():
+    assert table_row(["Package", "State"], [30, 10]) == "Package                         State     "
+
+
 def test_elevated_apply_relaunches_with_requested_options():
     with patch("windows_tweaks.cli.os.name", "nt"), patch(
         "windows_tweaks.cli._is_admin", return_value=False
@@ -83,6 +107,25 @@ def test_elevated_apply_relaunches_with_requested_options():
     elevate.assert_called_once_with(
         ["apply", "--skip-disabled"]
     )
+
+
+def test_elevated_process_does_not_use_conflicting_redirect_arguments():
+    with patch("windows_tweaks.cli.subprocess.run") as run, patch(
+        "windows_tweaks.cli.tempfile.NamedTemporaryFile"
+    ) as named_temp:
+        temp_file = MagicMock(name="temp_file")
+        temp_file.name = "C:\\Temp\\wintweaks.log"
+        named_temp.return_value = temp_file
+        run.return_value = MagicMock(returncode=0, stdout="", stderr="")
+
+        from windows_tweaks.cli import _run_elevated
+
+        result = _run_elevated(["apply"])
+
+    assert result == 0
+    elevated_script = run.call_args.args[0][-1]
+    assert "RedirectStandardOutput" not in elevated_script
+    assert "Start-Process" not in elevated_script
 
 
 def test_apply_uses_both_registry_and_gpo():

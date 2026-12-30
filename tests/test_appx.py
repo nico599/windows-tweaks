@@ -12,6 +12,8 @@ from windows_tweaks.appx import (
     PackageStatus,
 )
 
+from windows_tweaks.appx import _load_protected_appx_patterns
+
 
 @pytest.fixture
 def mock_subprocess():
@@ -78,6 +80,23 @@ def test_package_description_and_classification():
     assert manager.classify_package(package) == "bloatware"
 
 
+def test_protected_patterns_override_bloatware_candidates():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="MicrosoftWindows.55182690.Taskbar",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.is_protected(package) is True
+    assert manager.classify_package(package) == "protected"
+
+
 def test_common_out_of_box_bloatware_candidates_are_fail_safe():
     manager = AppxManager()
     package = AppxPackage(
@@ -93,6 +112,53 @@ def test_common_out_of_box_bloatware_candidates_are_fail_safe():
 
     assert manager.classify_package(package) == "bloatware"
     assert manager.describe_package(package) == "Microsoft To Do"
+
+
+def test_protected_appx_cannot_be_removed_directly():
+    manager = AppxManager()
+
+    result = manager.remove_package("MicrosoftWindows.55182690.Taskbar")
+
+    assert result.status == PackageStatus.FAILED
+    assert "protected" in result.error
+
+
+def test_protected_patterns_merge_bundled_and_local(tmp_path):
+    bundled = tmp_path / "bundled.yaml"
+    local = tmp_path / "local.yaml"
+    bundled.write_text("patterns:\n  - Microsoft.Windows.*\n", encoding="utf-8")
+    local.write_text("patterns:\n  - Contoso.Custom.*\n", encoding="utf-8")
+
+    patterns = _load_protected_appx_patterns(bundled, local)
+
+    assert patterns == ["Microsoft.Windows.*", "Contoso.Custom.*"]
+
+
+def test_malformed_local_protection_does_not_break_bundled(tmp_path):
+    bundled = tmp_path / "bundled.yaml"
+    local = tmp_path / "local.yaml"
+    bundled.write_text("patterns:\n  - Microsoft.Windows.*\n", encoding="utf-8")
+    local.write_text("patterns: [\n", encoding="utf-8")
+
+    patterns = _load_protected_appx_patterns(bundled, local)
+
+    assert patterns == ["Microsoft.Windows.*"]
+
+
+def test_unprotected_inventory_entries_are_explicitly_protected():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.Windows.CloudExperienceHost",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.is_protected(package) is True
 
 
 def test_online_description_uses_winget_cache():

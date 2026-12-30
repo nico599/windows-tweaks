@@ -6,12 +6,63 @@ like Xbox Game Bar and Game Mode support.
 """
 
 import json
+import fnmatch
 import re
 import subprocess
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import List, Optional
+
+import yaml
+
+
+def _load_safe_appx_removal() -> List[dict]:
+    """Load the conservative AppX removal allowlist."""
+    config_path = (
+        Path(__file__).resolve().parents[2] / "config" / "appx-safe-removal.yaml"
+    )
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    packages = data.get("packages", [])
+    return [
+        {
+            "name": item.get("name", ""),
+            "family": item.get("family", ""),
+            "description": item.get("description", item.get("name", "")),
+        }
+        for item in packages
+        if item.get("name")
+    ]
+
+
+def _load_protected_appx_patterns(
+    bundled_path: Optional[Path] = None,
+    local_path: Optional[Path] = None,
+) -> List[str]:
+    """Load bundled and local AppX protection patterns."""
+    bundled_path = bundled_path or (
+        Path(__file__).resolve().parents[2] / "config" / "appx-protected.yaml"
+    )
+    local_path = local_path or (
+        Path.home() / ".config" / "windows-tweaks" / "appx-protected.yaml"
+    )
+
+    patterns: List[str] = []
+    for config_path in (bundled_path, local_path):
+        try:
+            data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        patterns.extend(
+            str(pattern)
+            for pattern in data.get("patterns", [])
+            if isinstance(pattern, str) and pattern
+        )
+
+    return list(dict.fromkeys(patterns))
 
 
 class PackageStatus(Enum):
@@ -62,8 +113,8 @@ class AppxManager:
         "Microsoft.Windows.XGpuPerfOverlay",
     ]
 
-    # Known bloatware packages to target for removal
-    BLOATWARE_PACKAGES = [
+    # Conservative removal allowlist; loaded from config/appx-safe-removal.yaml.
+    BLOATWARE_PACKAGES = _load_safe_appx_removal() or [
         {
             "name": "Clipchamp.Clipchamp",
             "family": "",
@@ -156,6 +207,8 @@ class AppxManager:
         },
     ]
 
+    PROTECTED_PATTERNS = _load_protected_appx_patterns()
+
     PACKAGE_DESCRIPTIONS = {
         "Microsoft.WindowsStore": "Microsoft Store",
         "Microsoft.Windows.Photos": "Photos",
@@ -188,10 +241,7 @@ class AppxManager:
 
     def classify_package(self, package: AppxPackage) -> str:
         """Classify a package for concise list output."""
-        if package.name in {
-            "Microsoft.WindowsStore",
-            "Microsoft.Store",
-        }:
+        if self.is_protected(package):
             return "protected"
         if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
             return "preserved"
@@ -205,6 +255,17 @@ class AppxManager:
         ):
             return "bloatware"
         return "other"
+
+    def is_protected(self, package: AppxPackage) -> bool:
+        """Return whether an AppX package name matches a protection pattern."""
+        return self.is_protected_name(package.name)
+
+    def is_protected_name(self, package_name: str) -> bool:
+        """Return whether an AppX package name matches a protection pattern."""
+        return any(
+            fnmatch.fnmatchcase(package_name, pattern)
+            for pattern in self.PROTECTED_PATTERNS
+        )
 
     def __init__(self, use_powershell: bool = True):
         """Initialize the AppX manager.
@@ -335,11 +396,8 @@ class AppxManager:
         bloatware = []
 
         for pkg in all_packages:
-            # Skip system-critical packages
-            if pkg.is_system and pkg.name in {
-                "Microsoft.WindowsStore",
-                "Microsoft.Store",
-            }:
+            # Protected packages always win over bloatware candidates.
+            if self.is_protected(pkg):
                 continue
 
             # Check if package name matches known bloatware
@@ -373,6 +431,20 @@ class AppxManager:
         Returns:
             AppxPackage object with updated status.
         """
+        if self.is_protected_name(package_name):
+            return AppxPackage(
+                name=package_name,
+                publisher="",
+                family="",
+                version="",
+                install_location="",
+                is_system=True,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.FAILED,
+                error="Package is protected from removal",
+            )
+
         result = self._run_command(
             f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
             "Remove-AppxPackage -AllUsers"

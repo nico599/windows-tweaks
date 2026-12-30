@@ -288,9 +288,14 @@ def _replace_package_from_temp(temp_dir: Path) -> None:
 
 
 def _refresh_bundled_config(temp_dir: Path, workspace_root: Path) -> None:
-    """Refresh the bundled tweaks.yaml while preserving custom config files."""
-    src_config = temp_dir / "config" / "tweaks.yaml"
-    dst_config = workspace_root / "config" / "tweaks.yaml"
-    if src_config.exists():
-        dst_config.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src_config, dst_config)
+    """Refresh bundled config files while preserving custom config files."""
+    for filename in (
+        "tweaks.yaml",
+        "appx-safe-removal.yaml",
+        "appx-protected.yaml",
+    ):
+        src_config = temp_dir / "config" / filename
+        dst_config = workspace_root / "config" / filename
+        if src_config.exists():
+            dst_config.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_config, dst_config)

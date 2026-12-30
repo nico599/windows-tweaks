@@ -26,6 +26,7 @@ from ..registry.operations import (
     save_results,
 )
 from ..state import StateManager, TransactionLog
+from .output import status
 
 
 def _load_tweaks(config_path: Path) -> List[dict]:
@@ -33,6 +34,19 @@ def _load_tweaks(config_path: Path) -> List[dict]:
     with open(config_path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return data.get("tweaks", [])
+
+
+def _resolve_config_path(config_path: str) -> Path:
+    """Resolve a config path from cwd or the repository's bundled config."""
+    path = Path(config_path)
+    if path.is_file():
+        return path.resolve()
+
+    bundled = Path(__file__).resolve().parents[2] / "config" / path.name
+    if bundled.is_file():
+        return bundled
+
+    raise click.ClickException(f"Config file not found: {config_path}")
 
 
 def _registry_for_hive(hive_name: str) -> Registry:
@@ -76,26 +90,25 @@ def _ps_quote(value: str) -> str:
 def _run_elevated(args: List[str]) -> int:
     """Re-run the command with a UAC elevation prompt and return its exit code."""
     executable = sys.argv[0] or "wintweaks"
-    command = "& " + " ".join([_ps_quote(executable)] + [_ps_quote(arg) for arg in args])
-    encoded_command = base64.b64encode(command.encode("utf-16le")).decode("ascii")
-
     output_path = None
-    error_path = None
     try:
         output_handle = tempfile.NamedTemporaryFile(delete=False)
         output_path = output_handle.name
         output_handle.close()
-        error_handle = tempfile.NamedTemporaryFile(delete=False)
-        error_path = error_handle.name
-        error_handle.close()
+
+        command = "& " + " ".join(
+            [_ps_quote(executable)] + [_ps_quote(arg) for arg in args]
+        )
+        command += " *> " + _ps_quote(output_path) + "; exit $LASTEXITCODE"
+        encoded_command = base64.b64encode(
+            command.encode("utf-16le")
+        ).decode("ascii")
 
         elevated_script = (
             "$p = Start-Process "
             "-FilePath powershell.exe "
             "-ArgumentList @('-NoProfile','-EncodedCommand'," + _ps_quote(encoded_command) + ") "
             "-Verb RunAs -Wait -PassThru "
-            "-RedirectStandardOutput " + _ps_quote(output_path) + " "
-            "-RedirectStandardError " + _ps_quote(error_path) + "; "
             "exit $p.ExitCode"
         )
         elevated_encoded = base64.b64encode(
@@ -115,21 +128,19 @@ def _run_elevated(args: List[str]) -> int:
         click.echo(result.stdout, nl=False)
         click.echo(result.stderr, err=True, nl=False)
 
-        for path in (output_path, error_path):
-            try:
-                with open(path, "r", encoding="utf-8", errors="replace") as stream:
-                    click.echo(stream.read(), nl=False)
-            except OSError:
-                pass
+        try:
+            with open(output_path, "r", encoding="utf-8", errors="replace") as stream:
+                click.echo(stream.read(), nl=False)
+        except OSError:
+            pass
 
         return result.returncode
     finally:
-        for path in (output_path, error_path):
-            if path:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
+        if output_path:
+            try:
+                os.unlink(output_path)
+            except OSError:
+                pass
 
 
 @click.group()
@@ -143,7 +154,7 @@ def main():
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -155,6 +166,7 @@ def main():
 )
 def help(config, output):
     """Show usage information and available commands."""
+    config_path = _resolve_config_path(config)
     context = click.get_current_context()
     click.echo(context.parent.get_help())
 
@@ -169,7 +181,7 @@ def version():
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -181,7 +193,7 @@ def version():
 )
 def query(config, output, skip_disabled: bool = False):
     """Query current values of all defined tweaks."""
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
 
     click.echo(f"Querying {len(tweaks)} tweaks from {config_path}...")
@@ -203,7 +215,11 @@ def query(config, output, skip_disabled: bool = False):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description}")
@@ -221,7 +237,7 @@ def query(config, output, skip_disabled: bool = False):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -257,7 +273,7 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
             args.append("--skip-disabled")
         raise click.exceptions.Exit(_run_elevated(args))
 
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
     gpo_obj = None
     gpo_settings = []
@@ -313,7 +329,11 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
     click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description}")
@@ -335,7 +355,11 @@ def load(profile_path: str):
     click.echo(f"Loaded {len(results)} results from {profile_path}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description} ({r.status.value})")
@@ -403,7 +427,7 @@ def update(branch: str, no_backup: bool, dry_run: bool):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -436,7 +460,7 @@ def save(config: str, output_path: str, skip_disabled: bool = False):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -454,7 +478,7 @@ def save(config: str, output_path: str, skip_disabled: bool = False):
 )
 def gpo(config: str, output: Optional[str], group: Optional[str]):
     """Query Group Policy settings for defined tweaks."""
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
 
     # Filter by category if specified
@@ -484,7 +508,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Not set: {not_set}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "not_set": "[ ]"}.get(r.status, "[?]")
+        status_icon = {"applied": status("applied"), "not_set": status("not_set")}.get(r.status, "[?]")
         click.echo(f"{status_icon} {r.id}: {r.description}")
         if r.current_value is not None:
             click.echo(f"     Current value: {r.current_value}")
@@ -500,7 +524,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -512,7 +536,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
 )
 def gpo_apply(config: str, group: Optional[str]):
     """Apply Group Policy settings for defined tweaks."""
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
 
     if not group:
@@ -563,7 +587,7 @@ def gpo_apply(config: str, group: Optional[str]):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "failed": "[!]"}.get(r.status, "[?]")
+        status_icon = {"applied": status("applied"), "failed": status("failed")}.get(r.status, "[?]")
         click.echo(f"{status_icon} {r.id}: {r.description}")
         if r.error:
             click.echo(f"     Error: {r.error}")
@@ -573,13 +597,13 @@ def gpo_apply(config: str, group: Optional[str]):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
 def gpo_report(config: str):
     """Generate a Group Policy report using gpresult."""
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
 
     click.echo("Generating policy report...")
@@ -597,7 +621,7 @@ def gpo_report(config: str):
 @click.option(
     "-c",
     "--config",
-    type=click.Path(exists=True),
+    type=click.Path(),
     default="config/tweaks.yaml",
     help="Path to tweaks YAML config (default: config/tweaks.yaml)",
 )
@@ -609,7 +633,7 @@ def gpo_report(config: str):
 )
 def gpo_registry(config: str, group: Optional[str]):
     """Enumerate all registry-based policies under SOFTWARE\\Policies."""
-    config_path = Path(config)
+    config_path = _resolve_config_path(config)
     tweaks = _load_tweaks(config_path)
 
     if not group:
@@ -661,7 +685,11 @@ def appx():
     help="Look up descriptions through the Microsoft Store winget source",
 )
 def appx_list_all(category: str, online: bool):
-    """List all installed AppX packages."""
+    """List AppX packages, optionally filtered and online-enriched.
+
+    Use --online to query winget's Microsoft Store source for descriptions.
+    Online lookup is opt-in to avoid network calls and delays for large lists.
+    """
     manager = AppxManager()
     packages = manager.list_all_packages()
 
@@ -699,7 +727,7 @@ def appx_list_bloatware():
 
     click.echo(f"Found {len(bloatware)} bloatware packages:\n")
     for pkg in bloatware:
-        click.echo(f"[REMOVABLE] {pkg.name} | {manager.describe_package(pkg)}")
+        click.echo(f"{status('candidate')} {pkg.name} | {manager.describe_package(pkg)}")
 
 
 @appx.command("remove-all")
@@ -717,7 +745,7 @@ def appx_remove_all():
 
     for r in results:
         if r.status == PackageStatus.FAILED:
-            click.echo(f"  [!] {r.name}: {r.error}")
+            click.echo(f"  {status('failed')} {r.name}: {r.error}")
 
 
 @appx.command("remove")
@@ -728,9 +756,9 @@ def appx_remove(package_name: str):
     result = manager.remove_package(package_name)
 
     if result.status == PackageStatus.REMOVED:
-        click.echo(f"Successfully removed: {result.name}")
+        click.echo(f"{status('removed')} Successfully removed: {result.name}")
     else:
-        click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+        click.echo(f"{status('failed')} Failed to remove {result.name}: {result.error}", err=True)
 
 
 @appx.command("remove-bloatware")
@@ -748,9 +776,9 @@ def appx_remove_bloatware():
         if click.confirm(f"Remove {pkg.name} ({description})?", default=False):
             result = manager.remove_package(pkg.name)
             if result.status == PackageStatus.REMOVED:
-                click.echo(f"[OK] Removed {pkg.name}")
+                click.echo(f"{status('removed')} Removed {pkg.name}")
             else:
-                click.echo(f"[!] Failed to remove {pkg.name}: {result.error}", err=True)
+                click.echo(f"{status('failed')} Failed to remove {pkg.name}: {result.error}", err=True)
 
 
 @main.command("appx-list-all", hidden=True)
