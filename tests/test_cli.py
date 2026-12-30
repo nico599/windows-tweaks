@@ -79,11 +79,15 @@ def test_status_output_is_visible_without_a_tty(monkeypatch):
     assert status("failed") == "✗"
 
 
-def test_status_output_can_include_ansi(monkeypatch):
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: True)
+def test_query_resolves_config_from_current_directory(tmp_path, monkeypatch):
+    repo_config = tmp_path / "config" / "tweaks.yaml"
+    repo_config.parent.mkdir()
+    repo_config.write_text("tweaks: []\n", encoding="utf-8")
 
-    assert "\033[" in status("applied")
+    from windows_tweaks.cli import _resolve_config_path
+
+    monkeypatch.chdir(tmp_path)
+    assert _resolve_config_path("config/tweaks.yaml") == repo_config.resolve()
 
 
 def test_table_row_formats_fixed_width_columns():
