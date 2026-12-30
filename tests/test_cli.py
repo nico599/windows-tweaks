@@ -31,3 +31,21 @@ def test_gpo_registry_prints_policy_setting_fields():
     assert result.exit_code == 0
     assert "Name: Setting" in result.output
     assert "Value: 1" in result.output
+
+
+def test_default_help_only_shows_primary_workflows():
+    result = CliRunner().invoke(main, ["--help"])
+
+    assert result.exit_code == 0
+    assert "apply" in result.output
+    assert "query" in result.output
+    assert "profile-interactive" in result.output
+    assert "\n  gpo " not in result.output
+    assert "appx-list-all" not in result.output
+    assert "\n  state " not in result.output
+
+
+def test_hidden_specialized_commands_remain_available():
+    result = CliRunner().invoke(main, ["appx-list-all", "--help"])
+
+    assert result.exit_code == 0

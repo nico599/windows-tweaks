@@ -56,7 +56,7 @@ def _make_tweak(tweak_def: dict) -> RegistryTweak:
 @click.group()
 @click.version_option(version="0.1.0", prog_name="wintweaks")
 def main():
-    """Windows 11 privacy and security hardening tool."""
+    """Windows privacy, security, and performance tweaks."""
     pass
 
 
@@ -312,7 +312,7 @@ def save(config: str, output_path: str, skip_disabled: bool = False):
     click.echo(f"Saved current tweak state to {out_path}")
 
 
-@main.command()
+@main.command(hidden=True)
 @click.option(
     "-c",
     "--config",
@@ -376,7 +376,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
         click.echo(f"\nResults saved to {out_path}")
 
 
-@main.command()
+@main.command(hidden=True)
 @click.option(
     "-c",
     "--config",
@@ -448,7 +448,7 @@ def gpo_apply(config: str, group: Optional[str]):
             click.echo(f"     Error: {r.error}")
 
 
-@main.command()
+@main.command(hidden=True)
 @click.option(
     "-c",
     "--config",
@@ -472,7 +472,7 @@ def gpo_report(config: str):
         click.echo(f"Error generating report: {e}", err=True)
 
 
-@main.command()
+@main.command(hidden=True)
 @click.option(
     "-c",
     "--config",
@@ -520,7 +520,7 @@ def gpo_registry(config: str, group: Optional[str]):
         click.echo(f"    Value: {s.value}")
 
 
-@main.command()
+@main.command(hidden=True)
 def appx_list_all():
     """List all installed AppX packages."""
     manager = AppxManager()
@@ -536,7 +536,7 @@ def appx_list_all():
         click.echo(f"[{marker}] {pkg.name} | {pkg.publisher} | v{pkg.version}")
 
 
-@main.command()
+@main.command(hidden=True)
 def appx_list_bloatware():
     """List bloatware packages that can be removed."""
     manager = AppxManager()
@@ -551,7 +551,7 @@ def appx_list_bloatware():
         click.echo(f"[REMOVABLE] {pkg.name} | {pkg.description}")
 
 
-@main.command()
+@main.command(hidden=True)
 def appx_remove_all():
     """Remove all identified bloatware packages."""
     manager = AppxManager()
@@ -569,7 +569,7 @@ def appx_remove_all():
             click.echo(f"  [!] {r.name}: {r.error}")
 
 
-@main.command()
+@main.command(hidden=True)
 @click.argument("package_name")
 def appx_remove(package_name: str):
     """Remove a specific AppX package."""
@@ -631,7 +631,7 @@ def profile_interactive():
     click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
 
 
-@main.group()
+@main.group(hidden=True)
 def state():
     """Manage state snapshots, cache, and audit logs."""
     pass

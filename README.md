@@ -47,6 +47,12 @@ The update mechanism uses `git clone` to fetch the latest code and replaces the 
 
 ## Usage
 
+The default command list focuses on the main privacy, security, and
+performance workflows. Advanced GPO, AppX, and state-maintenance commands
+remain available for compatibility, but are hidden from normal help output.
+Run `wintweaks COMMAND --help` directly when using one of those advanced
+commands.
+
 ### Query Current Settings
 
 Check the current state of all defined tweaks:
