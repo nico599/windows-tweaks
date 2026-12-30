@@ -71,11 +71,12 @@ def test_appx_list_exposes_category_filter():
     assert "--category" in result.output
 
 
-def test_status_plain_output_is_machine_readable(monkeypatch):
+def test_status_output_is_visible_without_a_tty(monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: False)
 
-    assert status("applied") == "OK"
-    assert status("failed") == "FAILED"
+    assert status("applied") == "✅"
+    assert status("failed") == "❌"
 
 
 def test_table_row_formats_fixed_width_columns():
