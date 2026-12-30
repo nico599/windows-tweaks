@@ -294,6 +294,7 @@ def _refresh_bundled_config(temp_dir: Path, workspace_root: Path) -> None:
         "appx-inventory.yaml",
         "appx-safe-removal.yaml",
         "appx-protected.yaml",
+        "appx-unresolved.yaml",
     ):
         src_config = temp_dir / "config" / filename
         dst_config = workspace_root / "config" / filename

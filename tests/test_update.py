@@ -199,6 +199,7 @@ def test_replace_package_refreshes_bundled_config(tmp_path):
     (src_config / "tweaks.yaml").write_text("tweaks: []\n")
     (src_config / "appx-safe-removal.yaml").write_text("packages: []\n")
     (src_config / "appx-protected.yaml").write_text("patterns: []\n")
+    (src_config / "appx-unresolved.yaml").write_text("packages: []\n")
 
     workspace_root = tmp_path / "workspace"
     dst_config = workspace_root / "config"
@@ -206,6 +207,7 @@ def test_replace_package_refreshes_bundled_config(tmp_path):
     (dst_config / "tweaks.yaml").write_text("tweaks:\n  - old\n")
     (dst_config / "appx-safe-removal.yaml").write_text("packages:\n  - old\n")
     (dst_config / "appx-protected.yaml").write_text("patterns:\n  - old\n")
+    (dst_config / "appx-unresolved.yaml").write_text("packages:\n  - old\n")
 
     from windows_tweaks.update import _refresh_bundled_config
 
@@ -214,6 +216,7 @@ def test_replace_package_refreshes_bundled_config(tmp_path):
     assert (dst_config / "tweaks.yaml").read_text() == "tweaks: []\n"
     assert (dst_config / "appx-safe-removal.yaml").read_text() == "packages: []\n"
     assert (dst_config / "appx-protected.yaml").read_text() == "patterns: []\n"
+    assert (dst_config / "appx-unresolved.yaml").read_text() == "packages: []\n"
 
 
 def test_check_for_updates_handles_errors():
