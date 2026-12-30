@@ -52,6 +52,16 @@ def test_hidden_specialized_commands_remain_available():
     assert result.exit_code == 0
 
 
+def test_appx_command_group_exposes_management_subcommands():
+    result = CliRunner().invoke(main, ["appx", "--help"])
+
+    assert result.exit_code == 0
+    assert "list" in result.output
+    assert "bloatware" in result.output
+    assert "remove" in result.output
+    assert "remove-all" in result.output
+
+
 def test_elevated_apply_relaunches_with_requested_options():
     with patch("windows_tweaks.cli.os.name", "nt"), patch(
         "windows_tweaks.cli._is_admin", return_value=False

@@ -641,7 +641,13 @@ def gpo_registry(config: str, group: Optional[str]):
         click.echo(f"    Value: {s.value}")
 
 
-@main.command(hidden=True)
+@main.group()
+def appx():
+    """Manage installed AppX packages."""
+    pass
+
+
+@appx.command("list")
 def appx_list_all():
     """List all installed AppX packages."""
     manager = AppxManager()
@@ -657,7 +663,7 @@ def appx_list_all():
         click.echo(f"[{marker}] {pkg.name} | {pkg.publisher} | v{pkg.version}")
 
 
-@main.command(hidden=True)
+@appx.command("bloatware")
 def appx_list_bloatware():
     """List bloatware packages that can be removed."""
     manager = AppxManager()
@@ -672,7 +678,7 @@ def appx_list_bloatware():
         click.echo(f"[REMOVABLE] {pkg.name} | {pkg.description}")
 
 
-@main.command(hidden=True)
+@appx.command("remove-all")
 def appx_remove_all():
     """Remove all identified bloatware packages."""
     manager = AppxManager()
@@ -690,7 +696,7 @@ def appx_remove_all():
             click.echo(f"  [!] {r.name}: {r.error}")
 
 
-@main.command(hidden=True)
+@appx.command("remove")
 @click.argument("package_name")
 def appx_remove(package_name: str):
     """Remove a specific AppX package."""
@@ -701,6 +707,31 @@ def appx_remove(package_name: str):
         click.echo(f"Successfully removed: {result.name}")
     else:
         click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+
+
+@main.command("appx-list-all", hidden=True)
+def appx_list_all_alias():
+    """Compatibility alias for appx list."""
+    appx_list_all.callback()
+
+
+@main.command("appx-list-bloatware", hidden=True)
+def appx_list_bloatware_alias():
+    """Compatibility alias for appx bloatware."""
+    appx_list_bloatware.callback()
+
+
+@main.command("appx-remove-all", hidden=True)
+def appx_remove_all_alias():
+    """Compatibility alias for appx remove-all."""
+    appx_remove_all.callback()
+
+
+@main.command("appx-remove", hidden=True)
+@click.argument("package_name")
+def appx_remove_alias(package_name: str):
+    """Compatibility alias for appx remove."""
+    appx_remove.callback(package_name)
 
 
 @main.command()
