@@ -109,6 +109,25 @@ def test_elevated_apply_relaunches_with_requested_options():
     )
 
 
+def test_elevated_process_does_not_use_conflicting_redirect_arguments():
+    with patch("windows_tweaks.cli.subprocess.run") as run, patch(
+        "windows_tweaks.cli.tempfile.NamedTemporaryFile"
+    ) as named_temp:
+        temp_file = MagicMock(name="temp_file")
+        temp_file.name = "C:\\Temp\\wintweaks.log"
+        named_temp.return_value = temp_file
+        run.return_value = MagicMock(returncode=0, stdout="", stderr="")
+
+        from windows_tweaks.cli import _run_elevated
+
+        result = _run_elevated(["apply"])
+
+    assert result == 0
+    elevated_script = run.call_args.args[0][-1]
+    assert "RedirectStandardOutput" not in elevated_script
+    assert "Start-Process" not in elevated_script
+
+
 def test_apply_uses_both_registry_and_gpo():
     tweak = {
         "id": "test",

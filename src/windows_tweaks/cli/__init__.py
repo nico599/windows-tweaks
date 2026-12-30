@@ -90,26 +90,25 @@ def _ps_quote(value: str) -> str:
 def _run_elevated(args: List[str]) -> int:
     """Re-run the command with a UAC elevation prompt and return its exit code."""
     executable = sys.argv[0] or "wintweaks"
-    command = "& " + " ".join([_ps_quote(executable)] + [_ps_quote(arg) for arg in args])
-    encoded_command = base64.b64encode(command.encode("utf-16le")).decode("ascii")
-
     output_path = None
-    error_path = None
     try:
         output_handle = tempfile.NamedTemporaryFile(delete=False)
         output_path = output_handle.name
         output_handle.close()
-        error_handle = tempfile.NamedTemporaryFile(delete=False)
-        error_path = error_handle.name
-        error_handle.close()
+
+        command = "& " + " ".join(
+            [_ps_quote(executable)] + [_ps_quote(arg) for arg in args]
+        )
+        command += " *> " + _ps_quote(output_path) + "; exit $LASTEXITCODE"
+        encoded_command = base64.b64encode(
+            command.encode("utf-16le")
+        ).decode("ascii")
 
         elevated_script = (
             "$p = Start-Process "
             "-FilePath powershell.exe "
             "-ArgumentList @('-NoProfile','-EncodedCommand'," + _ps_quote(encoded_command) + ") "
             "-Verb RunAs -Wait -PassThru "
-            "-RedirectStandardOutput " + _ps_quote(output_path) + " "
-            "-RedirectStandardError " + _ps_quote(error_path) + "; "
             "exit $p.ExitCode"
         )
         elevated_encoded = base64.b64encode(
@@ -129,21 +128,19 @@ def _run_elevated(args: List[str]) -> int:
         click.echo(result.stdout, nl=False)
         click.echo(result.stderr, err=True, nl=False)
 
-        for path in (output_path, error_path):
-            try:
-                with open(path, "r", encoding="utf-8", errors="replace") as stream:
-                    click.echo(stream.read(), nl=False)
-            except OSError:
-                pass
+        try:
+            with open(output_path, "r", encoding="utf-8", errors="replace") as stream:
+                click.echo(stream.read(), nl=False)
+        except OSError:
+            pass
 
         return result.returncode
     finally:
-        for path in (output_path, error_path):
-            if path:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
+        if output_path:
+            try:
+                os.unlink(output_path)
+            except OSError:
+                pass
 
 
 @click.group()
