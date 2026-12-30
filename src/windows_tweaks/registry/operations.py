@@ -125,6 +125,11 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
         status=TweakStatus.PENDING,
     )
 
+    if tweak.disabled:
+        result.status = TweakStatus.SKIPPED
+        result.error = "Tweak is disabled"
+        return result
+
     changes: List[str] = []
     errors: List[str] = []
 

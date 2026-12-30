@@ -277,6 +277,7 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
                 "Value": value_def.get("value"),
             }
             for tweak in tweaks
+            if not tweak.get("disabled", False)
             for value_def in tweak.get("values", [])
         ]
 
@@ -287,6 +288,8 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
 
     results = []
     for tweak in tweaks:
+        if tweak.get("disabled", False):
+            continue
         if skip_disabled and tweak.get("disabled", False):
             continue
         registry = _registry_for_hive(tweak.get("hive", "HKEY_LOCAL_MACHINE"))

@@ -49,6 +49,21 @@ class TestTweakResult:
 
 
 class TestApplyTweak:
+    def test_apply_skips_disabled_tweak(self):
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="security",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value", "value": 1}],
+            disabled=True,
+        )
+
+        result = apply_tweak(tweak)
+
+        assert result.status == TweakStatus.SKIPPED
+
     @patch("windows_tweaks.registry.operations.Registry")
     def test_apply_success(self, mock_registry_class):
         mock_registry = MagicMock(spec=Registry)
