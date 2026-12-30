@@ -74,7 +74,7 @@ def main():
     type=click.Path(),
     help="Save results to JSON file (optional)",
 )
-def help():
+def help(config, output):
     """Show usage information and available commands."""
     main.help()
 
@@ -86,7 +86,20 @@ def version():
 
 
 @main.command()
-def query(config: str, output: Optional[str], skip_disabled: bool = False):
+@click.option(
+    "-c",
+    "--config",
+    type=click.Path(exists=True),
+    default="config/tweaks.yaml",
+    help="Path to tweaks YAML config (default: config/tweaks.yaml)",
+)
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    help="Save results to JSON file (optional)",
+)
+def query(config, output, skip_disabled: bool = False):
     """Query current values of all defined tweaks."""
     config_path = Path(config)
     tweaks = _load_tweaks(config_path)

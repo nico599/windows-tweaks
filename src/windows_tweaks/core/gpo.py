@@ -14,6 +14,7 @@ import ctypes.wintypes
 import json
 import shutil
 import subprocess
+import sys
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path

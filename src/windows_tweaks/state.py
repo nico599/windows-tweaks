@@ -139,6 +139,9 @@ class StateManager:
         """
         date_str = datetime.now().strftime("%Y-%m-%d")
         log_file = self.base_path / "logs" / f"{date_str}.jsonl"
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        if not log_file.exists():
+            log_file.write_text("")
         log_file.write_text(log_file.read_text() + json.dumps(asdict(log)) + "\n")
         return str(log_file)
 
