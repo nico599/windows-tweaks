@@ -83,6 +83,7 @@ def test_apply_uses_both_registry_and_gpo():
         "windows_tweaks.cli._registry_for_hive"
     ):
         apply_registry.return_value = MagicMock(status=MagicMock(value="applied"))
+        group_policy.return_value.is_domain_joined.return_value = True
         group_policy.return_value.apply_settings.return_value = True
 
         result = CliRunner().invoke(main, ["apply"])

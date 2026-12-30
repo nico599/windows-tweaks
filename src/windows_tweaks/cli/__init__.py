@@ -263,23 +263,26 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
     gpo_settings = []
     if not dry_run:
         gpo_obj = GroupPolicy(use_powershell=True)
-        gpo_settings = [
-            {
-                "Path": f"HKLM\\{tweak['subkey']}",
-                "Name": value_def["name"],
-                "Type": {
-                    "REG_DWORD": "DWord",
-                    "REG_QWORD": "QWord",
-                    "REG_SZ": "String",
-                    "REG_EXPAND_SZ": "ExpandString",
-                    "REG_BINARY": "Binary",
-                }.get(str(value_def.get("type", "REG_SZ")).upper(), "String"),
-                "Value": value_def.get("value"),
-            }
-            for tweak in tweaks
-            if not tweak.get("disabled", False)
-            for value_def in tweak.get("values", [])
-        ]
+        if gpo_obj.is_domain_joined():
+            gpo_settings = [
+                {
+                    "Path": f"HKLM\\{tweak['subkey']}",
+                    "Name": value_def["name"],
+                    "Type": {
+                        "REG_DWORD": "DWord",
+                        "REG_QWORD": "QWord",
+                        "REG_SZ": "String",
+                        "REG_EXPAND_SZ": "ExpandString",
+                        "REG_BINARY": "Binary",
+                    }.get(str(value_def.get("type", "REG_SZ")).upper(), "String"),
+                    "Value": value_def.get("value"),
+                }
+                for tweak in tweaks
+                if not tweak.get("disabled", False)
+                for value_def in tweak.get("values", [])
+            ]
+        else:
+            gpo_obj = None
 
     if not dry_run:
         click.echo("Applying tweaks... (requires admin privileges)")
