@@ -139,6 +139,26 @@ class TestRegistrySetValue:
         assert data_pointer._obj is not None
         assert data_size == ctypes.sizeof(ctypes.c_ulong())
 
+    def test_set_value_uses_winreg_on_windows(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg.last_error = 0
+        reg._open_key = MagicMock()
+        mock_winreg = MagicMock()
+        mock_winreg.HKEY_LOCAL_MACHINE = HKEY_LOCAL_MACHINE
+        mock_winreg.KEY_SET_VALUE = 2
+        mock_winreg.REG_DWORD = 4
+        key = MagicMock()
+        mock_winreg.OpenKeyEx.return_value = key
+
+        with patch("windows_tweaks.core.registry.winreg", mock_winreg):
+            result = reg.set_value("Test\\Key", "Value", 1, "REG_DWORD")
+
+        assert result is True
+        mock_winreg.SetValueEx.assert_called_once_with(key, "Value", 0, 4, 1)
+        mock_winreg.CloseKey.assert_called_once_with(key)
+        reg._open_key.assert_not_called()
+
 
 class TestRegistryExists:
     @patch("ctypes.windll.kernel32.RegOpenKeyExW")
