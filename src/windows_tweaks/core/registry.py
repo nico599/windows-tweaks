@@ -59,6 +59,7 @@ class Registry:
         self.hive = hive
         self._advapi32 = ctypes.windll.advapi32
         self._kernel32 = self._advapi32
+        self.last_error = 0
 
     def _open_key(self, subkey: str, options: int = 0) -> Optional[int]:
         """Open a registry key. Returns key handle or None on failure."""
@@ -70,6 +71,7 @@ class Registry:
             options,
             ctypes.byref(key_handle),
         )
+        self.last_error = status
         if status != 0:
             return None
         return key_handle.value
@@ -186,6 +188,7 @@ class Registry:
             value,
             data_size,
         )
+        self.last_error = status
         return status == 0
 
     def _create_key(self, subkey: str, options: int = 0) -> bool:
@@ -202,6 +205,7 @@ class Registry:
             ctypes.byref(key_handle),
             None,
         )
+        self.last_error = status
         if status != 0:
             return False
         self._close_key(key_handle.value)

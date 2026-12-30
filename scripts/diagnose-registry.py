@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Diagnose registry access and the windows_tweaks Registry wrapper on Windows."""
+"""Diagnose registry access and the windows_tweaks Registry wrapper on Windows.
+
+Run from an elevated Windows PowerShell:
+    python scripts/diagnose-registry.py *>&1 | Tee-Object /tmp/registry-diagnostic.log
+
+The script creates and removes a temporary HKLM registry key.
+"""
 
 import ctypes
 import os
