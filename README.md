@@ -99,7 +99,8 @@ as skipped and are not read.
 
 `query --appx` inspects all installed AppX packages, including protected and
 unselected packages. Terminal output shows compact tables and counts; add
-`--details` for registry paths and values, or full AppX metadata and manifests.
+`--details` for registry paths and value tables (current, configured and
+status), or full AppX metadata and manifests.
 AppX manifests are not read in the compact view. Manifest errors are reported
 per package and result in a nonzero exit code when manifests are requested.
 Use both flags together to inspect both. AppX inventory and manifests for other

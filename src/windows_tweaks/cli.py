@@ -121,20 +121,22 @@ def _table(items: list[dict], indent: str) -> None:
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, list):
-            text = ", ".join(str(entry) for entry in value) or "no"
-        else:
-            text = _text(value) if value is not None else "-"
-        return "".join(f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" and char != "\n" else char
-                       for char in text)
+            return ", ".join(str(entry) for entry in value) or "no"
+        return _text(value) if value is not None else "-"
 
     rows = [[cell(item, key) for key, _ in columns] for item in items]
-    headers = [label for _, label in columns]
+    _render_table([label for _, label in columns], rows, indent)
+
+
+def _render_table(headers: list[str], rows: list[list[str]], indent: str) -> None:
+    rows = [["".join(f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" and char != "\n" else char
+                     for char in cell) for cell in row] for row in rows]
     terminal_width = shutil.get_terminal_size((100, 24)).columns
     widths = [min(terminal_width, max(_width(line) for value in [header, *(row[index] for row in rows)]
                                        for line in value.split("\n")))
               for index, header in enumerate(headers)]
     minimums = [_width(header) for header in headers]
-    available = max(sum(minimums), terminal_width - len(indent) - 3 * len(columns) - 1)
+    available = max(sum(minimums), terminal_width - len(indent) - 3 * len(headers) - 1)
     while sum(widths) > available:
         index = max(range(len(widths)), key=lambda index: widths[index] - minimums[index])
         widths[index] -= 1
@@ -158,6 +160,27 @@ def _table(items: list[dict], indent: str) -> None:
     click.echo(border("└", "┴", "┘"))
 
 
+def _registry_value_text(detail: dict) -> tuple[str, str]:
+    kinds = {number: name for name, number in REGISTRY_TYPES.items()}
+    current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
+    desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
+    current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
+    return current, f"{_text(detail['desired'])} ({desired_type})"
+
+
+def _show_registry_details(item: dict, indent: str) -> None:
+    click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
+    rows = []
+    for detail in item["values"]:
+        current, configured = _registry_value_text(detail) if "exists" in detail else ("(unavailable)", "(unavailable)")
+        status = detail["status"]
+        if "error" in detail:
+            status += f": {detail['error']}"
+        rows.append([detail["name"] or "(Default)", current, configured, status])
+    if rows:
+        _render_table(["Value", "Current", "Configured", "Status"], rows, indent + "    ")
+
+
 def _show_item_details(item: dict, key: str, indent: str) -> None:
     if "hive" in item and "subkey" in item:
         click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
@@ -173,12 +196,8 @@ def _show_item_details(item: dict, key: str, indent: str) -> None:
     for detail in item.get("values", []):
         name = detail["name"] or "(Default)"
         if "exists" in detail:
-            kinds = {number: name for name, number in REGISTRY_TYPES.items()}
-            current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
-            desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
-            current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
-            click.echo(f"{indent}      {name}: {current} -> {_text(detail['desired'])} "
-                       f"({desired_type}) [{detail['status']}]")
+            current, configured = _registry_value_text(detail)
+            click.echo(f"{indent}      {name}: {current} -> {configured} [{detail['status']}]")
         else:
             error = f": {detail['error']}" if "error" in detail else ""
             click.echo(f"{indent}      {name}: {detail['status']}{error}")
@@ -216,7 +235,10 @@ def _show(data: dict, output_format: str, indent: str = "", *, tables: bool = Fa
                             click.echo(f"{indent}  {item.get('id', item.get('name'))}:")
                             if key == "packages" and "description" in item:
                                 click.echo(f"{indent}    description: {_text(item['description'])}")
-                            _show_item_details(item, key, indent)
+                            if key == "results" and "hive" in item and "subkey" in item:
+                                _show_registry_details(item, indent)
+                            else:
+                                _show_item_details(item, key, indent)
                 continue
             columns = [name for name in ("id", "name", "description", "classification", "selected_for_apply", "protected_by",
                                          "selected_for_removal", "status", "error", "path", "complete")
