@@ -6,6 +6,7 @@ from click.testing import CliRunner
 
 from windows_tweaks.cli import main
 from windows_tweaks.cli import _run_elevated
+from windows_tweaks.cli.output import status, table_row
 from windows_tweaks.core.gpo import PolicySetting
 
 
@@ -68,6 +69,17 @@ def test_appx_list_exposes_category_filter():
 
     assert result.exit_code == 0
     assert "--category" in result.output
+
+
+def test_status_plain_output_is_machine_readable(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    assert status("applied") == "OK"
+    assert status("failed") == "FAILED"
+
+
+def test_table_row_formats_fixed_width_columns():
+    assert table_row(["Package", "State"], [30, 10]) == "Package                         State     "
 
 
 def test_elevated_apply_relaunches_with_requested_options():

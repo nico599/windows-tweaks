@@ -291,10 +291,8 @@ def _refresh_bundled_config(temp_dir: Path, workspace_root: Path) -> None:
     """Refresh bundled config files while preserving custom config files."""
     for filename in (
         "tweaks.yaml",
-        "appx-inventory.yaml",
         "appx-safe-removal.yaml",
         "appx-protected.yaml",
-        "appx-unresolved.yaml",
     ):
         src_config = temp_dir / "config" / filename
         dst_config = workspace_root / "config" / filename

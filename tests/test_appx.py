@@ -12,6 +12,8 @@ from windows_tweaks.appx import (
     PackageStatus,
 )
 
+from windows_tweaks.appx import _load_protected_appx_patterns
+
 
 @pytest.fixture
 def mock_subprocess():
@@ -119,6 +121,28 @@ def test_protected_appx_cannot_be_removed_directly():
 
     assert result.status == PackageStatus.FAILED
     assert "protected" in result.error
+
+
+def test_protected_patterns_merge_bundled_and_local(tmp_path):
+    bundled = tmp_path / "bundled.yaml"
+    local = tmp_path / "local.yaml"
+    bundled.write_text("patterns:\n  - Microsoft.Windows.*\n", encoding="utf-8")
+    local.write_text("patterns:\n  - Contoso.Custom.*\n", encoding="utf-8")
+
+    patterns = _load_protected_appx_patterns(bundled, local)
+
+    assert patterns == ["Microsoft.Windows.*", "Contoso.Custom.*"]
+
+
+def test_malformed_local_protection_does_not_break_bundled(tmp_path):
+    bundled = tmp_path / "bundled.yaml"
+    local = tmp_path / "local.yaml"
+    bundled.write_text("patterns:\n  - Microsoft.Windows.*\n", encoding="utf-8")
+    local.write_text("patterns: [\n", encoding="utf-8")
+
+    patterns = _load_protected_appx_patterns(bundled, local)
+
+    assert patterns == ["Microsoft.Windows.*"]
 
 
 def test_unprotected_inventory_entries_are_explicitly_protected():

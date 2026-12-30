@@ -26,6 +26,7 @@ from ..registry.operations import (
     save_results,
 )
 from ..state import StateManager, TransactionLog
+from .output import status
 
 
 def _load_tweaks(config_path: Path) -> List[dict]:
@@ -203,7 +204,11 @@ def query(config, output, skip_disabled: bool = False):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description}")
@@ -313,7 +318,11 @@ def apply(config: str, output: Optional[str], dry_run: bool, skip_disabled: bool
     click.echo(f"Total: {len(results)} | Applied: {applied} | Already set: {skipped} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description}")
@@ -335,7 +344,11 @@ def load(profile_path: str):
     click.echo(f"Loaded {len(results)} results from {profile_path}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "already_set": "[==]", "failed": "[!]"}.get(
+        status_icon = {
+            "applied": status("applied"),
+            "already_set": status("already_set"),
+            "failed": status("failed"),
+        }.get(
             r.status.value, "[?]"
         )
         click.echo(f"{status_icon} {r.id}: {r.description} ({r.status.value})")
@@ -484,7 +497,7 @@ def gpo(config: str, output: Optional[str], group: Optional[str]):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Not set: {not_set}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "not_set": "[ ]"}.get(r.status, "[?]")
+        status_icon = {"applied": status("applied"), "not_set": status("not_set")}.get(r.status, "[?]")
         click.echo(f"{status_icon} {r.id}: {r.description}")
         if r.current_value is not None:
             click.echo(f"     Current value: {r.current_value}")
@@ -563,7 +576,7 @@ def gpo_apply(config: str, group: Optional[str]):
     click.echo(f"Total: {len(results)} | Applied: {applied} | Failed: {failed}")
 
     for r in results:
-        status_icon = {"applied": "[OK]", "failed": "[!]"}.get(r.status, "[?]")
+        status_icon = {"applied": status("applied"), "failed": status("failed")}.get(r.status, "[?]")
         click.echo(f"{status_icon} {r.id}: {r.description}")
         if r.error:
             click.echo(f"     Error: {r.error}")
@@ -703,7 +716,7 @@ def appx_list_bloatware():
 
     click.echo(f"Found {len(bloatware)} bloatware packages:\n")
     for pkg in bloatware:
-        click.echo(f"[REMOVABLE] {pkg.name} | {manager.describe_package(pkg)}")
+        click.echo(f"{status('candidate')} {pkg.name} | {manager.describe_package(pkg)}")
 
 
 @appx.command("remove-all")
@@ -721,7 +734,7 @@ def appx_remove_all():
 
     for r in results:
         if r.status == PackageStatus.FAILED:
-            click.echo(f"  [!] {r.name}: {r.error}")
+            click.echo(f"  {status('failed')} {r.name}: {r.error}")
 
 
 @appx.command("remove")
@@ -732,9 +745,9 @@ def appx_remove(package_name: str):
     result = manager.remove_package(package_name)
 
     if result.status == PackageStatus.REMOVED:
-        click.echo(f"Successfully removed: {result.name}")
+        click.echo(f"{status('removed')} Successfully removed: {result.name}")
     else:
-        click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+        click.echo(f"{status('failed')} Failed to remove {result.name}: {result.error}", err=True)
 
 
 @appx.command("remove-bloatware")
@@ -752,9 +765,9 @@ def appx_remove_bloatware():
         if click.confirm(f"Remove {pkg.name} ({description})?", default=False):
             result = manager.remove_package(pkg.name)
             if result.status == PackageStatus.REMOVED:
-                click.echo(f"[OK] Removed {pkg.name}")
+                click.echo(f"{status('removed')} Removed {pkg.name}")
             else:
-                click.echo(f"[!] Failed to remove {pkg.name}: {result.error}", err=True)
+                click.echo(f"{status('failed')} Failed to remove {pkg.name}: {result.error}", err=True)
 
 
 @main.command("appx-list-all", hidden=True)

@@ -38,16 +38,31 @@ def _load_safe_appx_removal() -> List[dict]:
     ]
 
 
-def _load_protected_appx_patterns() -> List[str]:
-    """Load AppX name patterns that must never be removed."""
-    config_path = (
+def _load_protected_appx_patterns(
+    bundled_path: Optional[Path] = None,
+    local_path: Optional[Path] = None,
+) -> List[str]:
+    """Load bundled and local AppX protection patterns."""
+    bundled_path = bundled_path or (
         Path(__file__).resolve().parents[2] / "config" / "appx-protected.yaml"
     )
-    try:
-        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
-        return []
-    return [str(pattern) for pattern in data.get("patterns", [])]
+    local_path = local_path or (
+        Path.home() / ".config" / "windows-tweaks" / "appx-protected.yaml"
+    )
+
+    patterns: List[str] = []
+    for config_path in (bundled_path, local_path):
+        try:
+            data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        patterns.extend(
+            str(pattern)
+            for pattern in data.get("patterns", [])
+            if isinstance(pattern, str) and pattern
+        )
+
+    return list(dict.fromkeys(patterns))
 
 
 class PackageStatus(Enum):
