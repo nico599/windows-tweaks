@@ -225,6 +225,22 @@ def test_modify_setting_with_mock():
                 assert "$valueName = 'PolicySetting'" in script
 
 
+def test_apply_settings_uses_one_powershell_call():
+    gpo = GroupPolicy(use_powershell=True)
+    settings = [{"Path": r"HKLM\SOFTWARE\Test", "Name": "Enabled", "Type": "DWord", "Value": 1}]
+
+    with patch.object(gpo, "_powershell_available", return_value=True), patch.object(
+        gpo, "_check_admin", return_value=True
+    ), patch.object(gpo, "_run_powershell") as run:
+        result = gpo.apply_settings(settings)
+
+    assert result is True
+    run.assert_called_once()
+    script = run.call_args.args[0]
+    assert "ConvertFrom-Json" in script
+    assert "foreach ($setting" in script
+
+
 def test_modify_setting_no_admin():
     """Test modify_setting raises error without admin."""
     gpo = GroupPolicy(use_powershell=True)

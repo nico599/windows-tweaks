@@ -83,16 +83,14 @@ def test_apply_uses_both_registry_and_gpo():
         "windows_tweaks.cli._registry_for_hive"
     ):
         apply_registry.return_value = MagicMock(status=MagicMock(value="applied"))
-        group_policy.return_value.modify_setting.return_value = True
+        group_policy.return_value.apply_settings.return_value = True
 
         result = CliRunner().invoke(main, ["apply"])
 
     assert result.exit_code == 0
     apply_registry.assert_called_once()
-    group_policy.return_value.modify_setting.assert_called_once_with(
-        0,
-        r"HKLM\SOFTWARE\Test",
-        1,
-        "DWord",
-        "Enabled",
-    )
+    group_policy.return_value.apply_settings.assert_called_once()
+    settings = group_policy.return_value.apply_settings.call_args.args[0]
+    assert settings[0]["Path"] == r"HKLM\SOFTWARE\Test"
+    assert settings[0]["Name"] == "Enabled"
+    assert settings[0]["Type"] == "DWord"
