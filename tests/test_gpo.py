@@ -241,6 +241,16 @@ def test_apply_settings_uses_one_powershell_call():
     assert "foreach ($setting" in script
 
 
+def test_is_domain_joined_reads_cim_result():
+    gpo = GroupPolicy(use_powershell=True)
+
+    with patch("windows_tweaks.core.gpo.sys.platform", "win32"), patch(
+        "windows_tweaks.core.gpo.subprocess.run"
+    ) as run:
+        run.return_value = MagicMock(returncode=0, stdout="True\n")
+        assert gpo.is_domain_joined() is True
+
+
 def test_powershell_available_does_not_require_windows_only_flags():
     gpo = GroupPolicy(use_powershell=True)
 

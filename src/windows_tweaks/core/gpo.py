@@ -136,6 +136,27 @@ class GroupPolicy:
         except Exception:
             return False
 
+    def is_domain_joined(self) -> bool:
+        """Return whether the computer is joined to an Active Directory domain."""
+        if not sys.platform.startswith("win"):
+            return False
+        try:
+            result = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_ComputerSystem).PartOfDomain",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            return result.returncode == 0 and result.stdout.strip().lower() == "true"
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
     def _powershell_available(self) -> bool:
         """Check if PowerShell and GroupPolicy module are available."""
         try:
