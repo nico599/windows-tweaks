@@ -138,14 +138,18 @@ class GroupPolicy:
     def _powershell_available(self) -> bool:
         """Check if PowerShell and GroupPolicy module are available."""
         try:
+            kwargs = {
+                "capture_output": True,
+                "text": True,
+                "timeout": 10,
+            }
+            if os.name == "nt":
+                kwargs["creationflags"] = CREATE_NO_WINDOW
             result = subprocess.run(
                 ["powershell", "-Command", "Get-Module -ListAvailable GroupPolicy"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                creationflags=CREATE_NO_WINDOW,
+                **kwargs,
             )
-            return result.returncode == 0
+            return result.returncode == 0 and bool(result.stdout.strip())
         except (subprocess.TimeoutExpired, FileNotFoundError):
             return False
 
@@ -429,15 +433,19 @@ class GroupPolicy:
         if not self._use_powershell:
             return False
 
+        print("[GPO] Checking GroupPolicy PowerShell module...")
+
         # Ensure GroupPolicy module is available
         if not self._powershell_available():
             try:
                 self._ensure_gpmc_installed()
             except PolicyError:
                 return False
+        print("[GPO] Checking elevated privileges...")
 
         if not self._check_admin():
             raise PolicyError("Admin privileges required for GPO modification")
+        print("[GPO] Applying setting through local GPO...")
 
         # Convert Python value to PowerShell-friendly format
         ps_value = str(value)
@@ -471,8 +479,41 @@ Set-GPRegistryValue -Name 'Win11Hardening-Local' `
 """
         try:
             self._run_powershell(script, timeout=60)
+            print("[GPO] Setting applied.")
             return True
         except PolicyError as e:
+            return False
+
+    def apply_settings(self, settings: List[Dict[str, Any]]) -> bool:
+        """Apply multiple registry-backed settings in one PowerShell invocation."""
+        if not self._use_powershell:
+            return False
+        if not self._powershell_available():
+            return False
+        if not self._check_admin():
+            raise PolicyError("Admin privileges required for GPO modification")
+
+        payload = json.dumps(settings)
+        script = f"""
+$settings = ConvertFrom-Json -InputObject @'
+{payload}
+'@
+$gpo = Get-GPO -Name 'Win11Hardening-Local' -ErrorAction SilentlyContinue
+if ($null -eq $gpo) {{
+    $gpo = New-GPO -Name 'Win11Hardening-Local'
+}}
+foreach ($setting in $settings) {{
+    Set-GPRegistryValue -Name 'Win11Hardening-Local' `
+        -Key $setting.Path `
+        -ValueName $setting.Name `
+        -Type $setting.Type `
+        -Value $setting.Value
+}}
+"""
+        try:
+            self._run_powershell(script, timeout=120)
+            return True
+        except PolicyError:
             return False
 
     def apply_policy(self, gpo_id: int) -> bool:
