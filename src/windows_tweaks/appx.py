@@ -13,6 +13,29 @@ from enum import Enum
 from pathlib import Path
 from typing import List, Optional
 
+import yaml
+
+
+def _load_safe_appx_removal() -> List[dict]:
+    """Load the conservative AppX removal allowlist."""
+    config_path = (
+        Path(__file__).resolve().parents[2] / "config" / "appx-safe-removal.yaml"
+    )
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    packages = data.get("packages", [])
+    return [
+        {
+            "name": item.get("name", ""),
+            "family": item.get("family", ""),
+            "description": item.get("description", item.get("name", "")),
+        }
+        for item in packages
+        if item.get("name")
+    ]
+
 
 class PackageStatus(Enum):
     """Status of an AppX package operation."""
@@ -62,8 +85,8 @@ class AppxManager:
         "Microsoft.Windows.XGpuPerfOverlay",
     ]
 
-    # Known bloatware packages to target for removal
-    BLOATWARE_PACKAGES = [
+    # Conservative removal allowlist; loaded from config/appx-safe-removal.yaml.
+    BLOATWARE_PACKAGES = _load_safe_appx_removal() or [
         {
             "name": "Clipchamp.Clipchamp",
             "family": "",

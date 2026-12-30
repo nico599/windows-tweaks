@@ -1,0 +1,801 @@
+source: /tmp/appx-list.log
+packages:
+- name: 1527c705-839a-4832-9118-54d4Bd6a0c89
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19640.1000
+  scope: usr
+- name: E2A4F912-2574-4A75-9BB0-0D023378592B
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19640.1000
+  scope: usr
+- name: Microsoft.BioEnrollment
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19587.1000
+  scope: usr
+- name: Microsoft.CredDialogHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19595.1001
+  scope: usr
+- name: Microsoft.Windows.CapturePicker
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19580.1000
+  scope: usr
+- name: Windows.CBSPreview
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.19580.1000
+  scope: usr
+- name: Microsoft.VCLibs.140.00
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.30704.0
+  scope: usr
+- name: Microsoft.NET.Native.Runtime.2.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.2.28604.0
+  scope: usr
+- name: Microsoft.NET.Native.Framework.2.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.2.29512.0
+  scope: usr
+- name: Clipchamp.Clipchamp
+  publisher: CN=33F0F141-36F3-4EC2-A77D-51B53D0BA0E4
+  version: 2.2.8.0
+  scope: usr
+- name: Microsoft.BingNews
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.0.1.0
+  scope: usr
+- name: Microsoft.BingWeather
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.0.6.0
+  scope: usr
+- name: Microsoft.MicrosoftOfficeHub
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 18.2204.1141.0
+  scope: usr
+- name: Microsoft.MicrosoftSolitaireCollection
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 4.12.3171.0
+  scope: usr
+- name: Microsoft.MicrosoftStickyNotes
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 4.0.422.0
+  scope: usr
+- name: Microsoft.PowerAutomateDesktop
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.0.219.0
+  scope: usr
+- name: Microsoft.Todos
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 0.54.42772.0
+  scope: usr
+- name: Microsoft.WindowsCamera
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2022.2201.4.0
+  scope: usr
+- name: Microsoft.WindowsFeedbackHub
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2201.61.0
+  scope: usr
+- name: MicrosoftCorporationII.QuickAssist
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.0.5.0
+  scope: usr
+- name: Microsoft.VCLibs.140.00
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.33519.0
+  scope: usr
+- name: Microsoft.VCLibs.140.00
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.33519.0
+  scope: usr
+- name: Microsoft.NET.Native.Runtime.2.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.2.28604.0
+  scope: usr
+- name: Microsoft.NET.Native.Framework.2.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.2.29512.0
+  scope: usr
+- name: Microsoft.Services.Store.Engagement
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.23012.0
+  scope: usr
+- name: Microsoft.Services.Store.Engagement
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.23012.0
+  scope: usr
+- name: Microsoft.XboxGameOverlay
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.54.4001.0
+  scope: usr
+- name: MicrosoftWindows.Client.WebExperience
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 424.1301.450.0
+  scope: usr
+- name: Microsoft.Xbox.TCUI
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.24.10001.0
+  scope: usr
+- name: Microsoft.Paint
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 11.2402.32.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.3
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 3000.934.1904.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.3
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 3000.934.1904.0
+  scope: usr
+- name: Microsoft.VCLibs.140.00.UWPDesktop
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.33728.0
+  scope: usr
+- name: Microsoft.VCLibs.140.00.UWPDesktop
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.33728.0
+  scope: usr
+- name: MicrosoftWindows.Client.LKG
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.22621.3810.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.62112.3002.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.62112.3002.0
+  scope: usr
+- name: MicrosoftWindows.Client.LKG
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.22621.3880.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.4
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 4000.1309.2056.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.4
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 4000.1309.2056.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7.2409.9001.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7.2409.9001.0
+  scope: usr
+- name: c5e2524a-ea46-4f67-841f-6a9465d9d515
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.AccountsControl
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.AsyncTextService
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.MicrosoftEdgeDevToolsClient
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25128.1000.0
+  scope: usr
+- name: Microsoft.Win32WebViewHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.Windows.Apprep.ChxApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25128.1000.0
+  scope: usr
+- name: Microsoft.Windows.AssignedAccessLockApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25128.1000.0
+  scope: usr
+- name: Microsoft.Windows.CloudExperienceHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.Windows.ContentDeliveryManager
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.Windows.ParentalControls
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25128.1000.0
+  scope: usr
+- name: Microsoft.Windows.PeopleExperienceHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.Windows.PinningConfirmationDialog
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25140.1001.0
+  scope: usr
+- name: Microsoft.Windows.PrintQueueActionCenter
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.0.2.0
+  scope: usr
+- name: Microsoft.Windows.SecureAssessmentBrowser
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.Windows.XGpuEjectDialog
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: Microsoft.XboxGameCallableUI
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.25128.1000.0
+  scope: usr
+- name: MicrosoftWindows.UndockedDevKit
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.1
+  scope: usr
+- name: windows.immersivecontrolpanel
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.8.1000
+  scope: usr
+- name: Windows.PrintDialog
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 6.2.3.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7.2208.15002.0
+  scope: usr
+- name: Microsoft.VCLibs.140.00.UWPDesktop
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 14.0.30704.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.4
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 4000.1136.2333.0
+  scope: usr
+- name: Microsoft.XboxSpeechToTextOverlay
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.97.17002.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.5
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 5001.373.1736.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.5
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 5001.373.1736.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8.2501.31001.0
+  scope: usr
+- name: Microsoft.AAD.BrokerPlugin
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.19580.1000.2
+  scope: usr
+- name: AdvancedMicroDevicesInc-2.AMDRadeonSoftware
+  publisher: CN=0A0B0503-04C2-4CCF-9BC2-4F164DC80FEE
+  version: 10.24.10035.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.CBS
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 5001.373.1736.100
+  scope: usr
+- name: MicrosoftWindows.LKG.AccountsService
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.3775.0
+  scope: usr
+- name: MicrosoftWindows.LKG.DesktopSpotlight
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.3775.0
+  scope: usr
+- name: MicrosoftWindows.LKG.IrisService
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.3775.0
+  scope: usr
+- name: MicrosoftWindows.LKG.RulesEngine
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.3775.0
+  scope: usr
+- name: MicrosoftWindows.LKG.SpeechRuntime
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.3775.0
+  scope: usr
+- name: MicrosoftWindows.55182690.Taskbar
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4061.0
+  scope: usr
+- name: MicrosoftWindows.LKG.TwinSxS
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4061.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 6000.486.517.0
+  scope: usr
+- name: Microsoft.Windows.AugLoop.CBS
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.1126.2131.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 6000.519.329.0
+  scope: usr
+- name: Microsoft.Windows.StartMenuExperienceHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.4768
+  scope: usr
+- name: MicrosoftWindows.Client.Photon
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.10.0
+  scope: usr
+- name: MicrosoftWindows.56978801.Voiess
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4946.0
+  scope: usr
+- name: MicrosoftWindows.57058570.Speion
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4946.0
+  scope: usr
+- name: MicrosoftWindows.57074904.InpApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4946.0
+  scope: usr
+- name: MicrosoftWindows.57074914.Livtop
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.4946.0
+  scope: usr
+- name: 65d483df-b37e-4fcf-94de-8b795233db63
+  publisher: CN="GIGA-BYTE TECHNOLOGY CO., LTD.", O="GIGA-BYTE TECHNOLOGY CO., LTD.",
+    STREET="5 F., No. 6, Baoqiang Rd., Xindian Dist.", L=New Taipei, S=New Taipei,
+    C=TW, OID.1.3.6.1.4.1.311.60.2.1.3=TW, SERIALNUMBER=22044755, OID.2.5.4.15=Private
+    Organization
+  version: 25.1.23.0
+  scope: usr
+- name: Microsoft.XboxIdentityProvider
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 12.130.16001.0
+  scope: usr
+- name: Microsoft.ApplicationCompatibilityEnhancements
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2511.9.0
+  scope: usr
+- name: MicrosoftWindows.54792954.Filons
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7171.0
+  scope: usr
+- name: MicrosoftWindows.58680125.Speion
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7171.0
+  scope: usr
+- name: MicrosoftWindows.58681517.Voiess
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7171.0
+  scope: usr
+- name: MicrosoftWindows.58681560.Livtop
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7171.0
+  scope: usr
+- name: MicrosoftWindows.58683691.InpApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7171.0
+  scope: usr
+- name: RealtekSemiconductorCorp.RealtekAudioControl
+  publisher: CN=83564403-0B26-46B8-9D84-040F43691D31
+  version: 1.53.385.0
+  scope: usr
+- name: MicrosoftWindows.59336768.Speion
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7824.0
+  scope: usr
+- name: MicrosoftWindows.59337133.Voiess
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7824.0
+  scope: usr
+- name: MicrosoftWindows.59337145.Livtop
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7824.0
+  scope: usr
+- name: MicrosoftWindows.59379618.InpApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.7824.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7000.770.750.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7000.785.2325.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.7
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7000.785.2325.0
+  scope: usr
+- name: Microsoft.UI.Xaml.2.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8.2511.26001.0
+  scope: usr
+- name: Microsoft.UI.Xaml.CBS
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 9.2603.18001.0
+  scope: usr
+- name: Microsoft.Windows.OOBENetworkCaptivePortal
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26569.1000
+  scope: usr
+- name: Microsoft.Windows.OOBENetworkConnectionFlow
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26569.1000
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.CBS.1.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8000.800.1936.100
+  scope: usr
+- name: MicrosoftWindows.60719890.Voiess
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.8328.0
+  scope: usr
+- name: MicrosoftWindows.60719895.Livtop
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.8328.0
+  scope: usr
+- name: MicrosoftWindows.60719896.Speion
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.8328.0
+  scope: usr
+- name: MicrosoftWindows.60719898.InpApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.8328.0
+  scope: usr
+- name: MdOdrMcpFilterPackage
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.0.0.0
+  scope: usr
+- name: MicrosoftWindows.57242383.Tasbar
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.8737.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.CBS.1.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 6000.900.156.100
+  scope: usr
+- name: Microsoft.MPEG2VideoExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2.32.0
+  scope: usr
+- name: Microsoft.WindowsCalculator
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 11.2607.0.0
+  scope: usr
+- name: Microsoft.WebMediaExtensions
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.1.51.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8000.994.2142.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.1.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8000.994.2142.0
+  scope: usr
+- name: Microsoft.AV1VideoExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.0.35.0
+  scope: usr
+- name: MicrosoftWindows.60909653.Filons
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.9549.0
+  scope: usr
+- name: MicrosoftCorporationII.WinAppRuntime.Main.1.8
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 8000.994.2142.0
+  scope: usr
+- name: Microsoft.XboxGamingOverlay
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 7.326.11042.0
+  scope: usr
+- name: Microsoft.AIFabric.CBS.1.6
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.6.955.100
+  scope: usr
+- name: Microsoft.ECApp
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.9818
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.CBS.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.5.1.100
+  scope: usr
+- name: MicrosoftWindows.61869720.Voiess
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.9818.0
+  scope: usr
+- name: MicrosoftWindows.61869721.Livtop
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.9818.0
+  scope: usr
+- name: MicrosoftWindows.61869722.Speion
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.9818.0
+  scope: usr
+- name: MicrosoftWindows.61869836.InpApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.9818.0
+  scope: usr
+- name: Microsoft.LanguageExperiencePacken-GB
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 26100.139.269.0
+  scope: usr
+- name: Microsoft.WindowsNotepad
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 11.2609.11.0
+  scope: usr
+- name: Microsoft.AVCEncoderVideoExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.1.57.0
+  scope: usr
+- name: Microsoft.VP9VideoExtensions
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2.48.0
+  scope: usr
+- name: Microsoft.RawImageExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.5.49.0
+  scope: usr
+- name: Microsoft.HEIFImageExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2.70.0
+  scope: usr
+- name: Microsoft.DesktopAppInstaller
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.30.320.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.7.2.0
+  scope: usr
+- name: Microsoft.WindowsAppRuntime.2
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.7.2.0
+  scope: usr
+- name: Microsoft.SecHealthUI
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.29700.1004.0
+  scope: usr
+- name: Microsoft.LockApp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.10248
+  scope: usr
+- name: Microsoft.Windows.NarratorQuickStart
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.10068
+  scope: usr
+- name: Microsoft.Windows.ShellExperienceHost
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 10.0.26100.10068
+  scope: usr
+- name: MicrosoftWindows.Client.CBS
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.506.0
+  scope: usr
+- name: MicrosoftWindows.Client.CoreAI
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.10248.0
+  scope: usr
+- name: MicrosoftWindows.Client.Core
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.116.0
+  scope: usr
+- name: MicrosoftWindows.Client.FileExp
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.13.0
+  scope: usr
+- name: MicrosoftWindows.Client.OOBE
+  publisher: CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1000.26100.61.0
+  scope: usr
+- name: Microsoft.HEVCVideoExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2.5.55.0
+  scope: usr
+- name: Microsoft.WebpImageExtension
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.2.55.0
+  scope: usr
+- name: Microsoft.ScreenSketch
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 11.2610.26.0
+  scope: usr
+- name: Microsoft.StorePurchaseApp
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 22611.1401.2.0
+  scope: usr
+- name: Microsoft.WindowsStore
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 22611.1401.10.0
+  scope: usr
+- name: Microsoft.WindowsTerminal
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 1.25.3551.0
+  scope: usr
+- name: Microsoft.Ink.Handwriting.en-GB.1.0
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 0.1377.316.0
+  scope: usr
+- name: Microsoft.Ink.Handwriting.Main.en-GB.1.0.1
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 0.1377.316.0
+  scope: usr
+- name: Microsoft.Ink.Handwriting.en-GB.1.0
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 0.1377.316.0
+  scope: usr
+- name: Microsoft.Winget.Source
+  publisher: CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington,
+    C=US
+  version: 2026.1228.638.50
+  scope: usr
