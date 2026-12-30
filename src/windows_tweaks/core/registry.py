@@ -57,7 +57,8 @@ class Registry:
 
     def __init__(self, hive: int = HKEY_LOCAL_MACHINE):
         self.hive = hive
-        self._kernel32 = ctypes.windll.kernel32
+        self._advapi32 = ctypes.windll.advapi32
+        self._kernel32 = self._advapi32
 
     def _open_key(self, subkey: str, options: int = 0) -> Optional[int]:
         """Open a registry key. Returns key handle or None on failure."""
