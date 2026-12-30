@@ -516,7 +516,7 @@ def gpo_registry(config: str, group: Optional[str]):
 
     for s in settings:
         click.echo(f"  {s.path}")
-        click.echo(f"    Name: {s.name}")
+        click.echo(f"    Name: {s.path.rsplit('\\', 1)[-1]}")
         click.echo(f"    Value: {s.value}")
 
 
