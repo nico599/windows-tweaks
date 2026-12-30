@@ -5,6 +5,11 @@ import ctypes.wintypes
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
 
 # Registry constants
 HKEY_LOCAL_MACHINE = 0x80000000
@@ -159,6 +164,16 @@ class Registry:
         vtype: int = REG_SZ,
     ) -> bool:
         """Set a registry value. Returns True on success."""
+        if isinstance(vtype, str):
+            vtype = {
+                "REG_NONE": REG_NONE,
+                "REG_SZ": REG_SZ,
+                "REG_EXPAND_SZ": REG_EXPAND_SZ,
+                "REG_BINARY": REG_BINARY,
+                "REG_DWORD": REG_DWORD,
+                "REG_QWORD": REG_QWORD,
+            }.get(vtype.upper(), REG_SZ)
+
         if isinstance(data, bool):
             data = int(data)
             vtype = REG_DWORD
@@ -297,6 +312,45 @@ class Registry:
         vtype: int = REG_SZ,
     ) -> bool:
         """Set or create a registry value. Returns True on success."""
+        if winreg is not None:
+            try:
+                if isinstance(vtype, str):
+                    vtype = {
+                        "REG_NONE": REG_NONE,
+                        "REG_SZ": REG_SZ,
+                        "REG_EXPAND_SZ": REG_EXPAND_SZ,
+                        "REG_BINARY": REG_BINARY,
+                        "REG_DWORD": REG_DWORD,
+                        "REG_QWORD": REG_QWORD,
+                    }.get(vtype.upper(), REG_SZ)
+                if isinstance(data, bool):
+                    data = int(data)
+                    vtype = REG_DWORD
+                elif isinstance(data, (int, float)):
+                    data = int(data)
+                    if vtype != REG_QWORD:
+                        vtype = REG_DWORD
+
+                hive = {
+                    HKEY_LOCAL_MACHINE: winreg.HKEY_LOCAL_MACHINE,
+                    HKEY_CURRENT_USER: winreg.HKEY_CURRENT_USER,
+                    HKEY_CLASSES_ROOT: winreg.HKEY_CLASSES_ROOT,
+                    HKEY_USERS: winreg.HKEY_USERS,
+                    HKEY_CURRENT_CONFIG: winreg.HKEY_CURRENT_CONFIG,
+                }.get(self.hive)
+                if hive is None:
+                    return False
+                key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                try:
+                    winreg.SetValueEx(key, value_name, 0, vtype, data)
+                finally:
+                    winreg.CloseKey(key)
+                self.last_error = 0
+                return True
+            except OSError as exc:
+                self.last_error = exc.winerror or 0
+                return False
+
         key_handle = self._open_key(subkey, 0x20019)  # KEY_SET_VALUE | KEY_WOW64_64KEY
         if key_handle is None:
             # Try to create the key first
