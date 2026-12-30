@@ -25,17 +25,21 @@ class TestRegistryInit:
 
 
 class TestRegistryOpenKey:
-    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
-    def test_open_key_success(self, mock_func):
-        mock_func.return_value = 0x1234
-        reg = Registry()
+    def test_open_key_success(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegOpenKeyExW.side_effect = lambda *args: (
+            setattr(args[4]._obj, "value", 0x1234) or 0
+        )
         result = reg._open_key("Test\\Subkey")
         assert result == 0x1234
 
-    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
-    def test_open_key_failure(self, mock_func):
-        mock_func.return_value = None
-        reg = Registry()
+    def test_open_key_failure(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegOpenKeyExW.return_value = 2
         result = reg._open_key("NonExistent")
         assert result is None
 
@@ -151,16 +155,20 @@ class TestRegistryExists:
 
 
 class TestRegistryCreateKey:
-    @patch("ctypes.windll.kernel32.RegCreateKeyExW")
-    def test_create_key_success(self, mock_func):
-        mock_func.return_value = True
-        reg = Registry()
+    def test_create_key_success(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegCreateKeyExW.side_effect = lambda *args: (
+            setattr(args[7]._obj, "value", 0x1234) or 0
+        )
         assert reg._create_key("Test\\NewKey") is True
 
-    @patch("ctypes.windll.kernel32.RegCreateKeyExW")
-    def test_create_key_failure(self, mock_func):
-        mock_func.return_value = False
-        reg = Registry()
+    def test_create_key_failure(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegCreateKeyExW.return_value = 5
         assert reg._create_key("Test\\NewKey") is False
 
 

@@ -61,13 +61,17 @@ class Registry:
 
     def _open_key(self, subkey: str, options: int = 0) -> Optional[int]:
         """Open a registry key. Returns key handle or None on failure."""
-        full_path = f"{self.hive}\\{subkey}"
-        return self._kernel32.RegOpenKeyExW(
+        key_handle = ctypes.c_void_p()
+        status = self._kernel32.RegOpenKeyExW(
             self.hive,
-            subkey.encode("utf-16-le"),
+            ctypes.c_wchar_p(subkey),
             0,
             options,
+            ctypes.byref(key_handle),
         )
+        if status != 0:
+            return None
+        return key_handle.value
 
     def _close_key(self, key_handle: int) -> None:
         """Close a registry key handle."""
@@ -84,7 +88,7 @@ class Registry:
         # First call to get required size
         if self._kernel32.RegQueryValueExW(
             key_handle,
-            value_name.encode("utf-16-le"),
+            ctypes.c_wchar_p(value_name),
             None,
             None,
             None,
@@ -98,7 +102,7 @@ class Registry:
 
         if self._kernel32.RegQueryValueExW(
             key_handle,
-            value_name.encode("utf-16-le"),
+            ctypes.c_wchar_p(value_name),
             None,
             ctypes.byref(data_type),
             buffer,
@@ -113,7 +117,7 @@ class Registry:
         index = 0
         while True:
             name_size = ctypes.c_ulong(0)
-            if not self._kernel32.RegEnumKeyExW(
+            if self._kernel32.RegEnumKeyExW(
                 key_handle,
                 index,
                 None,
@@ -122,7 +126,7 @@ class Registry:
                 None,
                 None,
                 ctypes.byref(name_size),
-            ):
+            ) != 0:
                 break
 
             name_buffer = ctypes.create_unicode_buffer(name_size.value)
@@ -137,7 +141,7 @@ class Registry:
                 None,
                 ctypes.byref(last_write),
                 None,
-            ):
+            ) == 0:
                 subkeys.append(RegistrySubkey(name_buffer.value, ""))
 
             index += 1
@@ -175,7 +179,7 @@ class Registry:
 
         status = self._kernel32.RegSetValueExW(
             key_handle,
-            value_name.encode("utf-16-le"),
+            ctypes.c_wchar_p(value_name),
             0,
             vtype,
             value,
@@ -185,18 +189,22 @@ class Registry:
 
     def _create_key(self, subkey: str, options: int = 0) -> bool:
         """Create a registry key. Returns True on success."""
-        full_path = f"{self.hive}\\{subkey}"
-        return self._kernel32.RegCreateKeyExW(
+        key_handle = ctypes.c_void_p()
+        status = self._kernel32.RegCreateKeyExW(
             self.hive,
-            subkey.encode("utf-16-le"),
+            ctypes.c_wchar_p(subkey),
             0,
             None,
             0,
             options,
             None,
-            None,
+            ctypes.byref(key_handle),
             None,
         )
+        if status != 0:
+            return False
+        self._close_key(key_handle.value)
+        return True
 
     def get_value(self, subkey: str, value_name: str) -> Optional[RegistryValue]:
         """Get a registry value. Returns None if key or value not found."""
@@ -217,7 +225,7 @@ class Registry:
         try:
             # Get value count
             value_count = ctypes.c_ulong(0)
-            if not self._kernel32.RegQueryInfoKeyW(
+            if self._kernel32.RegQueryInfoKeyW(
                 key_handle,
                 None,
                 None,
@@ -230,12 +238,12 @@ class Registry:
                 None,
                 None,
                 ctypes.byref(value_count),
-            ):
+            ) != 0:
                 return result
 
             for i in range(value_count.value):
                 value_name = ctypes.create_unicode_buffer(1024)
-                data_type = REG_NONE
+                data_type = ctypes.wintypes.DWORD(REG_NONE)
                 data_size = ctypes.c_ulong(0)
                 reserved = ctypes.c_ulong(0)
 
@@ -253,14 +261,14 @@ class Registry:
                     buffer = ctypes.create_unicode_buffer(data_size.value)
                     if self._kernel32.RegQueryValueExW(
                         key_handle,
-                        value_name.value.encode("utf-16-le"),
+                        ctypes.c_wchar_p(value_name.value),
                         None,
                         ctypes.byref(data_type),
                         buffer,
                         None,
-                    ):
+                    ) == 0:
                         result[value_name.value] = RegistryValue(
-                            value_name.value, buffer.value, data_type
+                            value_name.value, buffer.value, data_type.value
                         )
         finally:
             self._close_key(key_handle)
@@ -308,8 +316,8 @@ class Registry:
             return False
         try:
             return self._kernel32.RegDeleteValueW(
-                key_handle, value_name.encode("utf-16-le")
-            )
+                key_handle, ctypes.c_wchar_p(value_name)
+            ) == 0
         finally:
             self._close_key(key_handle)
 
@@ -320,8 +328,8 @@ class Registry:
             return False
         try:
             return self._kernel32.RegDeleteKeyW(
-                key_handle, subkey_name.encode("utf-16-le")
-            )
+                key_handle, ctypes.c_wchar_p(subkey_name)
+            ) == 0
         finally:
             self._close_key(key_handle)
 
