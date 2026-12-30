@@ -78,6 +78,23 @@ def test_package_description_and_classification():
     assert manager.classify_package(package) == "bloatware"
 
 
+def test_protected_patterns_override_bloatware_candidates():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="MicrosoftWindows.55182690.Taskbar",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.is_protected(package) is True
+    assert manager.classify_package(package) == "protected"
+
+
 def test_common_out_of_box_bloatware_candidates_are_fail_safe():
     manager = AppxManager()
     package = AppxPackage(
@@ -93,6 +110,15 @@ def test_common_out_of_box_bloatware_candidates_are_fail_safe():
 
     assert manager.classify_package(package) == "bloatware"
     assert manager.describe_package(package) == "Microsoft To Do"
+
+
+def test_protected_appx_cannot_be_removed_directly():
+    manager = AppxManager()
+
+    result = manager.remove_package("MicrosoftWindows.55182690.Taskbar")
+
+    assert result.status == PackageStatus.FAILED
+    assert "protected" in result.error
 
 
 def test_online_description_uses_winget_cache():

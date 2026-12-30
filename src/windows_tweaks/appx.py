@@ -6,6 +6,7 @@ like Xbox Game Bar and Game Mode support.
 """
 
 import json
+import fnmatch
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -35,6 +36,18 @@ def _load_safe_appx_removal() -> List[dict]:
         for item in packages
         if item.get("name")
     ]
+
+
+def _load_protected_appx_patterns() -> List[str]:
+    """Load AppX name patterns that must never be removed."""
+    config_path = (
+        Path(__file__).resolve().parents[2] / "config" / "appx-protected.yaml"
+    )
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    return [str(pattern) for pattern in data.get("patterns", [])]
 
 
 class PackageStatus(Enum):
@@ -179,6 +192,8 @@ class AppxManager:
         },
     ]
 
+    PROTECTED_PATTERNS = _load_protected_appx_patterns()
+
     PACKAGE_DESCRIPTIONS = {
         "Microsoft.WindowsStore": "Microsoft Store",
         "Microsoft.Windows.Photos": "Photos",
@@ -211,10 +226,7 @@ class AppxManager:
 
     def classify_package(self, package: AppxPackage) -> str:
         """Classify a package for concise list output."""
-        if package.name in {
-            "Microsoft.WindowsStore",
-            "Microsoft.Store",
-        }:
+        if self.is_protected(package):
             return "protected"
         if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
             return "preserved"
@@ -228,6 +240,17 @@ class AppxManager:
         ):
             return "bloatware"
         return "other"
+
+    def is_protected(self, package: AppxPackage) -> bool:
+        """Return whether an AppX package name matches a protection pattern."""
+        return self.is_protected_name(package.name)
+
+    def is_protected_name(self, package_name: str) -> bool:
+        """Return whether an AppX package name matches a protection pattern."""
+        return any(
+            fnmatch.fnmatchcase(package_name, pattern)
+            for pattern in self.PROTECTED_PATTERNS
+        )
 
     def __init__(self, use_powershell: bool = True):
         """Initialize the AppX manager.
@@ -358,11 +381,8 @@ class AppxManager:
         bloatware = []
 
         for pkg in all_packages:
-            # Skip system-critical packages
-            if pkg.is_system and pkg.name in {
-                "Microsoft.WindowsStore",
-                "Microsoft.Store",
-            }:
+            # Protected packages always win over bloatware candidates.
+            if self.is_protected(pkg):
                 continue
 
             # Check if package name matches known bloatware
@@ -396,6 +416,20 @@ class AppxManager:
         Returns:
             AppxPackage object with updated status.
         """
+        if self.is_protected_name(package_name):
+            return AppxPackage(
+                name=package_name,
+                publisher="",
+                family="",
+                version="",
+                install_location="",
+                is_system=True,
+                is_non_business=False,
+                architecture="",
+                status=PackageStatus.FAILED,
+                error="Package is protected from removal",
+            )
+
         result = self._run_command(
             f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
             "Remove-AppxPackage -AllUsers"
