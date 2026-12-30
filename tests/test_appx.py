@@ -1,5 +1,6 @@
 """Tests for AppX package management."""
 
+import json
 import subprocess
 from unittest.mock import patch
 
@@ -16,15 +17,32 @@ from windows_tweaks.appx import (
 def mock_subprocess():
     """Mock subprocess.run to return controlled output."""
     def _mock_run(*args, **kwargs):
+        command = " ".join(args[0]) if args and isinstance(args[0], list) else str(args[0])
         # Simulate PowerShell returning package data
-        if "Get-AppxPackage" in args[0]:
-            output = (
-                "Name | Publisher | FamilyName | Version | InstallLocation | IsSystemPackage | IsNonBusiness | Architecture\n"
-                "---- | --------- | ---------- | ------- | --------------- | --------------- | ------------- | ------------\n"
-                "Microsoft.WindowsStore | Microsoft Corporation | 8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe! | 1.17.24069.1000 | C:\\Windows\\AppX | True | False | x64\n"
-                "Microsoft.BingNews | Microsoft Corporation | 8wekyb3d8bbwe!Microsoft.BingNews_8wekyb3d8bbwe! | 1.0.24069.1000 | C:\\Windows\\AppX | True | False | x64\n"
-            )
-        elif "Remove-AppxPackage" in args[0]:
+        if "Get-AppxPackage" in command:
+            output = json.dumps([
+                {
+                    "Name": "Microsoft.WindowsStore",
+                    "Publisher": "Microsoft Corporation",
+                    "FamilyName": "8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe!",
+                    "Version": "1.17.24069.1000",
+                    "InstallLocation": r"C:\Windows\AppX",
+                    "IsSystemPackage": True,
+                    "IsNonBusiness": False,
+                    "Architecture": "x64",
+                },
+                {
+                    "Name": "Microsoft.BingNews",
+                    "Publisher": "Microsoft Corporation",
+                    "FamilyName": "8wekyb3d8bbwe!Microsoft.BingNews_8wekyb3d8bbwe!",
+                    "Version": "1.0.24069.1000",
+                    "InstallLocation": r"C:\Windows\AppX",
+                    "IsSystemPackage": False,
+                    "IsNonBusiness": False,
+                    "Architecture": "x64",
+                },
+            ])
+        elif "Remove-AppxPackage" in command:
             output = ""  # Success - empty output
         else:
             output = ""

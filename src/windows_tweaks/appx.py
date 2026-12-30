@@ -5,6 +5,7 @@ Windows AppX packages (bloatware) while preserving gaming-related packages
 like Xbox Game Bar and Game Mode support.
 """
 
+import json
 import subprocess
 from dataclasses import dataclass, field
 from enum import Enum
@@ -156,6 +157,21 @@ class AppxManager:
                 stderr="Command timed out after 60 seconds",
             )
 
+    @staticmethod
+    def _parse_package_json(output: str) -> List[dict]:
+        """Parse Get-AppxPackage JSON output, including single-object output."""
+        if not output.strip():
+            return []
+        try:
+            parsed = json.loads(output)
+        except json.JSONDecodeError:
+            return []
+        if isinstance(parsed, dict):
+            return [parsed]
+        if isinstance(parsed, list):
+            return [item for item in parsed if isinstance(item, dict)]
+        return []
+
     def list_all_packages(self) -> List[AppxPackage]:
         """List all installed AppX packages.
 
@@ -169,28 +185,25 @@ class AppxManager:
         result = self._run_command(
             "Get-AppxPackage -AllUsers | Select-Object "
             "Name, Publisher, FamilyName, Version, InstallLocation, "
-            "IsSystemPackage, IsNonBusiness, Architecture"
+            "Architecture | ConvertTo-Json -Compress"
         )
 
         if result.returncode != 0:
             return packages
 
-        lines = result.stdout.strip().split("\n")
-        for line in lines[1:]:  # Skip header
-            parts = line.split("|")
-            if len(parts) >= 8:
-                packages.append(
-                    AppxPackage(
-                        name=parts[0].strip(),
-                        publisher=parts[1].strip(),
-                        family=parts[2].strip(),
-                        version=parts[3].strip(),
-                        install_location=parts[4].strip(),
-                        is_system=parts[5].strip().lower() == "true",
-                        is_non_business=parts[6].strip().lower() == "true",
-                        architecture=parts[7].strip(),
-                    )
+        for item in self._parse_package_json(result.stdout):
+            packages.append(
+                AppxPackage(
+                    name=str(item.get("Name", "")).strip(),
+                    publisher=str(item.get("Publisher", "")).strip(),
+                    family=str(item.get("FamilyName", "")).strip(),
+                    version=str(item.get("Version", "")).strip(),
+                    install_location=str(item.get("InstallLocation", "")).strip(),
+                    is_system=bool(item.get("IsSystemPackage", False)),
+                    is_non_business=bool(item.get("IsNonBusiness", False)),
+                    architecture=str(item.get("Architecture", "")).strip(),
                 )
+            )
 
         return packages
 
@@ -205,7 +218,10 @@ class AppxManager:
 
         for pkg in all_packages:
             # Skip system-critical packages
-            if pkg.is_system and "Microsoft.Store" in pkg.name:
+            if pkg.is_system and pkg.name in {
+                "Microsoft.WindowsStore",
+                "Microsoft.Store",
+            }:
                 continue
 
             # Check if package name matches known bloatware
@@ -349,26 +365,25 @@ class AppxManager:
         result = self._run_command(
             f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
             "Select-Object Name, Publisher, FamilyName, Version, "
-            "InstallLocation, IsSystemPackage, IsNonBusiness, Architecture"
+            "InstallLocation, Architecture | ConvertTo-Json -Compress"
         )
 
         if result.returncode != 0 or not result.stdout.strip():
             return None
 
-        lines = result.stdout.strip().split("\n")
-        for line in lines[1:]:  # Skip header
-            parts = line.split("|")
-            if len(parts) >= 8:
-                return AppxPackage(
-                    name=parts[0].strip(),
-                    publisher=parts[1].strip(),
-                    family=parts[2].strip(),
-                    version=parts[3].strip(),
-                    install_location=parts[4].strip(),
-                    is_system=parts[5].strip().lower() == "true",
-                    is_non_business=parts[6].strip().lower() == "true",
-                    architecture=parts[7].strip(),
-                )
+        items = self._parse_package_json(result.stdout)
+        if items:
+            item = items[0]
+            return AppxPackage(
+                name=str(item.get("Name", "")).strip(),
+                publisher=str(item.get("Publisher", "")).strip(),
+                family=str(item.get("FamilyName", "")).strip(),
+                version=str(item.get("Version", "")).strip(),
+                install_location=str(item.get("InstallLocation", "")).strip(),
+                is_system=bool(item.get("IsSystemPackage", False)),
+                is_non_business=bool(item.get("IsNonBusiness", False)),
+                architecture=str(item.get("Architecture", "")).strip(),
+            )
 
         return None
 
