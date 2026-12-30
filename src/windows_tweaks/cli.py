@@ -24,7 +24,17 @@ def _version() -> str:
 
 def _banner(as_json: bool) -> None:
     if not as_json:
-        click.echo("+--------------------+\n|   WINDOWS TWEAKS   |\n+--------------------+")
+        logo = r"""  __    __  ____  ____   ______  __    __    ___   ____  __  _    ___  ____
+|  |__|  ||    ||    \ |      ||  |__|  |  /  _] /    ||  |/ ]  /  _]|    \
+|  |  |  | |  | |  _  ||      ||  |  |  | /  [_ |  o  ||  ' /  /  [_ |  D  )
+|  |  |  | |  | |  |  ||_|  |_||  |  |  ||    _]|     ||    \ |    _]|    /
+|  `  '  | |  | |  |  |  |  |  |  `  '  ||   [_ |  _  ||     \|   [_ |    \
+ \      /  |  | |  |  |  |  |   \      / |     ||  |  ||  .  ||     ||  .  \
+  \_/\_/  |____||__|__|  |__|    \_/\_/  |_____||__|__||__|\_||_____||__|\_|"""
+        lines = logo.splitlines()
+        width = max(map(len, lines))
+        border = "+" + "-" * (width + 2) + "+"
+        click.echo("\n".join([border, *(f"| {line:<{width}} |" for line in lines), border]))
         click.echo(f"Version {_version()}\n")
 
 
@@ -157,7 +167,13 @@ def _setup_interactive(service: TweaksService) -> dict:
     preferences = {}
     for key, question in PREFERENCE_QUESTIONS.items():
         default = previous["preferences"][key] if previous else PREFERENCES[key]
-        preferences[key] = click.confirm(question, default=default)
+        if key == "use_windows_update":
+            click.echo("\nYes makes this tool's Windows Update registry tweaks available for review;")
+            click.echo("No keeps them protected. Other protections may still apply.")
+            click.echo("This answer does not select or apply a change; other policies may affect updates.")
+            preferences[key] = not click.confirm(question, default=not default)
+        else:
+            preferences[key] = click.confirm(question, default=default)
 
     old_tweaks = previous["selected_tweak_ids"] if previous else []
     old_apps = previous["selected_appx_names"] if previous else []
@@ -219,7 +235,8 @@ def _setup_interactive(service: TweaksService) -> dict:
     choices = _call(lambda: service.profile(preferences, selected_tweaks, selected_apps))
     click.echo("\nReview your choices:")
     for key, question in PREFERENCE_QUESTIONS.items():
-        click.echo(f"  {question} {'Yes' if preferences[key] else 'No'}")
+        answer = not preferences[key] if key == "use_windows_update" else preferences[key]
+        click.echo(f"  {question} {'Yes' if answer else 'No'}")
     _show({"Registry changes selected": selected_tweaks, "Apps selected for removal": selected_apps}, False)
     if not selected_tweaks and not selected_apps:
         click.echo("No changes are selected.")
@@ -286,8 +303,8 @@ def query(config: Path | None, profile: Path | None, as_json: bool, all_registry
         raise click.UsageError("--appx cannot be combined with --profile")
     service = TweaksService(config)
     if all_registry and not as_json:
-        click.echo("Read-only inspection: pending means different from the configured value,")
-        click.echo("not that it is selected for apply. Protected and unselected tweaks will not be applied.")
+        click.echo("Read-only inspection: differs means the value or type is different, or not set.")
+        click.echo("It does not mean a change is selected. Protected and unselected tweaks will not be applied.")
     _finish(_call(lambda: service.query(_selection(profile), all_registry=all_registry, all_appx=all_appx)), as_json)
 
 

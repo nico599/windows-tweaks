@@ -167,6 +167,30 @@ def test_setup_explains_when_no_changes_are_selected(config, registry, tmp_path,
     assert not registry.writes and not backend.removed
 
 
+@pytest.mark.parametrize(("previous", "answer", "expected"), [
+    (True, "", True), (False, "", False), (True, "y", False), (False, "n", True),
+])
+def test_setup_explains_windows_update_choice_and_preserves_its_meaning(
+    registry, tmp_path, monkeypatch, previous, answer, expected,
+):
+    service = TweaksService(state_dir=tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile({"use_windows_update": previous}))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    answers = "\n" * 4 + answer + "\n" + "\n" * 2 + "n\nn\ny\n"
+    result = CliRunner().invoke(cli.main, ["setup"], input=answers)
+    assert result.exit_code == 0, result.output
+    question = "Should Windows download updates automatically but notify you before installing them?"
+    assert f"{question} {'No' if expected else 'Yes'}" in result.output
+    assert "Windows Update registry tweaks available for review" in result.output
+    assert "This answer does not select or apply a change" in result.output
+    choices = service.preferences()
+    assert choices["preferences"]["use_windows_update"] is expected
+    assert choices["selected_tweak_ids"] == []
+    update = next(item for item in service.list_tweaks()["tweaks"] if item["id"] == "perf_update_autodownload")
+    assert ("use_windows_update" in update["protected_by"]) is expected
+    assert not registry.writes
+
+
 def test_first_run_apply_requires_setup_without_changes(config, registry, tmp_path, monkeypatch):
     instance = TweaksService(config, tmp_path / "state", registry=registry)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)

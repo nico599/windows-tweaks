@@ -33,6 +33,14 @@ prior selections. Choices are stored in
 `~/.config/windows-tweaks/refactor/preferences.json`, or in `WT_STATE_DIR`
 when set.
 
+For Windows Update, setup asks whether you want automatic downloads with
+notification before installation. Answering yes makes this tool's update-related
+registry tweaks available for review, subject to other protections; no keeps
+them protected. Neither answer selects or applies a change, and other policies
+may affect the result. In saved and JSON preferences, `use_windows_update`
+remains a protection flag: `true` means protected, `false` means available
+for review.
+
 The banner and `--version` display an environment label, which defaults to
 `dev`. Set `WT_ENV` to another label when running in a different environment;
 the label does not change behavior or automatically detect the Git branch.
@@ -83,8 +91,9 @@ wintweaks backups restore "PATH-TO-BACKUP"
 `query` and `apply --dry-run` preview both kinds of change without writing.
 `query --reg` instead reads every enabled registry tweak, including
 unselected and preference-protected tweaks, and shows each key, current and
-configured value, and status. `pending` in this inspection means a value differs;
-it does not select or authorize a change. Disabled tweaks are listed as skipped
+configured value, and status. `differs` means a value is missing or its data or
+type differs; it does not select or authorize a change. Selected changes in
+the normal query or apply preview use `pending`. Disabled tweaks are listed as skipped
 and are not read. Summaries count checked values by status and selected AppX
 packages by outcome; `appx list` counts the returned packages. The JSON result
 marks selection and protections per tweak.

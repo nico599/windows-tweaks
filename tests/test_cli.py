@@ -26,7 +26,7 @@ def test_help_and_version_remain_available_before_setup(tmp_path, monkeypatch):
     assert runner.invoke(cli.main, ["--help"]).exit_code == 0
     assert runner.invoke(cli.main, ["--version"]).exit_code == 0
     result = runner.invoke(cli.main, [])
-    assert result.exit_code == 0 and "WINDOWS TWEAKS" in result.output
+    assert result.exit_code == 0 and "|  |__|  ||    |" in result.output
 
 
 def test_banner_and_version_show_environment_without_contaminating_json(config, registry, tmp_path, monkeypatch):
@@ -38,7 +38,12 @@ def test_banner_and_version_show_environment_without_contaminating_json(config, 
     runner = CliRunner()
     result = runner.invoke(cli.main, ["query"])
     assert result.exit_code == 0, result.output
-    assert "WINDOWS TWEAKS" in result.output and "5.1.2 (testing)" in result.output
+    box = result.output.splitlines()[:9]
+    assert box[0] == box[-1] and box[0].startswith("+") and box[0].endswith("+")
+    assert len({len(line) for line in box}) == 1
+    assert all(line.startswith("| ") and line.endswith(" |") for line in box[1:-1])
+    assert "|  |__|  ||    |" in box[2] and r"\_/\_/" in box[-2]
+    assert "5.1.2 (testing)" in result.output
     result = runner.invoke(cli.main, ["query", "--json"])
     assert result.exit_code == 0, result.output
     assert "registry" in json.loads(result.output)
@@ -64,7 +69,10 @@ def test_query_json_and_human_output(config, registry, tmp_path, monkeypatch):
     runner = CliRunner()
     result = runner.invoke(cli.main, ["query", "--config", str(config), "--json"])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)["registry"]["results"][0]["values"][1]["exists"] is False
+    data = json.loads(result.output)["registry"]
+    assert data["results"][0]["values"][1]["exists"] is False
+    assert data["results"][0]["status"] == "pending" and data["summary"]["pending"] == 2
+    assert "differs" not in data["summary"]
     result = runner.invoke(cli.main, ["query", "--config", str(config)])
     assert result.exit_code == 0, result.output
     assert "test" in result.output and "pending" in result.output and "Existing" in result.output
@@ -93,6 +101,7 @@ def test_query_reg_inspects_unselected_and_protected_values(config, definitions,
     })
     config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
     registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] = (1, 4)
+    registry.store[("HKEY_CURRENT_USER", "Software\\OneDrive", "Enabled")] = (0, 11)
     service = TweaksService(config, tmp_path / "state", registry=registry)
     service.save_preferences(service.profile(selected_tweak_ids=["test"]))
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
@@ -103,20 +112,24 @@ def test_query_reg_inspects_unselected_and_protected_values(config, definitions,
     assert set(data) == {"registry"}
     summary = data["registry"]["summary"]
     assert summary["tweaks_checked"] == 2 and summary["values_attempted"] == 3
-    assert summary["already_set"] == 1 and summary["pending"] == 2
+    assert summary["already_set"] == 1 and summary["differs"] == 2
+    assert "pending" not in summary
     assert summary["disabled_tweaks_skipped"] == 1
     selected, protected = data["registry"]["results"]
     assert selected["selected_for_apply"] and not protected["selected_for_apply"]
     assert protected["protected_by"] == ["use_onedrive"]
-    assert [value["status"] for value in selected["values"]] == ["already_set", "pending"]
+    assert [value["status"] for value in selected["values"]] == ["already_set", "differs"]
+    assert protected["status"] == protected["values"][0]["status"] == "differs"
+    assert protected["values"][0]["current"] == protected["values"][0]["desired"]
+    assert protected["values"][0]["current_type"] != protected["values"][0]["desired_type"]
     assert not registry.writes
     result = runner.invoke(cli.main, ["query", "--reg"])
     assert result.exit_code == 0, result.output
     assert "HKEY_CURRENT_USER\\Software\\Example" in result.output
     assert "Existing: 1 (REG_DWORD) -> 1 (REG_DWORD) [already_set]" in result.output
-    assert "New: (not set) -> new (REG_SZ) [pending]" in result.output
+    assert "New: (not set) -> new (REG_SZ) [differs]" in result.output
     assert "Disabled registry tweaks skipped: disabled" in result.output
-    assert "not that it is selected for apply" in result.output
+    assert "does not mean a change is selected" in result.output
 
 
 def test_apply_reports_each_value_and_idempotent_rerun(config, registry, tmp_path, monkeypatch):

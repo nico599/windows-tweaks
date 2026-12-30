@@ -35,7 +35,7 @@ PREFERENCE_QUESTIONS = {
     "use_onedrive": "Do you use OneDrive or its personal folder backup?",
     "use_teams": "Do you use Microsoft Teams?",
     "use_windows_search": "Do you use Windows Search or document indexing?",
-    "use_windows_update": "Do you want to keep your current Windows Update policies?",
+    "use_windows_update": "Should Windows download updates automatically but notify you before installing them?",
     "use_copilot": "Do you use Windows Copilot?",
     "use_xbox": "Do you use Xbox or other Windows gaming features?",
 }
@@ -101,13 +101,14 @@ def _encode(data: Any) -> Any:
     return data
 
 
-def _registry_summary(results: list[dict], disabled: list[str]) -> dict:
+def _registry_summary(results: list[dict], disabled: list[str], *, inspection: bool = False) -> dict:
     values = [value for result in results for value in result["values"]]
+    statuses = (("already_set", "differs", "failed", "skipped") if inspection else
+                ("already_set", "pending", "applied", "failed", "skipped"))
     return {
         "tweaks_checked": len(results),
         "values_attempted": sum(value["status"] != "skipped" or "exists" in value for value in values),
-        **{status: sum(value["status"] == status for value in values)
-           for status in ("already_set", "pending", "applied", "failed", "skipped")},
+        **{status: sum(value["status"] == status for value in values) for status in statuses},
         "disabled_tweaks_skipped": len(disabled),
     }
 
@@ -361,6 +362,7 @@ class TweaksService:
         if not all_registry:
             self._check_tweak_preferences(tweaks, choices["preferences"])
         results = []
+        differing_status = "differs" if all_registry else "pending"
         for tweak in tweaks:
             values = []
             result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
@@ -379,9 +381,9 @@ class TweaksService:
                         "current": current_encoded, "current_type": kind,
                         "desired": desired_encoded, "desired_type": desired_type,
                         "status": "already_set" if exists and current_encoded == desired_encoded
-                        and kind == desired_type else "pending",
+                        and kind == desired_type else differing_status,
                     })
-                status = "already_set" if all(item["status"] == "already_set" for item in values) else "pending"
+                status = "already_set" if all(item["status"] == "already_set" for item in values) else differing_status
                 result.update(status=status, values=values)
             except OSError as exc:
                 values.append({"name": value["name"], "status": "failed", "error": str(exc)})
@@ -403,7 +405,8 @@ class TweaksService:
                     apps.append({"name": matches[0]["name"], "status": "pending"})
         output = {}
         if inspect_registry:
-            output["registry"] = {"summary": _registry_summary(results, disabled), "results": results,
+            output["registry"] = {"summary": _registry_summary(results, disabled, inspection=all_registry),
+                                  "results": results,
                                   "skipped_disabled": disabled, "backup_path": None}
         if all_appx:
             output["appx"] = {"summary": {
