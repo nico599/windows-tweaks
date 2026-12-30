@@ -1,398 +1,167 @@
 # Windows Tweaks
 
-A Python CLI tool for programmatically querying, applying, and saving Windows 11 group policy and registry configurations focused on **privacy**, **security**, and **performance**. Includes an interactive profile generator and AppX bloatware management.
+Experimental Windows registry and AppX management with a central service for
+the CLI and a future GUI. The previous project, including its uncommitted
+changes, is preserved in [`v1/`](v1/); the new project does not import it.
 
-![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+## Install
 
-## Features
+On Windows 10/11 with Python 3.9 or newer:
 
-- **Query current settings** — Inspect current registry values and GPO settings across privacy, security, and performance categories
-- **Apply hardening tweaks** — Programmatically set security-focused registry keys and policies with dry-run support
-- **Save/load profiles** — Export and import your configuration as JSON for backup or sharing
-- **Smart profile generator** — Interactive wizard that asks about your usage (Copilot, Teams, OneDrive, Office 365, Xbox) and generates a tailored configuration
-- **AppX bloatware management** — List and remove unnecessary Windows packages while preserving gaming features (Xbox Game Bar, Game Mode)
-- **Group Policy integration** — Full GPO query and apply operations via PowerShell
-
-## Installation
-
-```bash
+```powershell
 pip install -e .
+wintweaks --help
 ```
 
-> **Note:** This tool is designed for **Windows 10/11**. Registry and Group Policy operations require Windows-specific APIs. Development can occur on any platform, but execution requires Windows.
+## First-run choices
 
-### Dependencies & Requirements
-
-- **Python 3.9+** — Required for the core functionality. Download from [python.org](https://www.python.org/downloads/) if not already installed. Make sure "Add Python to PATH" is checked during installation.
-- **pip (Python package manager)** — Comes bundled with Python 3.4+. Verify with `python --version` and `pip --version`. If missing, install via `get-pip.py` or your system package manager.
-- **pywin32 (>=305)** — Provides access to Windows Registry API via `ctypes.windll`. Install with: `pip install pywin32`
-- **PyYAML (>=6.0)** — Used for parsing tweak configuration files. Install with: `pip install pyyaml`
-- **click (>=8.0)** — CLI framework. Install with: `pip install click`
-- **Administrator privileges** — Required for applying registry changes, modifying Group Policy, and running GPO operations. On Windows, run the command prompt or PowerShell as Administrator before executing `wintweaks apply`, `wintweaks gpo_apply`, etc.
-
-### Auto-Update
-
-Keep your tool up to date using Git-based auto-update:
-
-```bash
-# Update from main branch (stable)
-wintweaks update --branch main
-
-# Update from dev branch (latest features)
-wintweaks update --branch dev
+```powershell
+wintweaks setup
 ```
 
-The update mechanism uses `git clone` to fetch the latest code and replaces the installed package. Always back up your current configuration before updating.
+Setup asks about Microsoft 365 / Office, OneDrive, Teams, Windows Search,
+Windows Update, Copilot, and gaming. The default is to preserve each feature;
+answering that you do not use something does **not** automatically select a
+change. You can review individual registry tweaks, query installed AppX
+packages, and select optional recommendations or individual apps. Setup shows
+the selected items and asks before saving; it does not apply or remove them.
 
-## Usage
+The CLI starts setup when an interactive query or change needs choices and none
+exist. If setup is started from a change command, the command exits without
+making changes; rerun it after reviewing your choices. Read-only `appx list`
+and backup restoration remain available without setup. Run `wintweaks setup`
+again to change preferences or clear prior selections. Choices are stored in
+`~/.config/windows-tweaks/refactor/preferences.json`, or in `WT_STATE_DIR`
+when set.
 
-The default command list focuses on the main privacy, security, and
-performance workflows. Advanced GPO, AppX, and state-maintenance commands
-remain available for compatibility, but are hidden from normal help output.
-Run `wintweaks COMMAND --help` directly when using one of those advanced
-commands.
+For automation, `wintweaks setup --from choices.json --json` validates and
+saves a complete, explicitly supplied choices document. Its shape is:
 
-### Query Current Settings
+```json
+{
+  "version": 1,
+  "preferences": {
+    "use_office_365": true,
+    "use_onedrive": true,
+    "use_teams": true,
+    "use_windows_search": true,
+    "use_windows_update": true,
+    "use_copilot": true,
+    "use_xbox": true
+  },
+  "selected_tweak_ids": [],
+  "selected_appx_names": []
+}
+```
 
-Check the current state of all defined tweaks:
+`--json` and other non-interactive change commands never run prompts; they
+require saved choices first.
 
-```bash
+## Query and apply
+
+Query and apply use the registry tweaks and exact AppX package names selected
+in setup. Nothing is selected by default.
+
+```powershell
 wintweaks query
-```
-
-Save results to a JSON file:
-
-```bash
-wintweaks query -o profile.json
-```
-
-### Apply Tweaks
-
-Apply all defined privacy and security tweaks (requires admin privileges):
-
-```bash
-# Run as administrator (Windows)
+wintweaks apply --dry-run --json
 wintweaks apply
+wintweaks apply --yes --json
+wintweaks profile --output profile.json
+
+# Inspect and restore a backup.
+wintweaks backups list
+wintweaks backups restore "PATH-TO-BACKUP"
 ```
 
-If you get an "access denied" error, run the command via PowerShell's elevation helper:
+`query` and `apply --dry-run` preview both kinds of change without writing.
+`apply` shows the preview and asks for confirmation, then backs up registry
+values before applying registry changes and removing selected apps. Use `--yes`
+to confirm non-interactively; `--json` requires `--yes` for a real apply.
+The JSON result has separate `registry` and `appx` sections. If the preview
+changes before apply, the operation stops and must be reviewed again.
+
+Run apply and restore in an elevated terminal. HKCU belongs to the account
+running that terminal; if elevation uses another administrator account, its
+HKCU is used instead. `--config PATH` selects a custom tweaks YAML file.
+Disabled tweaks are skipped and reported. `--profile PATH` can specify an
+explicit registry selection; selected AppX names still come from setup. Query
+and apply require setup and enforce the saved keep preferences. Known matching Office, OneDrive, Teams, Search,
+Windows Update, Copilot, and gaming settings are protected when you choose to
+keep those features. These safeguards cannot identify every possible
+dependency; review the descriptions, registry values, and notes before
+selecting a change. The Windows Update option that sets `AUOptions` to `3`
+means automatic download and notification before installation, as documented
+by [Microsoft](https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings#configuring-automatic-updates-by-editing-the-registry).
+
+Before any registry writes, apply captures the existing values, types, and
+missing values in a validated backup. If preflight or backup creation fails,
+no changes begin. If a registry write fails, app removal is skipped; registry
+changes can be partial and the backup is reported. AppX failures can also be
+partial. Already-correct registry values and absent selected apps are reported
+without treating them as failures. Dry runs do not create backups. Backups are stored under
+`~/.config/windows-tweaks/refactor/backups`, or under `WT_STATE_DIR/backups`
+when that environment variable is set. Restore is not atomic, and newly
+created empty keys may remain. Group Policy may later override restored
+values. Old project backup formats are not supported.
+
+## AppX
 
 ```powershell
-.\scripts\run-elevated.ps1 wintweaks apply
+wintweaks appx list --category recommended
+wintweaks appx list --json
+wintweaks appx list --category selected
 ```
 
-Preview changes without applying (dry-run):
+[`appx-safe-removal.yaml`](src/windows_tweaks/data/appx-safe-removal.yaml)
+contains optional recommendation patterns. Patterns may match multiple apps
+from a publisher or with a shared name; review the matches before selecting
+them. Its `review` section matches installed `Microsoft.*` packages for
+individual review; these are not removal recommendations. This does not match
+every Microsoft package name. Both sections match
+case-insensitively **only against packages actually installed**. Nothing is
+removed automatically: setup shows recommendations and asks whether to select
+them. Office Hub and other useful apps are not classified as safe to remove;
+saved keep preferences and the bundled/local system-protection patterns take
+precedence over recommendations. Protection lists cannot identify every app
+you may need, so review each app before selecting it.
 
-```bash
-wintweaks apply --dry-run
+`apply` removes only exact package names selected during setup, for all users.
+AppX listing queries all users and may also require elevation. Removal does not
+remove provisioning for future users. On rerun, absent selected apps are
+reported as absent; new matches require selection in setup.
+
+**AppX packages and their data are not backed up.** Some removed apps can be
+reinstalled from Microsoft Store or a trusted signed package, but availability,
+registrations and app data are not guaranteed.
+
+## Service API
+
+```python
+from windows_tweaks import TweaksService
+
+service = TweaksService()
+choices = service.profile({"use_onedrive": True}, selected_tweak_ids=["privacy_tips_tricks"])
+service.save_preferences(choices)  # Saves choices; does not change Windows.
+preview = service.apply(dry_run=True)
+packages = service.list_appx(category="recommended")
 ```
 
-### Save/Load Profiles
+Methods return JSON-compatible dictionaries; operational errors raise
+exceptions, while per-item failures appear in `results`. Binary registry data
+is represented as `{"encoding": "base64", "data": "..."}`. A GUI must run
+with appropriate Windows permissions to make changes. Use `list_tweaks()` and
+`list_appx()` to build a first-run UI, then pass the user's explicit choices
+to `profile()` and `save_preferences()`.
 
-Save the current state of all tweaks:
+The new project intentionally excludes the previous GPO, updater, diagnostics,
+legacy aliases, and report-import features. Its Windows behavior has not yet
+been verified on a real Windows machine.
 
-```bash
-wintweaks save current.json
+## Tests
+
+```text
+python -m pytest
 ```
 
-If you get an "access denied" error, run via the elevation helper:
-
-```powershell
-.\scripts\run-elevated.ps1 wintweaks save current.json
-```
-
-Load a previously saved profile to inspect results:
-
-```bash
-wintweaks load current.json
-```
-
-### Custom Config
-
-Use a custom tweaks configuration:
-
-```bash
-wintweaks query -c /path/to/custom-tweaks.yaml
-wintweaks apply -c /path/to/custom-tweaks.yaml
-```
-
-### AppX Bloatware Management
-
-List all installed AppX packages:
-
-```bash
-wintweaks appx list
-```
-
-Filter the list by classification:
-
-```bash
-wintweaks appx list --category bloatware
-```
-
-Enrich descriptions through the Microsoft Store winget source:
-
-```bash
-wintweaks appx list --online --category bloatware
-```
-
-List removable bloatware packages (gaming packages like Xbox Game Bar are preserved):
-
-```bash
-wintweaks appx bloatware
-```
-
-Interactively remove detected bloatware:
-
-```bash
-wintweaks appx remove-bloatware
-```
-
-Remove all identified bloatware, or one package by name:
-
-```bash
-wintweaks appx remove-all
-wintweaks appx remove Microsoft.BingNews
-```
-
-### Smart Profile Generator
-
-Generate a tailored profile based on your usage patterns. The wizard asks about Copilot, Teams, OneDrive, Office 365, and other features to automatically include or exclude related tweaks:
-
-```bash
-# Interactive wizard
-wintweaks profile_interactive
-
-# Non-interactive (uses defaults)
-wintweaks profile_generate -o my-profile.json
-```
-
-### Group Policy Operations
-
-Query GPO settings:
-
-```bash
-wintweaks gpo
-wintweaks gpo --group security
-```
-
-Apply GPO settings:
-
-```bash
-wintweaks gpo_apply --group privacy
-```
-
-If you get an "access denied" error, run via the elevation helper:
-
-```powershell
-.\scripts\run-elevated.ps1 wintweaks gpo_apply --group privacy
-```
-
-Generate a policy report:
-
-```bash
-wintweaks gpo_report
-```
-
-Enumerate registry policies:
-
-```bash
-wintweaks gpo_registry
-```
-
-## Configuration
-
-Edit `config/tweaks.yaml` to customize the registry keys, GPO settings, and default values. The file uses YAML format with the following structure:
-
-```yaml
-tweaks:
-  - id: unique_identifier
-    description: Human-readable description
-    category: privacy|security|performance
-    hive: HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER
-    subkey: REGISTRY_PATH
-    values:
-      - name: ValueName
-        value: DesiredValue
-        type: REG_DWORD|REG_SZ|REG_BINARY
-        note: Optional explanation
-```
-
-## Included Tweaks
-
-### Privacy (33 tweaks)
-- Telemetry control (Basic/Security level and full disable)
-- Windows Insider feedback
-- Cortana and search indexing
-- Activity history
-- Personalized ads and content
-- Edge telemetry
-- OneDrive backup
-- Tips, tricks, and suggestions
-- Widgets panel
-- Copilot
-- Search box suggestions
-- Scheduled feedback (Siuf)
-- Teams auto-start
-- Search indexing privacy
-- Store telemetry
-- Update telemetry
-- Cloud content third-party suggestions
-- Lock screen camera and slideshow
-- RSS feed enclosures and basic auth
-- Bluetooth connectivity
-- Push notifications on lock screen
-- Save zone information for attachments
-
-### Security (76 tweaks)
-- SmartScreen for Microsoft Store
-- Windows Update telemetry
-- PowerShell execution policy
-- Defender cloud diagnostics
-- Secure Boot enforcement
-- SMBv1 protocol disable (server and client, ransomware mitigation)
-- Secondary Logon service disable
-- Insecure guest logon disable
-- Shared access UI disable
-- HTTP printing and Web PnP download disable
-- Kerberos PKINIT and AES encryption types
-- Network selection UI and local user enumeration disable
-- Remote assistance "get help" disable
-- RPC remote client restriction
-- Microsoft account optional sign-in disable
-- Application Compatibility Inventory disable
-- No autorun, no drive type auto-run, web services disable
-- Credential UI admin enumeration disable
-- WinRM basic/digest authentication and unencrypted traffic disable (client and service)
-- WinRM RunAs disable
-- App privacy voice activation above lock and general disable
-- Domain PIN logon disable
-- Netlogon signing/sealing/strong key requirements
-- LanmanWorkstation/LanManServer security signature and null session restrictions
-- Restrict anonymous SAM, anonymous, and everyone includes anonymous
-- LSA null session fallback and PKU2U online ID disable
-- No LM hash and NTLMv2-only compatibility level
-- LDAP client integrity
-- NTLM minimum client/server security
-- Limit blank password use and SCENoApplyLegacyAuditPolicy
-- Filter administrator token, UAC consent prompts, installer detection, secure UIA paths, LUA, virtualization
-- Disable automatic restart on sign-on
-- PowerShell script block logging and transcription
-- Early launch driver load policy
-- Group Policy minimize connections and non-domain block
-- SSL/TLS NIST P-384 elliptic curve
-- Installer always-elevated, safe-for-scripting, user control settings
-
-### Performance (25 tweaks)
-- Virtual memory optimization
-- Hibernation disable
-- Network stack optimization
-- Windows Search service control
-- Update auto-download control
-- IP source routing disable (IPv4/IPv6)
-- ICMP redirect disable
-- NetBT name release on demand disable
-- Power plan DC/AC setting indices
-- Early launch driver load policy
-- Group Policy minimize connections and non-domain block
-- SSL/TLS NIST P-384 elliptic curve
-- Installer always-elevated, safe-for-scripting, user control settings
-- Session inactivity timeout
-
-## Project Structure
-
-```
-windows-tweaks/
-├── config/
-│   └── tweaks.yaml          # Registry/GPO tweak definitions
-├── src/windows_tweaks/
-│   ├── __init__.py          # Package exports
-│   ├── appx.py              # AppX bloatware management
-│   ├── cli/                 # Click-based CLI interface
-│   ├── core/
-│   │   ├── registry.py      # ctypes-based Windows Registry API
-│   │   └── gpo.py           # Group Policy operations
-│   ├── profile.py           # Smart profile generator
-│   └── registry/
-│       └── operations.py    # Tweak apply/query/save logic
-├── tests/                   # Unit tests
-├── docs/                    # Documentation
-├── Makefile                 # Dev tooling
-└── pyproject.toml           # Package configuration
-```
-
-## Development
-
-### Prerequisites
-
-- Python 3.9+
-- Windows 10/11 (for execution)
-
-### Setup
-
-```bash
-make install
-# or
-pip install -e ".[dev]"
-```
-
-### Running Tests
-
-```bash
-make test
-# or
-pytest tests/
-```
-
-### Self-Test Runner (Windows)
-
-On Windows, use the self-test runner to exercise all capabilities and capture output to a log file for debugging:
-
-```powershell
-python scripts/self-test.py
-# Output goes to wintweaks_selftest.log in the current directory
-```
-
-You can skip specific commands with `--skip-commands`:
-
-```powershell
-python scripts/self-test.py --skip-commands apply,update
-```
-
-The log file captures stdout/stderr for every command, exit codes, and a summary at the end. This is useful for identifying random bugs when running on a fresh Windows installation.
-
-### Linting
-
-```bash
-make lint
-```
-
-## Safety Warnings
-
-⚠️ **This tool modifies system settings.** Before applying tweaks:
-
-1. **Run as administrator** — Registry and GPO changes require elevated privileges
-2. **Use dry-run first** — Always preview with `--dry-run` before applying
-3. **Backup your registry** — Export HKLM before making changes
-4. **Understand each tweak** — Review the description and note in `config/tweaks.yaml`
-5. **Some tweaks may reduce protection** — e.g., disabling Defender cloud diagnostics
-6. **Reboot may be required** — Some policy changes take effect after restart
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
-## Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Update documentation
-5. Open a pull request
-
-## Disclaimer
-
-This tool is provided as-is for educational and personal use. The authors are not responsible for any issues arising from the use of this software. Always backup your system before making registry or policy changes.
+Tests use mocked Windows APIs; real Windows validation is still required.

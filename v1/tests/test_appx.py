@@ -8,6 +8,7 @@ import pytest
 
 from windows_tweaks.appx import (
     AppxManager,
+    AppxError,
     AppxPackage,
     PackageStatus,
 )
@@ -123,6 +124,30 @@ def test_protected_appx_cannot_be_removed_directly():
     assert "protected" in result.error
 
 
+def test_protected_names_are_case_insensitive():
+    manager = AppxManager()
+    assert manager.is_protected_name("microsoftwindows.55182690.taskbar")
+
+
+def test_bloatware_allowlist_does_not_match_package_prefixes():
+    package = AppxPackage(
+        name="Microsoft.BingNews.Extra", publisher="", family="", version="",
+        install_location="", is_system=False, is_non_business=False, architecture="",
+    )
+    assert AppxManager().classify_package(package) == "other"
+
+
+def test_remove_uses_exact_escaped_name_and_surfaces_not_found():
+    with patch("windows_tweaks.appx.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 3, "", "Package not found")
+        result = AppxManager().remove_package("Example.O'Brien*")
+    command = run.call_args.args[0][-1]
+    assert "'Example.O''Brien*'" in command
+    assert "$_.Name -ieq $name" in command
+    assert "-ErrorAction Stop" in command
+    assert result.status == PackageStatus.NOT_FOUND
+
+
 def test_protected_patterns_merge_bundled_and_local(tmp_path):
     bundled = tmp_path / "bundled.yaml"
     local = tmp_path / "local.yaml"
@@ -193,6 +218,28 @@ def test_list_all_packages(mock_subprocess):
     assert packages[0].name == "Microsoft.WindowsStore"
     assert packages[0].is_system is True
     assert packages[1].name == "Microsoft.BingNews"
+
+
+def test_list_all_packages_reports_query_failure():
+    with patch("windows_tweaks.appx.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 1, "", "access denied")
+        with pytest.raises(AppxError, match="access denied"):
+            AppxManager().list_all_packages()
+
+
+def test_list_all_packages_reports_invalid_output():
+    with patch("windows_tweaks.appx.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, "not json", "")
+        with pytest.raises(AppxError, match="invalid AppX package data"):
+            AppxManager().list_all_packages()
+
+
+@pytest.mark.parametrize("output", ['[{"Name": "Good"}, 1]', '[{"Name": ""}]'])
+def test_list_all_packages_rejects_malformed_package_data(output):
+    with patch("windows_tweaks.appx.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, output, "")
+        with pytest.raises(AppxError):
+            AppxManager().list_all_packages()
 
 
 def test_list_bloatware_packages(mock_subprocess):

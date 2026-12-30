@@ -188,8 +188,10 @@ class ProfileGenerator:
             self.excluded_tweak_ids.extend(self.SEARCH_TWEAKS)
 
         # Performance tweaks
-        if self.preferences.use_windows_update:
+        if not self.preferences.use_windows_update:
             self.selected_tweak_ids.append("perf_update_autodownload")
+        else:
+            self.excluded_tweak_ids.append("perf_update_autodownload")
 
         if self.preferences.domain_joined:
             self.selected_tweak_ids.extend(self.DOMAIN_SECURITY_TWEAKS)
@@ -197,8 +199,11 @@ class ProfileGenerator:
         if self.preferences.aggressive_mode:
             self.selected_tweak_ids.extend(self.AGGRESSIVE_SECURITY_TWEAKS)
 
-        self.selected_tweak_ids = list(dict.fromkeys(self.selected_tweak_ids))
         self.excluded_tweak_ids = list(dict.fromkeys(self.excluded_tweak_ids))
+        self.selected_tweak_ids = [
+            tweak_id for tweak_id in dict.fromkeys(self.selected_tweak_ids)
+            if tweak_id not in self.excluded_tweak_ids
+        ]
 
         return GeneratedProfile(
             name=name,
@@ -272,47 +277,3 @@ class ProfileGenerator:
         click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
 
         return profile
-
-
-def main():
-    """CLI entry point for profile generation."""
-    import click
-
-    @click.command()
-    @click.option("--name", default="Custom Profile", help="Profile name")
-    @click.option(
-        "--description",
-        default="User-defined privacy and security profile",
-        help="Profile description",
-    )
-    def generate(name: str, description: str):
-        """Generate a tailored profile based on user preferences."""
-        generator = ProfileGenerator()
-
-        # Non-interactive mode: use defaults
-        profile = generator.generate_profile(name=name, description=description)
-
-        click.echo(f"\nGenerated profile: {profile.name}")
-        click.echo(f"Selected tweaks ({len(profile.selected_tweak_ids)}):")
-        for tweak_id in profile.selected_tweak_ids:
-            click.echo(f"  - {tweak_id}")
-
-        if profile.excluded_tweak_ids:
-            click.echo(f"\nExcluded tweaks ({len(profile.excluded_tweak_ids)}):")
-            for tweak_id in profile.excluded_tweak_ids:
-                click.echo(f"  - {tweak_id}")
-
-    @click.command()
-    def interactive():
-        """Run the interactive profile wizard."""
-        generator = ProfileGenerator()
-        profile = generator.interactive_generate()
-
-        click.echo("\nProfile generated successfully!")
-        click.echo(f"Name: {profile.name}")
-        click.echo(f"Selected tweaks: {len(profile.selected_tweak_ids)}")
-        click.echo(f"Excluded tweaks: {len(profile.excluded_tweak_ids)}")
-
-
-if __name__ == "__main__":
-    main()

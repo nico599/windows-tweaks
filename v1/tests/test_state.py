@@ -1,6 +1,7 @@
 """Tests for state management module."""
 
 import json
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -13,22 +14,15 @@ from windows_tweaks.state import StateManager, TransactionLog
 class TestStateManager:
     """Test StateManager class."""
 
-    def setup_method(self):
-        """Create a temporary state directory for each test."""
-        self.temp_dir = Path("/tmp/wintweaks-state-test")
+    @pytest.fixture(autouse=True)
+    def setup_state(self, tmp_path):
+        self.temp_dir = tmp_path
         self.sm = StateManager(base_dir=str(self.temp_dir), retention_days=7)
-
-    def teardown_method(self):
-        """Clean up temp directory after each test."""
-        if self.temp_dir.exists():
-            import shutil
-            shutil.rmtree(self.temp_dir)
 
     def test_ensure_dirs_creates_structure(self):
         """Verify the state directory structure is created."""
         assert self.sm.base_path.exists()
         assert (self.sm.base_path / "backups").exists()
-        assert (self.sm.base_path / "cache").exists()
         assert (self.sm.base_path / "logs").exists()
 
     def test_backup_creates_timestamped_snapshot(self):
@@ -44,38 +38,15 @@ class TestStateManager:
         state_data = json.loads((Path(backup_path) / "state.json").read_text())
         assert state_data == snapshot
 
-    def test_cache_stores_and_retrieves(self):
-        """Verify cache stores and retrieves values."""
-        key = "test-key-123"
-        value = {"id": "tweak1", "status": "applied"}
-
-        self.sm.cache(key, value)
-        cached = self.sm.get_cache(key)
-
-        assert cached == value
-
-    def test_cache_expires_after_ttl(self):
-        """Verify cache respects TTL expiration."""
-        key = "expiring-key"
-        # Set a very short TTL
-        self.sm.cache(key, {"value": "test"}, ttl_days=0)
-
-        # Immediately after caching, it should be available
-        assert self.sm.get_cache(key) is not None
-
-        # Simulate time passing beyond TTL
-        with patch("windows_tweaks.state.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime.now() + timedelta(days=1)
-            assert self.sm.get_cache(key) is None
-
     def test_clear_cache_removes_files(self):
-        """Verify clear_cache removes all cached files."""
-        key = "to-clear"
-        self.sm.cache(key, {"value": "test"})
+        """Verify legacy cache files can still be cleaned up."""
+        cache_dir = self.sm.base_path / "cache"
+        cache_dir.mkdir()
+        (cache_dir / "to-clear.json").write_text("{}")
 
         removed = self.sm.clear_cache()
         assert len(removed) == 1
-        assert self.sm.get_cache(key) is None
+        assert not (cache_dir / "to-clear.json").exists()
 
     def test_log_transaction_appends_jsonl(self):
         """Verify transaction logging appends to daily JSONL file."""
@@ -122,6 +93,8 @@ class TestStateManager:
         old_log = self.temp_dir / "logs" / "2020-01-01.jsonl"
         old_log.parent.mkdir(parents=True, exist_ok=True)
         old_log.write_text('{"test": true}')
+        old_time = (datetime.now() - timedelta(days=30)).timestamp()
+        os.utime(old_log, (old_time, old_time))
 
         # Create a recent log
         new_log = self.temp_dir / "logs" / "2026-12-28.jsonl"
@@ -145,14 +118,16 @@ class TestStateManager:
         assert "path" in backups[0]
         assert "files" in backups[0]
 
-    def test_restore_valid_backup(self):
-        """Verify restore succeeds for valid backup."""
+    def test_restore_rejects_legacy_backup(self):
+        """Old snapshots were not restorable and must not report success."""
         backup_path = self.sm.backup({"registry": {"key": "value"}})
-        assert self.sm.restore(backup_path) is True
+        with pytest.raises(ValueError, match="not a restorable"):
+            self.sm.restore(backup_path)
 
     def test_restore_invalid_path(self):
         """Verify restore fails for non-existent path."""
-        assert self.sm.restore("/nonexistent/path") is False
+        with pytest.raises(FileNotFoundError):
+            self.sm.restore(str(self.temp_dir / "nonexistent"))
 
     def test_restore_invalid_json(self):
         """Verify restore fails for invalid JSON."""
@@ -160,10 +135,11 @@ class TestStateManager:
         backup_dir.mkdir(parents=True)
         (backup_dir / "state.json").write_text("not valid json {{{")
 
-        assert self.sm.restore(str(backup_dir)) is False
+        with pytest.raises(json.JSONDecodeError):
+            self.sm.restore(str(backup_dir))
 
-    def test_state_manager_uses_env_var_when_no_base_dir(self):
+    def test_state_manager_uses_env_var_when_no_base_dir(self, tmp_path):
         """Verify StateManager falls back to WT_STATE_DIR env var."""
-        with patch.dict("os.environ", {"WT_STATE_DIR": "/tmp/custom-state"}):
+        with patch.dict("os.environ", {"WT_STATE_DIR": str(tmp_path)}):
             sm = StateManager()
-            assert sm.base_path == Path("/tmp/custom-state")
+            assert sm.base_path == tmp_path

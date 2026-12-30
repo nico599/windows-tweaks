@@ -17,9 +17,13 @@ from typing import List, Optional
 import yaml
 
 
-def _load_safe_appx_removal() -> List[dict]:
+class AppxError(Exception):
+    """An AppX query or operation could not be completed."""
+
+
+def _load_safe_appx_removal(config_path: Optional[Path] = None) -> List[dict]:
     """Load the conservative AppX removal allowlist."""
-    config_path = (
+    config_path = config_path or (
         Path(__file__).resolve().parents[2] / "config" / "appx-safe-removal.yaml"
     )
     try:
@@ -231,8 +235,8 @@ class AppxManager:
         if known:
             return known
         for item in cls.BLOATWARE_PACKAGES:
-            if item["name"] in package.name or (
-                item["family"] and item["family"] in package.family
+            if item["name"].casefold() == package.name.casefold() or (
+                item["family"] and item["family"].casefold() == package.family.casefold()
             ):
                 return item.get("description", item["name"])
         if package.name.startswith("Microsoft."):
@@ -243,13 +247,13 @@ class AppxManager:
         """Classify a package for concise list output."""
         if self.is_protected(package):
             return "protected"
-        if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
+        if any(preserve.casefold() in package.name.casefold() for preserve in self.PRESERVE_PACKAGES):
             return "preserved"
         if any(
-            item["name"] in package.name
+            item["name"].casefold() == package.name.casefold()
             or (
                 item["family"]
-                and item["family"] in package.family
+                and item["family"].casefold() == package.family.casefold()
             )
             for item in self.BLOATWARE_PACKAGES
         ):
@@ -263,7 +267,7 @@ class AppxManager:
     def is_protected_name(self, package_name: str) -> bool:
         """Return whether an AppX package name matches a protection pattern."""
         return any(
-            fnmatch.fnmatchcase(package_name, pattern)
+            fnmatch.fnmatchcase(package_name.casefold(), pattern.casefold())
             for pattern in self.PROTECTED_PATTERNS
         )
 
@@ -321,7 +325,7 @@ class AppxManager:
         """Run a PowerShell command and return the result."""
         try:
             result = subprocess.run(
-                ["powershell", "-Command", command],
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -335,6 +339,8 @@ class AppxManager:
                 stdout="",
                 stderr="Command timed out after 60 seconds",
             )
+        except FileNotFoundError as exc:
+            raise AppxError("PowerShell was not found") from exc
 
     @staticmethod
     def _parse_package_json(output: str) -> List[dict]:
@@ -343,13 +349,13 @@ class AppxManager:
             return []
         try:
             parsed = json.loads(output)
-        except json.JSONDecodeError:
-            return []
+        except json.JSONDecodeError as exc:
+            raise AppxError("PowerShell returned invalid AppX package data") from exc
         if isinstance(parsed, dict):
             return [parsed]
-        if isinstance(parsed, list):
-            return [item for item in parsed if isinstance(item, dict)]
-        return []
+        if isinstance(parsed, list) and all(isinstance(item, dict) for item in parsed):
+            return parsed
+        raise AppxError("PowerShell returned an unexpected AppX package format")
 
     def list_all_packages(self) -> List[AppxPackage]:
         """List all installed AppX packages.
@@ -363,14 +369,16 @@ class AppxManager:
 
         result = self._run_command(
             "Get-AppxPackage -AllUsers | Select-Object "
-            "Name, Publisher, FamilyName, Version, InstallLocation, "
+            "Name, Publisher, @{Name='FamilyName';Expression={$_.PackageFamilyName}}, Version, InstallLocation, "
             "Architecture | ConvertTo-Json -Compress"
         )
 
         if result.returncode != 0:
-            return packages
+            raise AppxError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
 
         for item in self._parse_package_json(result.stdout):
+            if not isinstance(item.get("Name"), str) or not item["Name"].strip():
+                raise AppxError("PowerShell returned an AppX package without a name")
             packages.append(
                 AppxPackage(
                     name=str(item.get("Name", "")).strip(),
@@ -392,35 +400,10 @@ class AppxManager:
         Returns:
             List of AppxPackage objects for removable bloatware packages.
         """
-        all_packages = self.list_all_packages()
-        bloatware = []
-
-        for pkg in all_packages:
-            # Protected packages always win over bloatware candidates.
-            if self.is_protected(pkg):
-                continue
-
-            # Check if package name matches known bloatware
-            is_bloatware = False
-            for bloat in self.BLOATWARE_PACKAGES:
-                if (
-                    bloat["name"] in pkg.name
-                    or (
-                        bloat["family"]
-                        and bloat["family"] in pkg.family
-                    )
-                ):
-                    is_bloatware = True
-                    break
-
-            # Skip gaming-related packages
-            if any(preserve in pkg.name for preserve in self.PRESERVE_PACKAGES):
-                continue
-
-            if is_bloatware:
-                bloatware.append(pkg)
-
-        return bloatware
+        return [
+            pkg for pkg in self.list_all_packages()
+            if self.classify_package(pkg) == "bloatware"
+        ]
 
     def remove_package(self, package_name: str) -> AppxPackage:
         """Remove a specific AppX package.
@@ -445,9 +428,15 @@ class AppxManager:
                 error="Package is protected from removal",
             )
 
+        quoted_name = package_name.replace("'", "''")
         result = self._run_command(
-            f"Get-AppxPackage -Name '{package_name}' -AllUsers | "
-            "Remove-AppxPackage -AllUsers"
+            "$ErrorActionPreference = 'Stop'; "
+            f"$name = '{quoted_name}'; "
+            "$packages = @(Get-AppxPackage -AllUsers -ErrorAction Stop | "
+            "Where-Object { $_.Name -ieq $name }); "
+            "if ($packages.Count -eq 0) { "
+            "[Console]::Error.WriteLine('Package not found'); exit 3 }; "
+            "$packages | Remove-AppxPackage -AllUsers -ErrorAction Stop"
         )
 
         if result.returncode == 0:
@@ -472,7 +461,7 @@ class AppxManager:
                 is_system=False,
                 is_non_business=False,
                 architecture="",
-                status=PackageStatus.FAILED,
+                status=PackageStatus.NOT_FOUND if result.returncode == 3 else PackageStatus.FAILED,
                 error=result.stderr.strip() or f"Return code {result.returncode}",
             )
 
@@ -579,74 +568,3 @@ class AppxManager:
             )
 
         return None
-
-
-def main():
-    """CLI entry point for AppX management."""
-    import click
-
-    @click.group()
-    def cli():
-        """Windows AppX package manager for bloatware removal."""
-        pass
-
-    @cli.command()
-    def list_all():
-        """List all installed AppX packages."""
-        manager = AppxManager()
-        packages = manager.list_all_packages()
-
-        if not packages:
-            click.echo("No AppX packages found.")
-            return
-
-        click.echo(f"Found {len(packages)} AppX packages:\n")
-        for pkg in packages:
-            click.echo(f"[{'SYS' if pkg.is_system else 'USR'}] {pkg}")
-
-    @cli.command()
-    def list_bloatware():
-        """List bloatware packages that can be removed."""
-        manager = AppxManager()
-        bloatware = manager.list_bloatware_packages()
-
-        if not bloatware:
-            click.echo("No removable bloatware packages found.")
-            return
-
-        click.echo(f"Found {len(bloatware)} bloatware packages:\n")
-        for pkg in bloatware:
-            click.echo(f"[REMOVABLE] {pkg}")
-
-    @cli.command()
-    def remove_all():
-        """Remove all identified bloatware packages."""
-        manager = AppxManager()
-        results = manager.remove_all_bloatware()
-
-        removed = sum(1 for r in results if r.status == PackageStatus.REMOVED)
-        failed = sum(1 for r in results if r.status == PackageStatus.FAILED)
-
-        click.echo(f"\nRemoval complete:")
-        click.echo(f"  Removed: {removed}")
-        click.echo(f"  Failed: {failed}")
-
-        for r in results:
-            if r.status == PackageStatus.FAILED:
-                click.echo(f"  [!] {r.name}: {r.error}")
-
-    @cli.command()
-    @click.argument("package_name")
-    def remove(package_name: str):
-        """Remove a specific AppX package."""
-        manager = AppxManager()
-        result = manager.remove_package(package_name)
-
-        if result.status == PackageStatus.REMOVED:
-            click.echo(f"Successfully removed: {result.name}")
-        else:
-            click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
-
-
-if __name__ == "__main__":
-    main()

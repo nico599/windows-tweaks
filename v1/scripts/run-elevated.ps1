@@ -16,19 +16,27 @@
 #>
 
 param(
-    [Parameter(Mandatory = $true)]
+    [Parameter(Mandatory = $true, Position = 0, ValueFromRemainingArguments = $true)]
     [string[]]$Command
 )
 
+$exitCode = 1
 try {
     $outputFile = [System.IO.Path]::GetTempFileName()
-    $errorFile = [System.IO.Path]::GetTempFileName()
 
-    $commandText = $Command -join " "
-    if ($commandText -notmatch '^\s*wintweaks(?:\.exe)?\s') {
-        $commandText = "wintweaks $commandText"
+    if ($Command[0] -match '^wintweaks(?:\.exe)?$') {
+        $commandArgs = @($Command | Select-Object -Skip 1)
+    } else {
+        $commandArgs = @($Command)
     }
-    $elevatedCommand = "& $commandText"
+    $quotedArgs = @("wintweaks") + $commandArgs | ForEach-Object {
+        "'" + $_.Replace("'", "''") + "'"
+    }
+    $quotedOutput = "'" + $outputFile.Replace("'", "''") + "'"
+    $elevatedCommand = "`$ErrorActionPreference = 'Stop'; try { & " +
+        ($quotedArgs -join " ") +
+        " 2>&1 | Set-Content -LiteralPath $quotedOutput -Encoding utf8; exit `$LASTEXITCODE } " +
+        "catch { `$_ | Set-Content -LiteralPath $quotedOutput -Encoding utf8; exit 1 }"
     $encodedCommand = [Convert]::ToBase64String(
         [Text.Encoding]::Unicode.GetBytes($elevatedCommand)
     )
@@ -43,34 +51,27 @@ try {
         -ArgumentList $arguments `
         -Verb RunAs `
         -Wait `
-        -PassThru `
-        -RedirectStandardOutput $outputFile `
-        -RedirectStandardError $errorFile
+        -PassThru
 
     $exitCode = $process.ExitCode
-    $output = Get-Content $outputFile -ErrorAction SilentlyContinue
-    $errorOutput = Get-Content $errorFile -ErrorAction SilentlyContinue
+    $output = Get-Content $outputFile -Encoding UTF8 -ErrorAction Stop
 
     if ($output) {
         $output | Write-Host
     }
-    if ($errorOutput) {
-        $errorOutput | Write-Host -ForegroundColor Red
-    }
-
-    if ($exitCode -eq 0) {
-        Write-Host "`n[OK] Command completed successfully (exit code: $exitCode)" -ForegroundColor Green
-    } else {
-        Write-Host "`n[ERROR] Command failed with exit code: $exitCode" -ForegroundColor Red
+    if ($Command -notcontains "--json") {
+        if ($exitCode -eq 0) {
+            Write-Host "`n[OK] Command completed successfully (exit code: $exitCode)" -ForegroundColor Green
+        } else {
+            Write-Host "`n[ERROR] Command failed with exit code: $exitCode" -ForegroundColor Red
+        }
     }
 } catch {
+    $exitCode = 1
     Write-Host "Failed to start elevated process: $_" -ForegroundColor Red
-    exit 1
 } finally {
     if (Test-Path Variable:outputFile) {
         Remove-Item $outputFile -ErrorAction SilentlyContinue
     }
-    if (Test-Path Variable:errorFile) {
-        Remove-Item $errorFile -ErrorAction SilentlyContinue
-    }
 }
+exit $exitCode

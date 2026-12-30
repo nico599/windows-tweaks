@@ -13,5 +13,5 @@ daily workflow.
 | `update` | Primary workflow | Keep visible |
 | `gpo`, `gpo-apply`, `gpo-report`, `gpo-registry` | Advanced/underlying implementation | Hidden; retain compatibility |
 | `appx-list-all`, `appx-list-bloatware`, `appx-remove`, `appx-remove-all` | Advanced/underlying implementation | Hidden; retain compatibility |
-| `state` and subcommands | Maintenance/diagnostic | Hidden; retain compatibility |
+| `state` and subcommands | Backup and maintenance | Visible; retain compatibility |
 | `help`, `version` | Utility | Keep visible |

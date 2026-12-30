@@ -159,6 +159,18 @@ class TestRegistrySetValue:
         mock_winreg.CloseKey.assert_called_once_with(key)
         reg._open_key.assert_not_called()
 
+    def test_set_value_preserves_explicit_registry_type(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg.last_error = 0
+        mock_winreg = MagicMock()
+        mock_winreg.HKEY_LOCAL_MACHINE = HKEY_LOCAL_MACHINE
+        mock_winreg.KEY_SET_VALUE = 2
+        key = mock_winreg.OpenKeyEx.return_value
+        with patch("windows_tweaks.core.registry.winreg", mock_winreg):
+            assert reg.set_value("Test\\Key", "Value", 1, 5)
+        mock_winreg.SetValueEx.assert_called_once_with(key, "Value", 0, 5, 1)
+
     def test_set_value_creates_missing_winreg_key(self):
         reg = object.__new__(Registry)
         reg.hive = HKEY_LOCAL_MACHINE

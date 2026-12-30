@@ -1,0 +1,302 @@
+import json
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+import yaml
+
+from windows_tweaks.service import TweaksService
+from windows_tweaks.windows import Appx
+
+
+@pytest.fixture
+def service(config, tmp_path, registry):
+    instance = TweaksService(config, tmp_path / "state", registry=registry)
+    instance.save_preferences(instance.profile(selected_tweak_ids=["test"]))
+    return instance
+
+
+def test_query_dry_run_apply_and_restore(service, registry):
+    result = service.query()
+    assert result["registry"]["skipped_disabled"] == []
+    assert result["registry"]["results"][0]["status"] == "pending"
+    assert result["registry"]["results"][0]["values"][0]["current"] == {"encoding": "base64", "data": "AP8="}
+    assert result["registry"]["results"][0]["values"][1]["exists"] is False
+    preview = service.apply(dry_run=True)
+    assert preview["registry"]["backup_path"] is None and not registry.writes
+    assert service.list_backups()["backups"] == []
+
+    result = service.apply()
+    assert result["registry"]["results"][0]["status"] == "applied"
+    assert service.list_backups()["backups"][0]["complete"]
+    assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] == (1, 4)
+    assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "New")] == ("new", 1)
+
+    assert service.restore(Path(result["registry"]["backup_path"]))["restored"]
+    assert registry.store == {("HKEY_CURRENT_USER", "Software\\Example", "Existing"): (b"\x00\xff", 3)}
+
+
+def test_equal_data_with_wrong_type_is_updated_and_restored(service, registry):
+    key = ("HKEY_CURRENT_USER", "Software\\Example", "Existing")
+    registry.store[key] = (1, 11)
+    result = service.query()["registry"]["results"][0]
+    assert result["status"] == "pending"
+    assert result["values"][0]["current_type"] == 11
+    assert result["values"][0]["desired_type"] == 4
+    result = service.apply()
+    assert registry.store[key] == (1, 4)
+    service.restore(Path(result["registry"]["backup_path"]))
+    assert registry.store[key] == (1, 11)
+
+
+def test_backup_read_failure_prevents_all_writes(service, registry):
+    registry.read_error = "access denied"
+    result = service.apply()
+    assert result["registry"]["results"][0]["status"] == "failed"
+    assert "access denied" in result["registry"]["results"][0]["error"]
+    assert registry.writes == []
+    assert service.list_backups()["backups"] == []
+
+
+def test_unrestorable_backup_value_prevents_all_writes(service, registry):
+    registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] = (1, 1)
+    with pytest.raises(ValueError, match="backup value"):
+        service.apply()
+    assert registry.writes == []
+    assert service.list_backups()["backups"] == []
+
+
+def test_incomplete_backup_prevents_all_writes(service, registry, monkeypatch):
+    def fail(*args):
+        raise OSError("disk full")
+    monkeypatch.setattr("windows_tweaks.service.os.replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        service.apply()
+    assert registry.writes == []
+    assert not service.list_backups()["backups"][0]["complete"]
+
+
+def test_invalid_or_conflicting_tweaks_fail_before_backup(service, registry, definitions, config):
+    definitions[1]["disabled"] = False
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid data"):
+        service.apply(["test", "disabled"])
+    definitions[1] = {
+        **definitions[0], "id": "conflict",
+        "values": [{"name": "existing", "value": 3, "type": "REG_DWORD"}],
+    }
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    with pytest.raises(ValueError, match="conflicting"):
+        service.apply(["test", "conflict"])
+    assert registry.writes == []
+    assert service.list_backups()["backups"] == []
+
+
+def test_invalid_backup_is_validated_before_restoration(service, registry, tmp_path):
+    directory = tmp_path / "bad"
+    directory.mkdir()
+    snapshot = {"format": "windows-tweaks-registry-1", "values": [
+        {"hive": "HKEY_CURRENT_USER", "subkey": "Example", "name": "A", "exists": True,
+         "type": 4, "data": 2},
+        {"hive": "HKEY_CURRENT_USER", "subkey": "Example", "name": "B", "exists": True,
+         "type": 3, "data": {"encoding": "base64", "data": "not-base64"}},
+    ]}
+    (directory / "state.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    with pytest.raises(ValueError, match="binary"):
+        service.restore(directory)
+    assert not registry.writes
+    snapshot["values"][1]["type"] = 4
+    snapshot["values"][1]["data"] = "not a DWORD"
+    (directory / "state.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    with pytest.raises(ValueError, match="backup value"):
+        service.restore(directory)
+    assert not registry.writes
+
+
+def test_apply_surfaces_item_failure_with_backup(service, registry):
+    registry.write_error = "access denied"
+    result = service.apply()
+    assert result["registry"]["backup_path"]
+    assert result["registry"]["results"] == [{"id": "test", "status": "failed", "error": "access denied"}]
+
+
+def test_selected_ids_and_profile_preferences(service):
+    assert service.query(["disabled"])["registry"]["skipped_disabled"] == ["disabled"]
+    with pytest.raises(ValueError, match="Unknown tweak"):
+        service.query(["unknown"])
+    bundled = TweaksService()
+    profile = bundled.profile()
+    assert all(profile["preferences"].values())
+    assert profile["selected_tweak_ids"] == []
+    assert profile["selected_appx_names"] == []
+    with pytest.raises(ValueError, match="use_onedrive"):
+        bundled.profile(selected_tweak_ids=["privacy_onedrive_backup"])
+    selected = bundled.profile({"use_onedrive": False}, ["privacy_onedrive_backup"])
+    assert selected["selected_tweak_ids"] == ["privacy_onedrive_backup"]
+    with pytest.raises(ValueError, match="Unsupported"):
+        bundled.profile({"unknown": True})
+
+
+class FakeAppx:
+    def __init__(self):
+        self.packages = [
+            {"name": "Microsoft.BingNews"}, {"name": "microsoft.bingnews"},
+            {"name": "Microsoft.BingNews.Extra"}, {"name": "Example.Other"},
+            {"name": "Microsoft.WindowsStore"},
+        ]
+        self.removed = []
+        self.error = None
+
+    def list(self):
+        return self.packages
+
+    def remove(self, name):
+        self.removed.append(name)
+        if self.error:
+            raise OSError(self.error)
+
+
+def test_combined_query_apply_and_rerun(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    preview = service.query()
+    assert preview["registry"]["results"][0]["status"] == "pending"
+    assert preview["appx"]["results"] == [{"name": "Microsoft.BingNews", "status": "pending"}]
+    assert not registry.writes and not backend.removed
+    result = service.apply(expected=preview)
+    assert result["registry"]["backup_path"]
+    assert result["appx"]["results"] == [{"name": "Microsoft.BingNews", "status": "removed"}]
+    backend.packages = [item for item in backend.packages if item["name"].casefold() != "microsoft.bingnews"]
+    rerun = service.apply()
+    assert rerun["registry"]["results"][0]["status"] == "already_set"
+    assert rerun["appx"]["results"] == [{"name": "Microsoft.BingNews", "status": "absent"}]
+    assert backend.removed == ["Microsoft.BingNews"]
+
+
+def test_changed_preview_aborts_before_mutations(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    preview = service.query()
+    backend.packages = []
+    with pytest.raises(ValueError, match="changed"):
+        service.apply(expected=preview)
+    assert not registry.writes and not backend.removed
+    assert service.list_backups()["backups"] == []
+
+
+def test_registry_failure_skips_selected_apps(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    registry.write_error = "access denied"
+    result = service.apply()
+    assert result["registry"]["backup_path"]
+    assert result["registry"]["results"][0]["status"] == "failed"
+    assert result["appx"]["results"][0]["status"] == "skipped"
+    assert not backend.removed
+
+
+def test_new_appx_protection_blocks_all_changes(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    policy = Path.home() / ".config" / "windows-tweaks" / "appx-protected.yaml"
+    policy.parent.mkdir(parents=True)
+    policy.write_text("patterns: ['Microsoft.BingNews']", encoding="utf-8")
+    result = service.apply()
+    assert result["appx"]["results"][0]["status"] == "failed"
+    assert result["registry"]["results"][0]["status"] == "skipped"
+    assert not registry.writes and not backend.removed
+    assert service.list_backups()["backups"] == []
+
+
+def test_appx_refresh_failure_reports_registry_backup(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    original_list = backend.list
+    calls = []
+
+    def failing_refresh():
+        calls.append(True)
+        if len(calls) > 1:
+            raise OSError("AppX query failed")
+        return original_list()
+
+    backend.list = failing_refresh
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    result = service.apply()
+    assert result["registry"]["backup_path"] and registry.writes
+    assert result["appx"]["results"][0] == {
+        "name": "Microsoft.BingNews", "status": "failed", "error": "AppX query failed",
+    }
+    assert not backend.removed
+
+
+def test_appx_classification_removal_and_duplicate_names(tmp_path, monkeypatch, appx_patterns):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    backend = FakeAppx()
+    service = TweaksService(appx=backend)
+    packages = service.list_appx()["packages"]
+    assert [item["classification"] for item in packages] == [
+        "candidate", "candidate", "candidate", "other", "protected",
+    ]
+    service.save_preferences(service.profile(selected_appx_names=["Microsoft.BingNews"]))
+    with pytest.raises(ValueError, match="protected"):
+        service.profile(selected_appx_names=["Microsoft.WindowsStore"])
+    assert service.apply()["appx"]["results"][0]["status"] == "removed"
+    assert backend.removed == ["Microsoft.BingNews"]
+    backend.error = "access denied"
+    result = service.apply()
+    assert result["appx"]["results"] == [{"name": "Microsoft.BingNews", "status": "failed", "error": "access denied"}]
+    assert backend.removed == ["Microsoft.BingNews", "Microsoft.BingNews"]
+
+
+def test_appx_invalid_protection_fails_closed(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    local = tmp_path / ".config" / "windows-tweaks" / "appx-protected.yaml"
+    local.parent.mkdir(parents=True)
+    local.write_text("patterns: [", encoding="utf-8")
+    backend = FakeAppx()
+    with pytest.raises(ValueError, match="Invalid YAML"):
+        TweaksService(appx=backend).list_appx()
+    assert backend.removed == []
+
+
+def test_missing_bundled_protection_fails_closed_even_with_local_rules(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    local = tmp_path / ".config" / "windows-tweaks" / "appx-protected.yaml"
+    local.parent.mkdir(parents=True)
+    local.write_text("patterns: [Example.*]", encoding="utf-8")
+    from windows_tweaks import service as module
+    original = module._data_file
+    monkeypatch.setattr(module, "_data_file",
+                        lambda name: tmp_path / "missing.yaml" if name == "appx-protected.yaml" else original(name))
+    with pytest.raises(FileNotFoundError):
+        TweaksService(appx=FakeAppx()).list_appx()
+
+
+def test_appx_powershell_uses_exact_escaped_name_and_surfaces_errors():
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 3, "", "Package not found")
+        with pytest.raises(OSError, match="Package not found"):
+            Appx().remove("Example.O'Brien*")
+        command = run.call_args.args[0][-1]
+        assert "'Example.O''Brien*'" in command
+        assert "$_.Name -ieq $name" in command
+        assert "-ErrorAction Stop" in command
+
+
+@pytest.mark.parametrize("output", ["not json", '[{"Name": "Good"}, 1]', '[{"Name": ""}]'])
+def test_appx_rejects_malformed_powershell_data(output):
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, output, "")
+        with pytest.raises(ValueError):
+            Appx().list()

@@ -1,9 +1,6 @@
-# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
-
-# Distribution / packaging
 .Python
 build/
 develop-eggs/
@@ -20,8 +17,6 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-
-# Environments
 .env
 .venv
 env/
@@ -29,23 +24,14 @@ venv/
 ENV/
 env.bak/
 venv.bak/
-
-# IDE
+.pytest_cache/
+.coverage
+htmlcov/
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-
-# State management state directory
-~/.config/windows-tweaks/
-
-# SSH private keys (never commit these!)
 *.pem
 id_*
 *.key

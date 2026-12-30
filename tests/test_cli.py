@@ -1,158 +1,117 @@
-"""Tests for the command-line interface."""
-
-from unittest.mock import MagicMock, patch
+import json
 
 from click.testing import CliRunner
 
-from windows_tweaks.cli import main
-from windows_tweaks.cli import _run_elevated
-from windows_tweaks.cli.output import status, table_row
-from windows_tweaks.core.gpo import PolicySetting
+from windows_tweaks import cli
+from windows_tweaks.service import TweaksService
 
 
-def test_help_command_prints_root_help():
-    result = CliRunner().invoke(main, ["help"])
-
-    assert result.exit_code == 0
-    assert "Usage:" in result.output
-
-
-def test_gpo_registry_prints_policy_setting_fields():
-    group_policy = MagicMock()
-    group_policy.query_registry_policies.return_value = [
-        PolicySetting(
-            path=r"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Test\Setting",
-            value=1,
-            type="REG_DWORD",
-        )
-    ]
-
-    with patch("windows_tweaks.cli.GroupPolicy", return_value=group_policy):
-        result = CliRunner().invoke(main, ["gpo-registry"])
-
-    assert result.exit_code == 0
-    assert "Name: Setting" in result.output
-    assert "Value: 1" in result.output
+def test_query_json_and_human_output(config, registry, tmp_path, monkeypatch):
+    instance = TweaksService(config, tmp_path, registry=registry)
+    instance.save_preferences(instance.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: TweaksService(path, tmp_path, registry=registry))
+    runner = CliRunner()
+    result = runner.invoke(cli.main, ["query", "--config", str(config), "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["registry"]["results"][0]["values"][1]["exists"] is False
+    result = runner.invoke(cli.main, ["query", "--config", str(config)])
+    assert result.exit_code == 0, result.output
+    assert "test" in result.output and "pending" in result.output and "Existing" in result.output
 
 
-def test_default_help_only_shows_primary_workflows():
-    result = CliRunner().invoke(main, ["--help"])
+def test_cli_confirmation_and_failure_exit(config, registry, monkeypatch, tmp_path):
+    class Apps:
+        def list(self):
+            return [{"name": "Microsoft.BingNews"}]
 
-    assert result.exit_code == 0
-    assert "apply" in result.output
-    assert "query" in result.output
-    assert "profile-interactive" in result.output
-    assert "\n  gpo " not in result.output
-    assert "appx-list-all" not in result.output
-    assert "\n  state " not in result.output
+        def remove(self, name):
+            raise AssertionError("App removal should not run")
 
-
-def test_hidden_specialized_commands_remain_available():
-    result = CliRunner().invoke(main, ["appx-list-all", "--help"])
-
-    assert result.exit_code == 0
-
-
-def test_appx_command_group_exposes_management_subcommands():
-    result = CliRunner().invoke(main, ["appx", "--help"])
-
-    assert result.exit_code == 0
-    assert "list" in result.output
-    assert "bloatware" in result.output
-    assert "remove" in result.output
-    assert "remove-all" in result.output
-    assert "remove-bloatware" in result.output
+    service = TweaksService(config, tmp_path, registry=registry, appx=Apps())
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    runner = CliRunner()
+    declined = runner.invoke(cli.main, ["apply"], input="n\n")
+    assert declined.exit_code != 0
+    assert "not backed up" in declined.output
+    assert "Microsoft.BingNews" in declined.output and "test" in declined.output
+    assert not registry.writes
+    no_confirmation = runner.invoke(cli.main, ["apply", "--json"])
+    assert no_confirmation.exit_code != 0 and "--yes" in no_confirmation.output
+    registry.write_error = "access denied"
+    failed = runner.invoke(cli.main, ["apply", "--yes", "--json"])
+    assert failed.exit_code != 0 and "access denied" in failed.output
+    assert json.loads(failed.output)["appx"]["results"][0]["status"] == "skipped"
 
 
-def test_appx_list_exposes_category_filter():
-    result = CliRunner().invoke(main, ["appx", "list", "--help"])
+def test_combined_apply_json_and_dry_run(config, registry, monkeypatch, tmp_path):
+    class Apps:
+        def __init__(self):
+            self.removed = []
 
-    assert result.exit_code == 0
-    assert "--category" in result.output
+        def list(self):
+            return [{"name": "Microsoft.BingNews"}]
 
+        def remove(self, name):
+            assert registry.writes
+            self.removed.append(name)
 
-def test_status_output_is_visible_without_a_tty(monkeypatch):
-    monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: False)
+    backend = Apps()
+    service = TweaksService(config, tmp_path, registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    runner = CliRunner()
+    preview = runner.invoke(cli.main, ["apply", "--dry-run", "--json"])
+    assert preview.exit_code == 0, preview.output
+    data = json.loads(preview.output)
+    assert data["dry_run"] and data["registry"]["results"][0]["status"] == "pending"
+    assert data["appx"]["results"][0]["status"] == "pending"
+    assert not registry.writes and not backend.removed
 
-    assert status("applied") == "✓"
-    assert status("failed") == "✗"
-
-
-def test_query_resolves_config_from_current_directory(tmp_path, monkeypatch):
-    repo_config = tmp_path / "config" / "tweaks.yaml"
-    repo_config.parent.mkdir()
-    repo_config.write_text("tweaks: []\n", encoding="utf-8")
-
-    from windows_tweaks.cli import _resolve_config_path
-
-    monkeypatch.chdir(tmp_path)
-    assert _resolve_config_path("config/tweaks.yaml") == repo_config.resolve()
-
-
-def test_table_row_formats_fixed_width_columns():
-    assert table_row(["Package", "State"], [30, 10]) == "Package                         State     "
-
-
-def test_elevated_apply_relaunches_with_requested_options():
-    with patch("windows_tweaks.cli.os.name", "nt"), patch(
-        "windows_tweaks.cli._is_admin", return_value=False
-    ), patch("windows_tweaks.cli._run_elevated", return_value=0) as elevate:
-        result = CliRunner().invoke(
-            main,
-            ["apply", "--config", "config/tweaks.yaml", "--skip-disabled"],
-        )
-
-    assert result.exit_code == 0
-    elevate.assert_called_once_with(
-        ["apply", "--skip-disabled"]
-    )
+    applied = runner.invoke(cli.main, ["apply", "--yes", "--json"])
+    assert applied.exit_code == 0, applied.output
+    data = json.loads(applied.output)
+    assert data["registry"]["backup_path"] and data["appx"]["results"][0]["status"] == "removed"
+    assert backend.removed == ["Microsoft.BingNews"]
 
 
-def test_elevated_process_does_not_use_conflicting_redirect_arguments():
-    with patch("windows_tweaks.cli.subprocess.run") as run, patch(
-        "windows_tweaks.cli.tempfile.NamedTemporaryFile"
-    ) as named_temp:
-        temp_file = MagicMock(name="temp_file")
-        temp_file.name = "C:\\Temp\\wintweaks.log"
-        named_temp.return_value = temp_file
-        run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-
-        from windows_tweaks.cli import _run_elevated
-
-        result = _run_elevated(["apply"])
-
-    assert result == 0
-    elevated_script = run.call_args.args[0][-1]
-    assert "RedirectStandardOutput" not in elevated_script
-    assert "Start-Process" not in elevated_script
+def test_profile_file_and_invalid_selection(tmp_path, monkeypatch):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    service = TweaksService()
+    service.save_preferences(service.profile())
+    runner = CliRunner()
+    path = tmp_path / "profile.json"
+    result = runner.invoke(cli.main, ["profile", "--output", str(path), "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["selected_tweak_ids"] == json.loads(path.read_text())["selected_tweak_ids"]
+    path.write_text(json.dumps({"selected_tweak_ids": ["unknown"]}), encoding="utf-8")
+    result = runner.invoke(cli.main, ["apply", "--dry-run", "--profile", str(path), "--json"])
+    assert result.exit_code != 0 and "Unknown tweak" in result.output
 
 
-def test_apply_uses_both_registry_and_gpo():
-    tweak = {
-        "id": "test",
-        "description": "Test",
-        "category": "privacy",
-        "hive": "HKEY_LOCAL_MACHINE",
-        "subkey": "SOFTWARE\\Test",
-        "values": [{"name": "Enabled", "value": 1, "type": "REG_DWORD"}],
-    }
+def test_dry_run_does_not_need_admin(config, registry, tmp_path, monkeypatch):
+    instance = TweaksService(config, tmp_path, registry=registry)
+    instance.save_preferences(instance.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: TweaksService(path, tmp_path, registry=registry))
+    monkeypatch.setattr(cli, "_require_admin", lambda: (_ for _ in ()).throw(AssertionError("unexpected admin check")))
+    result = CliRunner().invoke(cli.main, ["apply", "--dry-run", "--config", str(config), "--json"])
+    assert result.exit_code == 0, result.output
+    assert not registry.writes
 
-    with patch("windows_tweaks.cli._load_tweaks", return_value=[tweak]), patch(
-        "windows_tweaks.cli.apply_tweak"
-    ) as apply_registry, patch("windows_tweaks.cli.GroupPolicy") as group_policy, patch(
-        "windows_tweaks.cli._registry_for_hive"
-    ):
-        apply_registry.return_value = MagicMock(status=MagicMock(value="applied"))
-        group_policy.return_value.is_domain_joined.return_value = True
-        group_policy.return_value.apply_settings.return_value = True
 
-        result = CliRunner().invoke(main, ["apply"])
+def test_noninteractive_apply_requires_setup_without_changes(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: TweaksService(path, tmp_path, registry=registry))
+    result = CliRunner().invoke(cli.main, ["apply", "--json"])
+    assert result.exit_code != 0 and "wintweaks setup" in result.output
+    assert not registry.writes
 
-    assert result.exit_code == 0
-    apply_registry.assert_called_once()
-    group_policy.return_value.apply_settings.assert_called_once()
-    settings = group_policy.return_value.apply_settings.call_args.args[0]
-    assert settings[0]["Path"] == r"HKLM\SOFTWARE\Test"
-    assert settings[0]["Name"] == "Enabled"
-    assert settings[0]["Type"] == "DWord"
+
+def test_appx_table_includes_description(monkeypatch):
+    class Service:
+        def list_appx(self, category):
+            return {"packages": [{"name": "Example.App", "description": "Example application",
+                                  "classification": "candidate"}]}
+    monkeypatch.setattr(cli, "TweaksService", Service)
+    result = CliRunner().invoke(cli.main, ["appx", "list"])
+    assert result.exit_code == 0, result.output
+    assert "Example application" in result.output

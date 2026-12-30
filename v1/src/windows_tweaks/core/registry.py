@@ -3,7 +3,7 @@
 import ctypes
 import ctypes.wintypes
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 try:
     import winreg
@@ -24,7 +24,24 @@ REG_SZ = 1
 REG_EXPAND_SZ = 2
 REG_BINARY = 3
 REG_DWORD = 4
+REG_MULTI_SZ = 7
 REG_QWORD = 11
+
+
+def _registry_value_type(vtype: Union[int, str], data: Any) -> int:
+    if isinstance(vtype, str):
+        vtype = {
+            "REG_NONE": REG_NONE,
+            "REG_SZ": REG_SZ,
+            "REG_EXPAND_SZ": REG_EXPAND_SZ,
+            "REG_BINARY": REG_BINARY,
+            "REG_DWORD": REG_DWORD,
+            "REG_MULTI_SZ": REG_MULTI_SZ,
+            "REG_QWORD": REG_QWORD,
+        }.get(vtype.upper(), REG_SZ)
+    if isinstance(data, bool) or (isinstance(data, (int, float)) and vtype == REG_SZ):
+        return REG_DWORD
+    return vtype
 
 
 class RegistryError(Exception):
@@ -62,7 +79,10 @@ class Registry:
 
     def __init__(self, hive: int = HKEY_LOCAL_MACHINE):
         self.hive = hive
-        self._advapi32 = ctypes.windll.advapi32
+        try:
+            self._advapi32 = ctypes.windll.advapi32
+        except AttributeError as exc:
+            raise OSError("Windows registry APIs are unavailable") from exc
         self._kernel32 = self._advapi32
         self.last_error = 0
 
@@ -161,26 +181,14 @@ class Registry:
         key_handle: int,
         value_name: str,
         data: Any,
-        vtype: int = REG_SZ,
+        vtype: Union[int, str] = REG_SZ,
     ) -> bool:
         """Set a registry value. Returns True on success."""
-        if isinstance(vtype, str):
-            vtype = {
-                "REG_NONE": REG_NONE,
-                "REG_SZ": REG_SZ,
-                "REG_EXPAND_SZ": REG_EXPAND_SZ,
-                "REG_BINARY": REG_BINARY,
-                "REG_DWORD": REG_DWORD,
-                "REG_QWORD": REG_QWORD,
-            }.get(vtype.upper(), REG_SZ)
-
+        vtype = _registry_value_type(vtype, data)
         if isinstance(data, bool):
             data = int(data)
-            vtype = REG_DWORD
         elif isinstance(data, (int, float)):
             data = int(data)
-            if vtype != REG_QWORD:
-                vtype = REG_DWORD
 
         if vtype == REG_DWORD and not 0 <= data <= 0xFFFFFFFF:
             raise ValueError("REG_DWORD value is outside 0..4294967295")
@@ -247,6 +255,7 @@ class Registry:
                     data, data_type = winreg.QueryValueEx(key, value_name)
                 finally:
                     winreg.CloseKey(key)
+                self.last_error = 0
                 return RegistryValue(value_name, data, data_type)
             except OSError as exc:
                 self.last_error = (
@@ -337,27 +346,16 @@ class Registry:
         subkey: str,
         value_name: str,
         data: Any,
-        vtype: int = REG_SZ,
+        vtype: Union[int, str] = REG_SZ,
     ) -> bool:
         """Set or create a registry value. Returns True on success."""
         if winreg is not None:
             try:
-                if isinstance(vtype, str):
-                    vtype = {
-                        "REG_NONE": REG_NONE,
-                        "REG_SZ": REG_SZ,
-                        "REG_EXPAND_SZ": REG_EXPAND_SZ,
-                        "REG_BINARY": REG_BINARY,
-                        "REG_DWORD": REG_DWORD,
-                        "REG_QWORD": REG_QWORD,
-                    }.get(vtype.upper(), REG_SZ)
+                vtype = _registry_value_type(vtype, data)
                 if isinstance(data, bool):
                     data = int(data)
-                    vtype = REG_DWORD
                 elif isinstance(data, (int, float)):
                     data = int(data)
-                    if vtype != REG_QWORD:
-                        vtype = REG_DWORD
 
                 hive = {
                     HKEY_LOCAL_MACHINE: winreg.HKEY_LOCAL_MACHINE,
@@ -441,13 +439,14 @@ class Registry:
 
     def delete_value(self, subkey: str, value_name: str) -> bool:
         """Delete a registry value. Returns True on success."""
-        key_handle = self._open_key(subkey, 0x20019)
+        key_handle = self._open_key(subkey, 0x0002)
         if key_handle is None:
             return False
         try:
-            return self._kernel32.RegDeleteValueW(
+            self.last_error = self._kernel32.RegDeleteValueW(
                 key_handle, ctypes.c_wchar_p(value_name)
-            ) == 0
+            )
+            return self.last_error == 0
         finally:
             self._close_key(key_handle)
 
@@ -465,7 +464,11 @@ class Registry:
 
     def exists(self, subkey: str) -> bool:
         """Check if a registry key exists."""
-        return self._open_key(subkey) is not None
+        key_handle = self._open_key(subkey)
+        if key_handle is None:
+            return False
+        self._close_key(key_handle)
+        return True
 
     def value_exists(self, subkey: str, value_name: str) -> bool:
         """Check if a registry value exists."""

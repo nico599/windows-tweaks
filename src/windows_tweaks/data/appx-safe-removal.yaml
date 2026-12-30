@@ -1,0 +1,19 @@
+# Matches installed package names case-insensitively; nothing is removed automatically.
+recommendations:
+  - pattern: king.com.*
+    description: Candy Crush games (often preinstalled; keep if you use them)
+  - pattern: Clipchamp.*
+    description: Clipchamp apps (modify screenshots)
+  - pattern: Microsoft.Bing*
+    description: Microsoft Bing apps (often preinstalled such as maps, weather, sport)
+  - pattern: Microsoft.GetHelp
+    description: Get Help app
+  - pattern: Microsoft.*Solitaire*
+    description: Microsoft Solitaire apps
+  - pattern: Microsoft.*Sticky*
+    description: Microsoft Sticky Notes
+
+# Installed apps for individual review, not removal recommendations.
+review:
+  - pattern: Microsoft.*
+    description: Microsoft app (review individually)
