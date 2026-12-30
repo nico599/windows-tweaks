@@ -654,7 +654,13 @@ def appx():
     default="all",
     show_default=True,
 )
-def appx_list_all(category: str):
+@click.option(
+    "--online",
+    is_flag=True,
+    default=False,
+    help="Look up descriptions through the Microsoft Store winget source",
+)
+def appx_list_all(category: str, online: bool):
     """List all installed AppX packages."""
     manager = AppxManager()
     packages = manager.list_all_packages()
@@ -674,7 +680,7 @@ def appx_list_all(category: str):
     for pkg in packages:
         marker = "SYS" if pkg.is_system else "USR"
         classification = manager.classify_package(pkg)
-        description = manager.describe_package(pkg)
+        description = manager.description_for(pkg, online=online)
         click.echo(
             f"[{marker}][{classification}] {pkg.name} | {description} | "
             f"{pkg.publisher} | v{pkg.version}"
@@ -693,7 +699,7 @@ def appx_list_bloatware():
 
     click.echo(f"Found {len(bloatware)} bloatware packages:\n")
     for pkg in bloatware:
-        click.echo(f"[REMOVABLE] {pkg.name} | {pkg.description}")
+        click.echo(f"[REMOVABLE] {pkg.name} | {manager.describe_package(pkg)}")
 
 
 @appx.command("remove-all")
@@ -738,7 +744,8 @@ def appx_remove_bloatware():
         return
 
     for pkg in bloatware:
-        if click.confirm(f"Remove {pkg.name} ({pkg.description})?", default=False):
+        description = manager.describe_package(pkg)
+        if click.confirm(f"Remove {pkg.name} ({description})?", default=False):
             result = manager.remove_package(pkg.name)
             if result.status == PackageStatus.REMOVED:
                 click.echo(f"[OK] Removed {pkg.name}")

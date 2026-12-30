@@ -6,6 +6,7 @@ like Xbox Game Bar and Game Mode support.
 """
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from enum import Enum
@@ -34,7 +35,6 @@ class AppxPackage:
     architecture: str
     status: PackageStatus = PackageStatus.INSTALLED
     error: Optional[str] = None
-    description: str = ""
 
     def __str__(self) -> str:
         return (
@@ -151,6 +151,9 @@ class AppxManager:
         known = cls.PACKAGE_DESCRIPTIONS.get(package.name)
         if known:
             return known
+        for item in cls.BLOATWARE_PACKAGES:
+            if item["name"] in package.name or item["family"] in package.family:
+                return item.get("description", item["name"])
         if package.name.startswith("Microsoft."):
             return package.name.removeprefix("Microsoft.").replace(".", " ")
         return package.name
@@ -179,6 +182,47 @@ class AppxManager:
                 Defaults to True. Set to False to use winget instead.
         """
         self.use_powershell = use_powershell
+        self._description_cache: dict[str, str] = {}
+
+    def get_online_description(self, package_name: str) -> Optional[str]:
+        """Look up a package description through the Microsoft Store winget source."""
+        if package_name in self._description_cache:
+            return self._description_cache[package_name]
+
+        try:
+            result = subprocess.run(
+                [
+                    "winget",
+                    "show",
+                    "--id",
+                    package_name,
+                    "--exact",
+                    "--source",
+                    "msstore",
+                    "--disable-interactivity",
+                    "--accept-source-agreements",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return None
+
+        match = re.search(r"^Description\s*:\s*(.+)$", result.stdout, re.MULTILINE)
+        description = match.group(1).strip() if match else None
+        if description:
+            self._description_cache[package_name] = description
+        return description
+
+    def description_for(self, package: AppxPackage, online: bool = False) -> str:
+        """Return a known description, optionally enriched through winget."""
+        if online:
+            online_description = self.get_online_description(package.name)
+            if online_description:
+                return online_description
+        return self.describe_package(package)
 
     def _run_command(self, command: str) -> subprocess.CompletedProcess:
         """Run a PowerShell command and return the result."""
@@ -257,10 +301,6 @@ class AppxManager:
         """
         all_packages = self.list_all_packages()
         bloatware = []
-        descriptions = {
-            item["name"]: item.get("description", item["name"])
-            for item in self.BLOATWARE_PACKAGES
-        }
 
         for pkg in all_packages:
             # Skip system-critical packages
@@ -285,7 +325,6 @@ class AppxManager:
                 continue
 
             if is_bloatware:
-                pkg.description = descriptions.get(pkg.name, pkg.name)
                 bloatware.append(pkg)
 
         return bloatware
