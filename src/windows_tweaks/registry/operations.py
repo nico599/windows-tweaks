@@ -143,7 +143,10 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
         if not registry.exists(tweak.subkey):
             if not registry.create_key(tweak.subkey):
                 result.status = TweakStatus.FAILED
-                result.error = f"Failed to create key: {tweak.subkey}"
+                result.error = (
+                    f"Failed to create key: {tweak.subkey}"
+                    f" (Win32 error {registry.last_error})"
+                )
                 errors.append(result.error)
                 return result
 
@@ -161,7 +164,10 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
                     tweak.subkey, value_name, desired, vtype
                 ):
                     result.status = TweakStatus.FAILED
-                    result.error = f"Failed to set {value_name}"
+                    result.error = (
+                        f"Failed to set {value_name}"
+                        f" (Win32 error {registry.last_error})"
+                    )
                     errors.append(result.error)
                     return result
                 result.desired_value = desired
@@ -178,7 +184,10 @@ def apply_tweak(tweak: RegistryTweak) -> TweakResult:
                     tweak.subkey, value_name, desired, vtype
                 ):
                     result.status = TweakStatus.FAILED
-                    result.error = f"Failed to update {value_name}"
+                    result.error = (
+                        f"Failed to update {value_name}"
+                        f" (Win32 error {registry.last_error})"
+                    )
                     errors.append(result.error)
                     return result
                 result.desired_value = desired

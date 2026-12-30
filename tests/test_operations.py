@@ -12,6 +12,7 @@ from windows_tweaks.core.registry import (
     RegistryError,
 )
 from windows_tweaks.registry.operations import (
+    RegistryTweak,
     TweakResult,
     TweakStatus,
     apply_tweak,
@@ -57,14 +58,14 @@ class TestApplyTweak:
 
         mock_registry_class.return_value = mock_registry
 
-        tweak = {
-            "id": "test",
-            "description": "Test",
-            "category": "privacy",
-            "hive": HKEY_LOCAL_MACHINE,
-            "subkey": "TestKey",
-            "values": [{"name": "Value1", "value": 1}],
-        }
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
         result = apply_tweak(tweak)
 
         assert result.status == TweakStatus.APPLIED
@@ -81,14 +82,14 @@ class TestApplyTweak:
 
         mock_registry_class.return_value = mock_registry
 
-        tweak = {
-            "id": "test",
-            "description": "Test",
-            "category": "privacy",
-            "hive": HKEY_LOCAL_MACHINE,
-            "subkey": "TestKey",
-            "values": [{"name": "Value1", "value": 1}],
-        }
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
         result = apply_tweak(tweak)
 
         assert result.status == TweakStatus.ALREADY_SET
@@ -98,21 +99,23 @@ class TestApplyTweak:
         mock_registry = MagicMock(spec=Registry)
         mock_registry.exists.return_value = False
         mock_registry.create_key.return_value = False
+        mock_registry.last_error = 5
 
         mock_registry_class.return_value = mock_registry
 
-        tweak = {
-            "id": "test",
-            "description": "Test",
-            "category": "privacy",
-            "hive": HKEY_LOCAL_MACHINE,
-            "subkey": "TestKey",
-            "values": [{"name": "Value1", "value": 1}],
-        }
+        tweak = RegistryTweak(
+            id="test",
+            description="Test",
+            category="privacy",
+            hive=HKEY_LOCAL_MACHINE,
+            subkey="TestKey",
+            values=[{"name": "Value1", "value": 1}],
+        )
         result = apply_tweak(tweak)
 
         assert result.status == TweakStatus.FAILED
         assert result.error is not None
+        assert "Win32 error 5" in result.error
 
 
 class TestQueryTweak:
