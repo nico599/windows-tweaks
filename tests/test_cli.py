@@ -60,6 +60,7 @@ def test_appx_command_group_exposes_management_subcommands():
     assert "bloatware" in result.output
     assert "remove" in result.output
     assert "remove-all" in result.output
+    assert "remove-bloatware" in result.output
 
 
 def test_elevated_apply_relaunches_with_requested_options():

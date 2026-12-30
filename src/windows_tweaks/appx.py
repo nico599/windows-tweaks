@@ -34,6 +34,7 @@ class AppxPackage:
     architecture: str
     status: PackageStatus = PackageStatus.INSTALLED
     error: Optional[str] = None
+    description: str = ""
 
     def __str__(self) -> str:
         return (
@@ -215,6 +216,10 @@ class AppxManager:
         """
         all_packages = self.list_all_packages()
         bloatware = []
+        descriptions = {
+            item["name"]: item.get("description", item["name"])
+            for item in self.BLOATWARE_PACKAGES
+        }
 
         for pkg in all_packages:
             # Skip system-critical packages
@@ -239,6 +244,7 @@ class AppxManager:
                 continue
 
             if is_bloatware:
+                pkg.description = descriptions.get(pkg.name, pkg.name)
                 bloatware.append(pkg)
 
         return bloatware

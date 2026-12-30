@@ -709,6 +709,25 @@ def appx_remove(package_name: str):
         click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
 
 
+@appx.command("remove-bloatware")
+def appx_remove_bloatware():
+    """Interactively remove detected bloatware packages."""
+    manager = AppxManager()
+    bloatware = manager.list_bloatware_packages()
+
+    if not bloatware:
+        click.echo("No removable bloatware packages found.")
+        return
+
+    for pkg in bloatware:
+        if click.confirm(f"Remove {pkg.name} ({pkg.description})?", default=False):
+            result = manager.remove_package(pkg.name)
+            if result.status == PackageStatus.REMOVED:
+                click.echo(f"[OK] Removed {pkg.name}")
+            else:
+                click.echo(f"[!] Failed to remove {pkg.name}: {result.error}", err=True)
+
+
 @main.command("appx-list-all", hidden=True)
 def appx_list_all_alias():
     """Compatibility alias for appx list."""
