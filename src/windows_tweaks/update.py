@@ -65,7 +65,7 @@ def get_remote_url(repo_root: Path) -> Optional[str]:
         return None
 
 
-def check_for_updates(branch: str = "dev") -> dict:
+def check_for_updates(branch: str = "main") -> dict:
     """Check if there are updates available for the current branch.
 
     Returns:
@@ -194,7 +194,7 @@ def _validate_clone(clone_dir: Path) -> tuple[bool, str]:
     return True, "All validations passed"
 
 
-def update(branch: str = "dev", backup: bool = True, dry_run: bool = False) -> bool:
+def update(branch: str = "main", backup: bool = True, dry_run: bool = False) -> bool:
     """Update the tool from a Git branch.
 
     Args:

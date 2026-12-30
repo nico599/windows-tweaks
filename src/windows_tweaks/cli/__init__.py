@@ -346,8 +346,8 @@ def load(profile_path: str):
     "-b",
     "--branch",
     type=click.Choice(["main", "dev"]),
-    default="dev",
-    help="Branch to update from (default: dev)",
+    default="main",
+    help="Branch to update from (default: main)",
 )
 @click.option(
     "-n",
@@ -648,7 +648,19 @@ def appx():
 
 
 @appx.command("list")
-def appx_list_all():
+@click.option(
+    "--category",
+    type=click.Choice(["all", "bloatware", "protected", "preserved", "other"]),
+    default="all",
+    show_default=True,
+)
+@click.option(
+    "--online",
+    is_flag=True,
+    default=False,
+    help="Look up descriptions through the Microsoft Store winget source",
+)
+def appx_list_all(category: str, online: bool):
     """List all installed AppX packages."""
     manager = AppxManager()
     packages = manager.list_all_packages()
@@ -657,10 +669,22 @@ def appx_list_all():
         click.echo("No AppX packages found.")
         return
 
+    if category != "all":
+        packages = [
+            package
+            for package in packages
+            if manager.classify_package(package) == category
+        ]
+
     click.echo(f"Found {len(packages)} AppX packages:\n")
     for pkg in packages:
         marker = "SYS" if pkg.is_system else "USR"
-        click.echo(f"[{marker}] {pkg.name} | {pkg.publisher} | v{pkg.version}")
+        classification = manager.classify_package(pkg)
+        description = manager.description_for(pkg, online=online)
+        click.echo(
+            f"[{marker}][{classification}] {pkg.name} | {description} | "
+            f"{pkg.publisher} | v{pkg.version}"
+        )
 
 
 @appx.command("bloatware")
@@ -675,7 +699,7 @@ def appx_list_bloatware():
 
     click.echo(f"Found {len(bloatware)} bloatware packages:\n")
     for pkg in bloatware:
-        click.echo(f"[REMOVABLE] {pkg.name} | {pkg.description}")
+        click.echo(f"[REMOVABLE] {pkg.name} | {manager.describe_package(pkg)}")
 
 
 @appx.command("remove-all")
@@ -707,6 +731,26 @@ def appx_remove(package_name: str):
         click.echo(f"Successfully removed: {result.name}")
     else:
         click.echo(f"Failed to remove {result.name}: {result.error}", err=True)
+
+
+@appx.command("remove-bloatware")
+def appx_remove_bloatware():
+    """Interactively remove detected bloatware packages."""
+    manager = AppxManager()
+    bloatware = manager.list_bloatware_packages()
+
+    if not bloatware:
+        click.echo("No removable bloatware packages found.")
+        return
+
+    for pkg in bloatware:
+        description = manager.describe_package(pkg)
+        if click.confirm(f"Remove {pkg.name} ({description})?", default=False):
+            result = manager.remove_package(pkg.name)
+            if result.status == PackageStatus.REMOVED:
+                click.echo(f"[OK] Removed {pkg.name}")
+            else:
+                click.echo(f"[!] Failed to remove {pkg.name}: {result.error}", err=True)
 
 
 @main.command("appx-list-all", hidden=True)

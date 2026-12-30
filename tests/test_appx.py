@@ -61,6 +61,63 @@ def test_appx_manager_initialization():
     assert no_ps.use_powershell is False
 
 
+def test_package_description_and_classification():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.BingNews",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.describe_package(package) == "Bing News"
+    assert manager.classify_package(package) == "bloatware"
+
+
+def test_common_out_of_box_bloatware_candidates_are_fail_safe():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.Todos",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    assert manager.classify_package(package) == "bloatware"
+    assert manager.describe_package(package) == "Microsoft To Do"
+
+
+def test_online_description_uses_winget_cache():
+    manager = AppxManager()
+    package = AppxPackage(
+        name="Microsoft.BingNews",
+        publisher="Microsoft",
+        family="",
+        version="1",
+        install_location="",
+        is_system=False,
+        is_non_business=False,
+        architecture="x64",
+    )
+
+    with patch("windows_tweaks.appx.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess(
+            [], 0, "Name: Microsoft.BingNews\nDescription: Bing News app\n", ""
+        )
+        assert manager.description_for(package, online=True) == "Bing News app"
+        assert manager.description_for(package, online=True) == "Bing News app"
+
+    assert run.call_count == 1
+
+
 def test_list_all_packages(mock_subprocess):
     """Test listing all AppX packages."""
     manager = AppxManager()

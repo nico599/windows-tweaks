@@ -60,6 +60,14 @@ def test_appx_command_group_exposes_management_subcommands():
     assert "bloatware" in result.output
     assert "remove" in result.output
     assert "remove-all" in result.output
+    assert "remove-bloatware" in result.output
+
+
+def test_appx_list_exposes_category_filter():
+    result = CliRunner().invoke(main, ["appx", "list", "--help"])
+
+    assert result.exit_code == 0
+    assert "--category" in result.output
 
 
 def test_elevated_apply_relaunches_with_requested_options():

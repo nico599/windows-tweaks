@@ -6,6 +6,7 @@ like Xbox Game Bar and Game Mode support.
 """
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from enum import Enum
@@ -49,6 +50,7 @@ class AppxManager:
     PRESERVE_PACKAGES = [
         "Microsoft.XboxApp",
         "Microsoft.XboxGameCallableUI",
+        "Microsoft.XboxGameOverlay",
         "Microsoft.XboxGamingOverlay",
         "Microsoft.XboxIdentityProvider",
         "Microsoft.XboxSpeechToTextOverlay",
@@ -62,6 +64,11 @@ class AppxManager:
 
     # Known bloatware packages to target for removal
     BLOATWARE_PACKAGES = [
+        {
+            "name": "Clipchamp.Clipchamp",
+            "family": "",
+            "description": "Clipchamp video editor",
+        },
         {
             "name": "Microsoft.Windows.WebExperiencePack",
             "family": "8wekyb3d8bbwe!Windows.WebExperiencePack_8wekyb3d8bbwe!",
@@ -81,6 +88,11 @@ class AppxManager:
             "name": "Microsoft.BingSports",
             "family": "8wekyb3d8bbwe!Microsoft.BingSports_8wekyb3d8bbwe!",
             "description": "Bing Sports",
+        },
+        {
+            "name": "Microsoft.BingWeather",
+            "family": "",
+            "description": "Bing Weather",
         },
         {
             "name": "Microsoft.MicrosoftOfficeHub",
@@ -118,6 +130,21 @@ class AppxManager:
             "description": "Windows Maps",
         },
         {
+            "name": "Microsoft.MicrosoftStickyNotes",
+            "family": "",
+            "description": "Microsoft Sticky Notes",
+        },
+        {
+            "name": "Microsoft.PowerAutomateDesktop",
+            "family": "",
+            "description": "Power Automate Desktop",
+        },
+        {
+            "name": "Microsoft.Todos",
+            "family": "",
+            "description": "Microsoft To Do",
+        },
+        {
             "name": "Microsoft.WindowsStore",
             "family": "8wekyb3d8bbwe!Microsoft.WindowsStore_8wekyb3d8bbwe!",
             "description": "Microsoft Store (system - do not remove)",
@@ -129,6 +156,56 @@ class AppxManager:
         },
     ]
 
+    PACKAGE_DESCRIPTIONS = {
+        "Microsoft.WindowsStore": "Microsoft Store",
+        "Microsoft.Windows.Photos": "Photos",
+        "Microsoft.WindowsCalculator": "Calculator",
+        "Microsoft.WindowsAlarms": "Alarms & Clock",
+        "Microsoft.WindowsCamera": "Camera",
+        "Microsoft.WindowsMaps": "Maps",
+        "Microsoft.GetHelp": "Get Help",
+        "Microsoft.MicrosoftOfficeHub": "Office Hub",
+        "Microsoft.BingNews": "Bing News",
+        "Microsoft.BingWeather": "Bing Weather",
+        "Microsoft.XboxGameBar": "Xbox Game Bar",
+        "Microsoft.XboxGamingOverlay": "Xbox Gaming Overlay",
+    }
+
+    @classmethod
+    def describe_package(cls, package: AppxPackage) -> str:
+        """Return a concise description for an AppX package."""
+        known = cls.PACKAGE_DESCRIPTIONS.get(package.name)
+        if known:
+            return known
+        for item in cls.BLOATWARE_PACKAGES:
+            if item["name"] in package.name or (
+                item["family"] and item["family"] in package.family
+            ):
+                return item.get("description", item["name"])
+        if package.name.startswith("Microsoft."):
+            return package.name.removeprefix("Microsoft.").replace(".", " ")
+        return package.name
+
+    def classify_package(self, package: AppxPackage) -> str:
+        """Classify a package for concise list output."""
+        if package.name in {
+            "Microsoft.WindowsStore",
+            "Microsoft.Store",
+        }:
+            return "protected"
+        if any(preserve in package.name for preserve in self.PRESERVE_PACKAGES):
+            return "preserved"
+        if any(
+            item["name"] in package.name
+            or (
+                item["family"]
+                and item["family"] in package.family
+            )
+            for item in self.BLOATWARE_PACKAGES
+        ):
+            return "bloatware"
+        return "other"
+
     def __init__(self, use_powershell: bool = True):
         """Initialize the AppX manager.
 
@@ -137,6 +214,47 @@ class AppxManager:
                 Defaults to True. Set to False to use winget instead.
         """
         self.use_powershell = use_powershell
+        self._description_cache: dict[str, str] = {}
+
+    def get_online_description(self, package_name: str) -> Optional[str]:
+        """Look up a package description through the Microsoft Store winget source."""
+        if package_name in self._description_cache:
+            return self._description_cache[package_name]
+
+        try:
+            result = subprocess.run(
+                [
+                    "winget",
+                    "show",
+                    "--id",
+                    package_name,
+                    "--exact",
+                    "--source",
+                    "msstore",
+                    "--disable-interactivity",
+                    "--accept-source-agreements",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return None
+
+        match = re.search(r"^Description\s*:\s*(.+)$", result.stdout, re.MULTILINE)
+        description = match.group(1).strip() if match else None
+        if description:
+            self._description_cache[package_name] = description
+        return description
+
+    def description_for(self, package: AppxPackage, online: bool = False) -> str:
+        """Return a known description, optionally enriched through winget."""
+        if online:
+            online_description = self.get_online_description(package.name)
+            if online_description:
+                return online_description
+        return self.describe_package(package)
 
     def _run_command(self, command: str) -> subprocess.CompletedProcess:
         """Run a PowerShell command and return the result."""
@@ -229,7 +347,10 @@ class AppxManager:
             for bloat in self.BLOATWARE_PACKAGES:
                 if (
                     bloat["name"] in pkg.name
-                    or bloat["family"] in pkg.family
+                    or (
+                        bloat["family"]
+                        and bloat["family"] in pkg.family
+                    )
                 ):
                     is_bloatware = True
                     break
