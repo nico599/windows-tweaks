@@ -349,7 +349,15 @@ class Registry:
                         return False
                     if not self.create_key(subkey):
                         return False
-                    key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                    try:
+                        key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                    except OSError as reopen_exc:
+                        self.last_error = (
+                            getattr(reopen_exc, "winerror", None)
+                            or reopen_exc.errno
+                            or 0
+                        )
+                        return False
                 try:
                     winreg.SetValueEx(key, value_name, 0, vtype, data)
                 finally:
@@ -357,7 +365,11 @@ class Registry:
                 self.last_error = 0
                 return True
             except OSError as exc:
-                self.last_error = exc.winerror or 0
+                self.last_error = (
+                    getattr(exc, "winerror", None)
+                    or exc.errno
+                    or 0
+                )
                 return False
 
         key_handle = self._open_key(subkey, 0x20019)  # KEY_SET_VALUE | KEY_WOW64_64KEY
@@ -391,7 +403,11 @@ class Registry:
                 self.last_error = 0
                 return True
             except OSError as exc:
-                self.last_error = exc.winerror or 0
+                self.last_error = (
+                    getattr(exc, "winerror", None)
+                    or exc.errno
+                    or 0
+                )
                 return False
         return self._create_key(subkey)
 
