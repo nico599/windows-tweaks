@@ -7,14 +7,14 @@ import click
 
 
 STATUS = {
-    "applied": ("✅", "OK"),
+    "applied": ("✓", "OK"),
     "already_set": ("==", "=="),
-    "failed": ("❌", "FAILED"),
-    "pending": ("⏳", "PENDING"),
-    "not_set": ("◻", "NOT SET"),
-    "removed": ("✅", "REMOVED"),
-    "protected": ("🛡", "PROTECTED"),
-    "candidate": ("⚠", "CANDIDATE"),
+    "failed": ("✗", "FAILED"),
+    "pending": ("…", "PENDING"),
+    "not_set": ("□", "NOT SET"),
+    "removed": ("✓", "REMOVED"),
+    "protected": ("◆", "PROTECTED"),
+    "candidate": ("!", "CANDIDATE"),
     "running": ("▶", "RUNNING"),
     "unknown": ("?", "UNKNOWN"),
 }

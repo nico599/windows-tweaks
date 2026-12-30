@@ -75,8 +75,8 @@ def test_status_output_is_visible_without_a_tty(monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr("windows_tweaks.cli.output.supports_color", lambda: False)
 
-    assert status("applied") == "✅"
-    assert status("failed") == "❌"
+    assert status("applied") == "✓"
+    assert status("failed") == "✗"
 
 
 def test_status_output_can_include_ansi(monkeypatch):
