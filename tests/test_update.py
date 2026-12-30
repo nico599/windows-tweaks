@@ -175,6 +175,20 @@ def test_update_with_git_error():
             update("dev", backup=False, dry_run=False)
 
 
+def test_remove_tree_clears_read_only_attributes(tmp_path):
+    target = tmp_path / "readonly"
+    target.mkdir()
+    file_path = target / "packed.idx"
+    file_path.write_text("data")
+    file_path.chmod(0o444)
+
+    from windows_tweaks.update import _remove_tree
+
+    _remove_tree(target)
+
+    assert not target.exists()
+
+
 def test_check_for_updates_handles_errors():
     """Test check_for_updates gracefully handles errors."""
     with mock.patch("windows_tweaks.update.get_remote_url", return_value="https://example.com"):
