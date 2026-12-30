@@ -371,20 +371,25 @@ def test_new_appx_protection_blocks_removal_but_allows_reconfiguration(tmp_path)
     assert service.preferences()["selected_appx_names"] == []
 
 
-def test_noninteractive_setup_requires_complete_explicit_choices(config, registry, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("output_format", "decode"), [("json", json.loads), ("yaml", yaml.safe_load)])
+def test_noninteractive_setup_requires_complete_explicit_choices(
+    config, registry, tmp_path, monkeypatch, output_format, decode
+):
     service = TweaksService(config, tmp_path / "state", registry=registry)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
     choices_file = tmp_path / "choices.json"
     choices_file.write_text(json.dumps({"version": 1, "preferences": {}}), encoding="utf-8")
     runner = CliRunner()
-    invalid = runner.invoke(cli.main, ["setup", "--from", str(choices_file), "--json"])
+    no_file = runner.invoke(cli.main, ["setup", "--output", output_format])
+    assert no_file.exit_code != 0 and "--from" in no_file.output and service.preferences() is None
+    invalid = runner.invoke(cli.main, ["setup", "--from", str(choices_file), "--output", output_format])
     assert invalid.exit_code != 0 and service.preferences() is None
 
     choices = service.profile(selected_tweak_ids=["test"])
     choices_file.write_text(json.dumps(choices), encoding="utf-8")
-    saved = runner.invoke(cli.main, ["setup", "--from", str(choices_file), "--json"])
+    saved = runner.invoke(cli.main, ["setup", "--from", str(choices_file), "--output", output_format])
     assert saved.exit_code == 0, saved.output
-    assert json.loads(saved.output) == choices == service.preferences()
+    assert decode(saved.output) == choices == service.preferences()
     assert not registry.writes
 
 
@@ -394,6 +399,6 @@ def test_explicit_cli_profile_cannot_override_keep_preference(tmp_path, registry
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
     path = tmp_path / "profile.json"
     path.write_text(json.dumps({"selected_tweak_ids": ["privacy_onedrive_backup"]}), encoding="utf-8")
-    result = CliRunner().invoke(cli.main, ["apply", "--profile", str(path), "--dry-run", "--json"])
+    result = CliRunner().invoke(cli.main, ["apply", "--profile", str(path), "--dry-run", "--output", "json"])
     assert result.exit_code != 0 and "use_onedrive" in result.output
     assert not registry.writes

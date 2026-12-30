@@ -45,7 +45,7 @@ The banner and `--version` display an environment label, which defaults to
 `dev`. Set `WT_ENV` to another label when running in a different environment;
 the label does not change behavior or automatically detect the Git branch.
 
-For automation, `wintweaks setup --from choices.json --json` validates and
+For automation, `wintweaks setup --from choices.json --output json` validates and
 saves a complete, explicitly supplied choices document. Its shape is:
 
 ```json
@@ -65,8 +65,8 @@ saves a complete, explicitly supplied choices document. Its shape is:
 }
 ```
 
-`--json` and other non-interactive change commands never run prompts; they
-require saved choices first.
+Machine-readable output never runs interactive prompts. Setup requires
+`--from` with machine-readable output; other commands require saved choices first.
 
 ## Query and apply
 
@@ -77,11 +77,13 @@ in setup. Nothing is selected by default.
 wintweaks query
 wintweaks query --reg
 wintweaks query --appx
-wintweaks query --reg --appx --json
-wintweaks apply --dry-run --json
+wintweaks query --reg --appx --details
+wintweaks query --reg --appx --output json
+wintweaks query --appx --output yaml
+wintweaks apply --dry-run --output json
 wintweaks apply
-wintweaks apply --execute --json
-wintweaks profile --output profile.json
+wintweaks apply --execute --output json
+wintweaks profile --file profile.json
 
 # Inspect and restore a backup.
 wintweaks backups list
@@ -89,25 +91,35 @@ wintweaks backups restore "PATH-TO-BACKUP"
 ```
 
 `query` and `apply --dry-run` preview both kinds of change without writing.
-`query --reg` instead reads every enabled registry tweak, including
-unselected and preference-protected tweaks, and shows each key, current and
-configured value, and status. `differs` means a value is missing or its data or
+`query --reg` reads every enabled registry tweak, including unselected and
+preference-protected tweaks. `differs` means a value is missing or its data or
 type differs; it does not select or authorize a change. Selected changes in
-the normal query or apply preview use `pending`. Disabled tweaks are listed as skipped
-and are not read. Summaries count checked values by status and selected AppX
-packages by outcome; `appx list` counts the returned packages. The JSON result
-marks selection and protections per tweak.
+the normal query or apply preview use `pending`. Disabled tweaks are listed
+as skipped and are not read.
+
 `query --appx` inspects all installed AppX packages, including protected and
-unselected packages, and displays package and manifest metadata. Manifest
-errors are reported per package and result in a nonzero exit code. Use both
-flags together to inspect both. AppX inventory and manifests for other users
-may require an elevated terminal.
+unselected packages. Terminal output shows compact tables and counts; add
+`--details` for registry paths and values, or full AppX metadata and manifests.
+AppX manifests are not read in the compact view. Manifest errors are reported
+per package and result in a nonzero exit code when manifests are requested.
+Use both flags together to inspect both. AppX inventory and manifests for other
+users may require an elevated terminal.
+
+Commands default to `--output text`; use `--output json` or `--output yaml`
+for machine-readable output without a banner. For query, both formats return
+full data, including AppX manifests. Profile exports via `--file` are JSON
+regardless of the displayed output format. The old `--json` option and
+`profile --output PATH` have been replaced by `--output json` and
+`profile --file PATH`, respectively.
+
+Apply previews always show the details being changed.
 `apply` shows the preview and asks for confirmation, then backs up registry
 values before applying registry changes and removing selected apps. If nothing
 is selected, it reports that no changes were made without asking for confirmation.
-Use `--execute`, `--yes`, or `--y` to confirm non-interactively; `--json`
-requires one of these flags when there are changes to apply.
-The JSON result has separate `registry` and `appx` sections. If the preview
+Use `--execute`, `--yes`, or `--y` to confirm non-interactively; JSON and YAML
+output require one of these flags when there are changes to apply. Backup
+restoration similarly requires `--yes` with machine-readable output.
+The structured result has separate `registry` and `appx` sections. If the preview
 changes before apply, the operation stops and must be reviewed again.
 
 Run apply and restore in an elevated terminal. HKCU belongs to the account
@@ -142,7 +154,7 @@ values. Old project backup formats are not supported.
 
 ```powershell
 wintweaks appx list --category recommended
-wintweaks appx list --json
+wintweaks appx list --output json
 wintweaks appx list --category selected
 ```
 

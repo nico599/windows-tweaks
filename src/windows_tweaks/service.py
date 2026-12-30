@@ -350,7 +350,8 @@ class TweaksService:
         return active, disabled
 
     def query(self, selected_ids: list[str] | None = None, *,
-              all_registry: bool = False, all_appx: bool = False) -> dict:
+              all_registry: bool = False, all_appx: bool = False,
+              include_appx_manifest: bool = True) -> dict:
         choices = self._require_preferences()
         if all_registry and selected_ids is not None:
             raise ValueError("A registry profile cannot be combined with all-registry inspection")
@@ -394,7 +395,7 @@ class TweaksService:
         apps = []
         packages = []
         if inspect_appx and (choices["selected_appx_names"] or all_appx):
-            packages = self.list_appx(include_manifest=all_appx)["packages"]
+            packages = self.list_appx(include_manifest=all_appx and include_appx_manifest)["packages"]
             for name in choices["selected_appx_names"]:
                 matches = [item for item in packages if item["name"].casefold() == name.casefold()]
                 if not matches:
@@ -409,12 +410,12 @@ class TweaksService:
                                   "results": results,
                                   "skipped_disabled": disabled, "backup_path": None}
         if all_appx:
-            output["appx"] = {"summary": {
-                                  **_appx_summary(apps), "packages_found": len(packages),
-                                  "manifest_errors": sum(bool(item.get("manifest_error")) for item in packages),
-                                  **{category: sum(item["classification"] == category for item in packages)
-                                     for category in ("recommended", "candidate", "protected", "other")},
-                              },
+            summary = {**_appx_summary(apps), "packages_found": len(packages),
+                       **{category: sum(item["classification"] == category for item in packages)
+                          for category in ("recommended", "candidate", "protected", "other")}}
+            if include_appx_manifest:
+                summary["manifest_errors"] = sum(bool(item.get("manifest_error")) for item in packages)
+            output["appx"] = {"summary": summary,
                               "results": apps, "backup_available": False, "packages": packages}
         elif inspect_appx:
             output["appx"] = {"summary": _appx_summary(apps), "results": apps, "backup_available": False}

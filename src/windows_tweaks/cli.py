@@ -5,11 +5,14 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import shutil
+import unicodedata
 from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 from typing import Any, Callable
 
 import click
+import yaml
 
 from .service import PREFERENCE_QUESTIONS, PREFERENCES, REGISTRY_TYPES, TweaksService
 
@@ -22,8 +25,8 @@ def _version() -> str:
     return f"{release} ({os.environ.get('WT_ENV', 'dev')})"
 
 
-def _banner(as_json: bool) -> None:
-    if not as_json:
+def _banner(output_format: str) -> None:
+    if output_format == "text":
         logo = r""" __    __  ____  ____   ______  __    __    ___   ____  __  _    ___  ____
 |  |__|  ||    ||    \ |      ||  |__|  |  /  _] /    ||  |/ ]  /  _]|    \
 |  |  |  | |  | |  _  ||      ||  |  |  | /  [_ |  o  ||  ' /  /  [_ |  D  )
@@ -33,8 +36,8 @@ def _banner(as_json: bool) -> None:
   \_/\_/  |____||__|__|  |__|    \_/\_/  |_____||__|__||__|\_||_____||__|\_|"""
         lines = logo.splitlines()
         width = max(map(len, lines))
-        border = "+" + "-" * (width + 2) + "+"
-        click.echo("\n".join([border, *(f"| {line:<{width}} |" for line in lines), border]))
+        border = "─" * (width + 2)
+        click.echo("\n".join([f"┌{border}┐", *(f"│ {line:<{width}} │" for line in lines), f"└{border}┘"]))
         click.echo(f"Version {_version()}\n")
 
 
@@ -74,9 +77,119 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _show(data: dict, as_json: bool, indent: str = "") -> None:
-    if as_json:
+def _character_width(char: str) -> int:
+    if unicodedata.combining(char) or unicodedata.category(char) in ("Cf", "Cc"):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("F", "W") else 1
+
+
+def _width(text: str) -> int:
+    return sum(_character_width(char) for char in text)
+
+
+def _wrap_cell(text: str, width: int) -> list[str]:
+    lines = []
+    for source in text.split("\n"):
+        line, size = "", 0
+        for char in source:
+            char_width = _character_width(char)
+            if line and size + char_width > width:
+                lines.append(line)
+                line, size = "", 0
+            line += char
+            size += char_width
+        lines.append(line)
+    return lines
+
+
+def _table(items: list[dict], indent: str) -> None:
+    columns = [("id", "Tweak")] if any("id" in item for item in items) else [("name", "App")]
+    for key, label in (("status", "Status"), ("classification", "Category"),
+                       ("selected_for_apply", "Selected"), ("selected_for_removal", "Selected"),
+                       ("protected_by", "Protected")):
+        if any(key in item for item in items):
+            columns.append((key, label))
+    if any(item.get("error") or item.get("manifest_error") for item in items):
+        columns.append(("error", "Error"))
+
+    def cell(item: dict, key: str) -> str:
+        value = item.get(key)
+        if key == "error":
+            value = value or item.get("manifest_error")
+        if key == "protected_by" and not value:
+            return "no"
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        if isinstance(value, list):
+            text = ", ".join(str(entry) for entry in value) or "no"
+        else:
+            text = _text(value) if value is not None else "-"
+        return "".join(f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" and char != "\n" else char
+                       for char in text)
+
+    rows = [[cell(item, key) for key, _ in columns] for item in items]
+    headers = [label for _, label in columns]
+    terminal_width = shutil.get_terminal_size((100, 24)).columns
+    widths = [min(terminal_width, max(_width(line) for value in [header, *(row[index] for row in rows)]
+                                       for line in value.split("\n")))
+              for index, header in enumerate(headers)]
+    minimums = [_width(header) for header in headers]
+    available = max(sum(minimums), terminal_width - len(indent) - 3 * len(columns) - 1)
+    while sum(widths) > available:
+        index = max(range(len(widths)), key=lambda index: widths[index] - minimums[index])
+        widths[index] -= 1
+
+    def border(left: str, middle: str, right: str) -> str:
+        return indent + left + middle.join("─" * (width + 2) for width in widths) + right
+
+    def print_row(row: list[str]) -> None:
+        wrapped = [_wrap_cell(value, width) for value, width in zip(row, widths)]
+        for index in range(max(len(lines) for lines in wrapped)):
+            cells = [lines[index] if index < len(lines) else "" for lines in wrapped]
+            click.echo(indent + "│ " + " │ ".join(
+                value + " " * (width - _width(value)) for value, width in zip(cells, widths)
+            ) + " │")
+
+    click.echo(border("┌", "┬", "┐"))
+    print_row(headers)
+    click.echo(border("├", "┼", "┤"))
+    for row in rows:
+        print_row(row)
+    click.echo(border("└", "┴", "┘"))
+
+
+def _show_item_details(item: dict, key: str, indent: str) -> None:
+    if "hive" in item and "subkey" in item:
+        click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
+    if key == "packages":
+        for field in ("family", "package_full_name", "publisher", "publisher_id", "version",
+                      "architecture", "install_location", "package_status", "is_framework",
+                      "is_resource_package", "is_bundle", "is_development_mode", "is_partially_staged",
+                      "manifest_display_name", "manifest_description", "manifest_logo",
+                      "applications", "dependencies", "manifest_error"):
+            if field in item and (field != "manifest_error" or item[field]):
+                text = _text(item[field]) if item[field] is not None else "(not reported)"
+                click.echo(f"{indent}    {field}: {text}")
+    for detail in item.get("values", []):
+        name = detail["name"] or "(Default)"
+        if "exists" in detail:
+            kinds = {number: name for name, number in REGISTRY_TYPES.items()}
+            current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
+            desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
+            current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
+            click.echo(f"{indent}      {name}: {current} -> {_text(detail['desired'])} "
+                       f"({desired_type}) [{detail['status']}]")
+        else:
+            error = f": {detail['error']}" if "error" in detail else ""
+            click.echo(f"{indent}      {name}: {detail['status']}{error}")
+
+
+def _show(data: dict, output_format: str, indent: str = "", *, tables: bool = False, details: bool = False) -> None:
+    if output_format == "json":
         click.echo(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    if output_format == "yaml":
+        click.echo(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), nl=False)
         return
     for key, value in data.items():
         if key == "skipped_disabled" and not value:
@@ -86,7 +199,7 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
             continue
         if isinstance(value, dict):
             click.echo(f"{indent}{key}:")
-            _show(value, False, indent + "  ")
+            _show(value, "text", indent + "  ", tables=tables, details=details)
         elif key == "backup_path" and value is None:
             click.echo(f"{indent}{key}: (none; no registry backup was created)")
         elif not isinstance(value, list):
@@ -94,6 +207,17 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
         elif not value:
             click.echo(f"{indent}{key}: (none)")
         elif all(isinstance(item, dict) for item in value):
+            if tables and key in ("results", "packages"):
+                click.echo(f"{indent}{key}:")
+                _table(value, indent + "  ")
+                if details:
+                    for item in value:
+                        if "hive" in item or key == "packages":
+                            click.echo(f"{indent}  {item.get('id', item.get('name'))}:")
+                            if key == "packages" and "description" in item:
+                                click.echo(f"{indent}    description: {_text(item['description'])}")
+                            _show_item_details(item, key, indent)
+                continue
             columns = [name for name in ("id", "name", "description", "classification", "selected_for_apply", "protected_by",
                                          "selected_for_removal", "status", "error", "path", "complete")
                        if any(name in item for item in value)]
@@ -104,37 +228,15 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
             click.echo(indent + "  " + "  ".join(column.ljust(widths[index]) for index, column in enumerate(columns)))
             for item, row in zip(value, rows):
                 click.echo(indent + "  " + "  ".join(text.ljust(widths[index]) for index, text in enumerate(row)))
-                if "hive" in item and "subkey" in item:
-                    click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
-                if key == "packages":
-                    for field in ("family", "package_full_name", "publisher", "publisher_id", "version",
-                                  "architecture", "install_location", "package_status", "is_framework",
-                                  "is_resource_package", "is_bundle", "is_development_mode", "is_partially_staged",
-                                  "manifest_display_name", "manifest_description", "manifest_logo",
-                                  "applications", "dependencies", "manifest_error"):
-                        if field in item and (field != "manifest_error" or item[field]):
-                            text = _text(item[field]) if item[field] is not None else "(not reported)"
-                            click.echo(f"{indent}    {field}: {text}")
-                for detail in item.get("values", []):
-                    name = detail["name"] or "(Default)"
-                    if "exists" in detail:
-                        kinds = {number: name for name, number in REGISTRY_TYPES.items()}
-                        current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
-                        desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
-                        current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
-                        click.echo(f"{indent}      {name}: {current} -> {_text(detail['desired'])} "
-                                   f"({desired_type}) [{detail['status']}]")
-                    else:
-                        error = f": {detail['error']}" if "error" in detail else ""
-                        click.echo(f"{indent}      {name}: {detail['status']}{error}")
+                _show_item_details(item, key, indent)
         else:
             click.echo(f"{indent}{key}:")
             for item in value:
                 click.echo(f"{indent}  {_text(item)}")
 
 
-def _finish(data: dict, as_json: bool) -> None:
-    _show(data, as_json)
+def _finish(data: dict, output_format: str, *, tables: bool = False, details: bool = False) -> None:
+    _show(data, output_format, tables=tables, details=details)
     sections = [data] + [value for value in data.values() if isinstance(value, dict)]
     if (any(item.get("status") == "failed" for section in sections for item in section.get("results", []))
         or any(item.get("manifest_error") for section in sections for item in section.get("packages", []))):
@@ -151,9 +253,9 @@ def _require_admin() -> None:
             raise click.ClickException("Run in an elevated terminal; HKCU refers to that terminal's account.")
 
 
-def _confirm(yes: bool, as_json: bool, message: str, flag: str = "--yes") -> None:
-    if not yes and as_json:
-        raise click.UsageError(f"--json requires {flag} for this operation")
+def _confirm(yes: bool, output_format: str, message: str, flag: str = "--yes") -> None:
+    if not yes and output_format != "text":
+        raise click.UsageError(f"--output {output_format} requires {flag} for this operation")
     if not yes:
         click.confirm(message, abort=True)
 
@@ -237,7 +339,7 @@ def _setup_interactive(service: TweaksService) -> dict:
     for key, question in PREFERENCE_QUESTIONS.items():
         answer = not preferences[key] if key == "use_windows_update" else preferences[key]
         click.echo(f"  {question} {'Yes' if answer else 'No'}")
-    _show({"Registry changes selected": selected_tweaks, "Apps selected for removal": selected_apps}, False)
+    _show({"Registry changes selected": selected_tweaks, "Apps selected for removal": selected_apps}, "text")
     if not selected_tweaks and not selected_apps:
         click.echo("No changes are selected.")
     click.confirm("Save these choices? No changes will be made yet.", default=False, abort=True)
@@ -248,8 +350,13 @@ def _setup_interactive(service: TweaksService) -> dict:
     return choices
 
 
+def _output_option(function: Callable) -> Callable:
+    return click.option("--output", "output_format", type=click.Choice(("text", "json", "yaml")),
+                        default="text", show_default=True, help="Output format.")(function)
+
+
 def _config_options(function: Callable) -> Callable:
-    function = click.option("--json", "as_json", is_flag=True, help="Print JSON.")(function)
+    function = _output_option(function)
     function = click.option("--profile", type=click.Path(path_type=Path, dir_okay=False),
                             help="Use the selected IDs in a profile.")(function)
     return click.option("--config", type=click.Path(path_type=Path, dir_okay=False),
@@ -263,7 +370,7 @@ def _config_options(function: Callable) -> Callable:
 def main(ctx: click.Context) -> None:
     """Inspect and change Windows registry settings and AppX packages."""
     if ctx.invoked_subcommand is None:
-        _banner(False)
+        _banner("text")
         click.echo(ctx.get_help())
     elif ctx.invoked_subcommand != "setup" and _call(lambda: TweaksService().preferences()) is None:
         raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
@@ -273,60 +380,68 @@ def main(ctx: click.Context) -> None:
 @click.option("--config", type=click.Path(path_type=Path, dir_okay=False), help="Use a custom tweak YAML file.")
 @click.option("--from", "input_path", type=click.Path(path_type=Path, dir_okay=False),
               help="Save explicit choices from a JSON file instead of prompting.")
-@click.option("--json", "as_json", is_flag=True, help="Print saved choices as JSON (requires --from).")
-def setup(config: Path | None, input_path: Path | None, as_json: bool) -> None:
+@_output_option
+def setup(config: Path | None, input_path: Path | None, output_format: str) -> None:
     """Choose what you use and explicitly select any changes."""
-    _banner(as_json)
+    _banner(output_format)
     service = TweaksService(config)
     if input_path is None:
-        if as_json:
-            raise click.UsageError("--json requires --from")
+        if output_format != "text":
+            raise click.UsageError(f"--output {output_format} requires --from")
         _setup_interactive(service)
     else:
         def save() -> dict:
             choices = json.loads(input_path.read_text(encoding="utf-8"))
             return service.save_preferences(choices)
-        _show(_call(save), as_json)
+        _show(_call(save), output_format)
 
 
 @main.command()
 @_config_options
 @click.option("--reg", "all_registry", is_flag=True, help="Inspect all enabled registry tweaks.")
-@click.option("--appx", "all_appx", is_flag=True, help="Inspect all installed AppX packages and manifests.")
-def query(config: Path | None, profile: Path | None, as_json: bool, all_registry: bool,
-          all_appx: bool) -> None:
+@click.option("--appx", "all_appx", is_flag=True, help="Inspect all installed AppX packages.")
+@click.option("--details", is_flag=True, help="Show registry values and full AppX metadata, including manifests.")
+def query(config: Path | None, profile: Path | None, output_format: str, all_registry: bool,
+          all_appx: bool, details: bool) -> None:
     """Preview selected changes, or inspect registry tweaks and installed apps."""
-    _banner(as_json)
+    machine_readable = output_format != "text"
+    _banner(output_format)
     if all_registry and profile is not None:
         raise click.UsageError("--reg cannot be combined with --profile")
     if all_appx and not all_registry and profile is not None:
         raise click.UsageError("--appx cannot be combined with --profile")
     service = TweaksService(config)
-    if all_registry and not as_json:
+    if all_registry and not machine_readable:
         click.echo("Read-only inspection: differs means the value or type is different, or not set.")
         click.echo("It does not mean a change is selected. Protected and unselected tweaks will not be applied.")
-    _finish(_call(lambda: service.query(_selection(profile), all_registry=all_registry, all_appx=all_appx)), as_json)
+    if (all_registry or all_appx) and not details and not machine_readable:
+        click.echo("Use --details to show full information.")
+        if all_appx:
+            click.echo("AppX manifests were not checked.")
+    data = _call(lambda: service.query(_selection(profile), all_registry=all_registry, all_appx=all_appx,
+                                       include_appx_manifest=details or machine_readable))
+    _finish(data, output_format, tables=all_registry or all_appx, details=details)
 
 
 @main.command()
 @_config_options
 @click.option("--dry-run", is_flag=True, help="Query without writing or creating a backup.")
 @click.option("--execute", "--yes", "--y", "yes", is_flag=True, help="Confirm without prompting.")
-def apply(config: Path | None, profile: Path | None, as_json: bool, dry_run: bool, yes: bool) -> None:
+def apply(config: Path | None, profile: Path | None, output_format: str, dry_run: bool, yes: bool) -> None:
     """Apply selected registry and AppX changes."""
-    _banner(as_json)
+    _banner(output_format)
     service = TweaksService(config)
     selected = _call(lambda: _selection(profile))
     preview = _call(lambda: service.query(selected))
     if dry_run:
-        _finish({**preview, "dry_run": True}, as_json)
+        _finish({**preview, "dry_run": True}, output_format)
         return
     if any(item["status"] == "failed" for section in preview.values() for item in section["results"]):
-        _finish(preview, as_json)
+        _finish(preview, output_format)
         return
     if not any(section["results"] for section in preview.values()):
-        if as_json:
-            _finish({**preview, "dry_run": False}, True)
+        if output_format != "text":
+            _finish({**preview, "dry_run": False}, output_format)
         else:
             disabled = preview["registry"]["skipped_disabled"]
             if disabled:
@@ -336,32 +451,33 @@ def apply(config: Path | None, profile: Path | None, as_json: bool, dry_run: boo
                 click.echo("To inspect configured registry values without selecting them, run 'wintweaks query --reg'.")
             click.echo("No changes were made.")
         return
-    if not as_json:
+    if output_format == "text":
         click.echo("Proposed changes (nothing has been changed yet):")
-        _show(preview, False)
+        _show(preview, "text")
         click.echo("Selected registry values are backed up before writes. AppX apps and data are not backed up.")
     message = "Apply these changes?"
     if any(item["status"] == "pending" for item in preview["appx"]["results"]):
         message = "Apply these changes? AppX removal affects all users and is not backed up"
-    _confirm(yes, as_json, message, "--execute (or --yes/--y)")
+    _confirm(yes, output_format, message, "--execute (or --yes/--y)")
     _require_admin()
-    _finish(_call(lambda: service.apply(selected, expected=preview)), as_json)
+    _finish(_call(lambda: service.apply(selected, expected=preview)), output_format)
 
 
 @main.command("profile")
-@click.option("--output", type=click.Path(path_type=Path, dir_okay=False), help="Write profile JSON to a file.")
-@click.option("--json", "as_json", is_flag=True, help="Print JSON.")
-def make_profile(output: Path | None, as_json: bool) -> None:
+@click.option("--file", "output_path", type=click.Path(path_type=Path, dir_okay=False),
+              help="Write profile JSON to a file.")
+@_output_option
+def make_profile(output_path: Path | None, output_format: str) -> None:
     """Show or export your saved choices."""
-    _banner(as_json)
+    _banner(output_format)
     service = TweaksService()
     data = _call(service._require_preferences)
-    if output is not None:
+    if output_path is not None:
         def write() -> dict:
-            output.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            return {"output_path": str(output), **data}
+            output_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return {"output_path": str(output_path), **data}
         data = _call(write)
-    _show(data, as_json)
+    _show(data, output_format)
 
 
 @main.group()
@@ -370,21 +486,21 @@ def backups() -> None:
 
 
 @backups.command("list")
-@click.option("--json", "as_json", is_flag=True)
-def list_backups(as_json: bool) -> None:
-    _banner(as_json)
-    _show(_call(lambda: TweaksService().list_backups()), as_json)
+@_output_option
+def list_backups(output_format: str) -> None:
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_backups()), output_format)
 
 
 @backups.command("restore")
 @click.argument("path", type=click.Path(path_type=Path, file_okay=False))
 @click.option("--yes", is_flag=True, help="Confirm without prompting.")
-@click.option("--json", "as_json", is_flag=True)
-def restore(path: Path, yes: bool, as_json: bool) -> None:
-    _banner(as_json)
-    _confirm(yes, as_json, "Restore the registry values in this backup?")
+@_output_option
+def restore(path: Path, yes: bool, output_format: str) -> None:
+    _banner(output_format)
+    _confirm(yes, output_format, "Restore the registry values in this backup?")
     _require_admin()
-    _show(_call(lambda: TweaksService().restore(path)), as_json)
+    _show(_call(lambda: TweaksService().restore(path)), output_format)
 
 
 @main.group()
@@ -395,10 +511,10 @@ def appx() -> None:
 @appx.command("list")
 @click.option("--category", type=click.Choice(("all", "recommended", "candidate", "selected", "protected", "other")),
               default="all", show_default=True)
-@click.option("--json", "as_json", is_flag=True)
-def list_appx(category: str, as_json: bool) -> None:
-    _banner(as_json)
-    _show(_call(lambda: TweaksService().list_appx(category)), as_json)
+@_output_option
+def list_appx(category: str, output_format: str) -> None:
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_appx(category)), output_format)
 
 
 if __name__ == "__main__":
