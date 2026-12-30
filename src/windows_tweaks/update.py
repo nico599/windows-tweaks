@@ -277,9 +277,20 @@ def _replace_package_from_temp(temp_dir: Path) -> None:
     if src_pkg.exists():
         shutil.copytree(src_pkg, dst_pkg, dirs_exist_ok=True)
 
-    # Also copy config and docs if they exist in the temp clone
-    for item in ["config", "docs"]:
-        src_item = temp_dir / item
-        dst_item = Path(__file__).parent.parent.parent / item
-        if src_item.exists() and not dst_item.exists():
-            shutil.copytree(src_item, dst_item, dirs_exist_ok=True)
+    # Refresh bundled defaults, but do not overwrite arbitrary custom configs.
+    workspace_root = Path(__file__).parent.parent.parent
+    _refresh_bundled_config(temp_dir, workspace_root)
+
+    src_docs = temp_dir / "docs"
+    dst_docs = workspace_root / "docs"
+    if src_docs.exists() and not dst_docs.exists():
+        shutil.copytree(src_docs, dst_docs)
+
+
+def _refresh_bundled_config(temp_dir: Path, workspace_root: Path) -> None:
+    """Refresh the bundled tweaks.yaml while preserving custom config files."""
+    src_config = temp_dir / "config" / "tweaks.yaml"
+    dst_config = workspace_root / "config" / "tweaks.yaml"
+    if src_config.exists():
+        dst_config.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_config, dst_config)

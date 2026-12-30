@@ -189,6 +189,27 @@ def test_remove_tree_clears_read_only_attributes(tmp_path):
     assert not target.exists()
 
 
+def test_replace_package_refreshes_bundled_config(tmp_path):
+    temp_dir = tmp_path / "clone"
+    src_pkg = temp_dir / "src" / "windows_tweaks"
+    src_pkg.mkdir(parents=True)
+    (src_pkg / "__init__.py").write_text("")
+    src_config = temp_dir / "config"
+    src_config.mkdir()
+    (src_config / "tweaks.yaml").write_text("tweaks: []\n")
+
+    workspace_root = tmp_path / "workspace"
+    dst_config = workspace_root / "config"
+    dst_config.mkdir(parents=True)
+    (dst_config / "tweaks.yaml").write_text("tweaks:\n  - old\n")
+
+    from windows_tweaks.update import _refresh_bundled_config
+
+    _refresh_bundled_config(temp_dir, workspace_root)
+
+    assert (dst_config / "tweaks.yaml").read_text() == "tweaks: []\n"
+
+
 def test_check_for_updates_handles_errors():
     """Test check_for_updates gracefully handles errors."""
     with mock.patch("windows_tweaks.update.get_remote_url", return_value="https://example.com"):
