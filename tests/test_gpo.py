@@ -241,6 +241,16 @@ def test_apply_settings_uses_one_powershell_call():
     assert "foreach ($setting" in script
 
 
+def test_powershell_available_does_not_require_windows_only_flags():
+    gpo = GroupPolicy(use_powershell=True)
+
+    with patch("windows_tweaks.core.gpo.subprocess.run") as run:
+        run.return_value = MagicMock(returncode=0, stdout="GroupPolicy")
+        assert gpo._powershell_available() is True
+
+    assert "creationflags" not in run.call_args.kwargs
+
+
 def test_modify_setting_no_admin():
     """Test modify_setting raises error without admin."""
     gpo = GroupPolicy(use_powershell=True)
