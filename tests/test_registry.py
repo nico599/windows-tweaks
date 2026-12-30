@@ -178,6 +178,14 @@ class TestRegistrySetValue:
         assert result is True
         assert mock_winreg.CreateKeyEx.call_count == 1
 
+    def test_set_value_rejects_out_of_range_dword(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg.last_error = 0
+
+        with pytest.raises(ValueError, match="REG_DWORD"):
+            reg._set_value(0x1234, "Value", 0x1_0000_0000, REG_DWORD)
+
     def test_set_value_reports_reopen_failure(self):
         reg = object.__new__(Registry)
         reg.hive = HKEY_LOCAL_MACHINE

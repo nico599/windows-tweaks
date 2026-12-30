@@ -182,6 +182,9 @@ class Registry:
             if vtype != REG_QWORD:
                 vtype = REG_DWORD
 
+        if vtype == REG_DWORD and not 0 <= data <= 0xFFFFFFFF:
+            raise ValueError("REG_DWORD value is outside 0..4294967295")
+
         if vtype == REG_DWORD:
             encoded = ctypes.c_ulong(data)
             value = ctypes.byref(encoded)

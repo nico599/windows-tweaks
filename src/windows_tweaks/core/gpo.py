@@ -504,17 +504,24 @@ if ($null -eq $gpo) {{
     $gpo = New-GPO -Name 'Win11Hardening-Local'
 }}
 foreach ($setting in $settings) {{
-    Set-GPRegistryValue -Name 'Win11Hardening-Local' `
-        -Key $setting.Path `
-        -ValueName $setting.Name `
-        -Type $setting.Type `
-        -Value $setting.Value
+    try {{
+Set-GPRegistryValue -Name 'Win11Hardening-Local' `
+    -Key $setting.Path `
+    -ValueName $setting.Name `
+    -Type $setting.Type `
+    -Value $setting.Value `
+    -ErrorAction Stop
+    }} catch {{
+Write-Error ("GPO setting failed: " + $setting.Name + " at " + $setting.Path + ": " + $_.Exception.Message)
+exit 1
+    }}
 }}
 """
         try:
             self._run_powershell(script, timeout=120)
             return True
-        except PolicyError:
+        except PolicyError as exc:
+            print(f"[GPO] {exc}")
             return False
 
     def apply_policy(self, gpo_id: int) -> bool:

@@ -121,7 +121,7 @@ tweaks:
     type: REG_DWORD
   - name: PeriodInNanoSeconds
     value: 18446744073709551615
-    type: REG_DWORD
+    type: REG_QWORD
 - id: privacy_teams_autostart
   description: Disable Microsoft Teams auto-start
   category: privacy
