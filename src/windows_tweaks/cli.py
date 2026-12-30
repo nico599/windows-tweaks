@@ -5,12 +5,33 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 from typing import Any, Callable
 
 import click
 
-from .service import PREFERENCE_QUESTIONS, PREFERENCES, TweaksService
+from .service import PREFERENCE_QUESTIONS, PREFERENCES, REGISTRY_TYPES, TweaksService
+
+
+def _version() -> str:
+    try:
+        release = distribution_version("windows-tweaks")
+    except PackageNotFoundError:
+        release = "0.2.0"
+    return f"{release} ({os.environ.get('WT_ENV', 'dev')})"
+
+
+def _banner(as_json: bool) -> None:
+    if not as_json:
+        click.echo("+--------------------+\n|   WINDOWS TWEAKS   |\n+--------------------+")
+        click.echo(f"Version {_version()}\n")
+
+
+def _show_version(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+    if value and not ctx.resilient_parsing:
+        click.echo(f"wintweaks, version {_version()}")
+        ctx.exit()
 
 
 def _call(operation: Callable[[], Any]) -> Any:
@@ -48,15 +69,22 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
         click.echo(json.dumps(data, ensure_ascii=False, indent=2))
         return
     for key, value in data.items():
+        if key == "skipped_disabled" and not value:
+            continue
+        if key == "skipped_disabled":
+            click.echo(f"{indent}Disabled registry tweaks skipped: {', '.join(value)}")
+            continue
         if isinstance(value, dict):
             click.echo(f"{indent}{key}:")
             _show(value, False, indent + "  ")
+        elif key == "backup_path" and value is None:
+            click.echo(f"{indent}{key}: (none; no registry backup was created)")
         elif not isinstance(value, list):
             click.echo(f"{indent}{key}: {_text(value)}")
         elif not value:
             click.echo(f"{indent}{key}: (none)")
         elif all(isinstance(item, dict) for item in value):
-            columns = [name for name in ("id", "name", "description", "classification", "protected_by",
+            columns = [name for name in ("id", "name", "description", "classification", "selected_for_apply", "protected_by",
                                          "selected_for_removal", "status", "error", "path", "complete")
                        if any(name in item for item in value)]
             rows = [[_text(item.get(column)) for column in columns] for item in value]
@@ -66,9 +94,29 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
             click.echo(indent + "  " + "  ".join(column.ljust(widths[index]) for index, column in enumerate(columns)))
             for item, row in zip(value, rows):
                 click.echo(indent + "  " + "  ".join(text.ljust(widths[index]) for index, text in enumerate(row)))
+                if "hive" in item and "subkey" in item:
+                    click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
+                if key == "packages":
+                    for field in ("family", "package_full_name", "publisher", "publisher_id", "version",
+                                  "architecture", "install_location", "package_status", "is_framework",
+                                  "is_resource_package", "is_bundle", "is_development_mode", "is_partially_staged",
+                                  "manifest_display_name", "manifest_description", "manifest_logo",
+                                  "applications", "dependencies", "manifest_error"):
+                        if field in item and (field != "manifest_error" or item[field]):
+                            text = _text(item[field]) if item[field] is not None else "(not reported)"
+                            click.echo(f"{indent}    {field}: {text}")
                 for detail in item.get("values", []):
-                    current = _text(detail["current"]) if detail["exists"] else "(not set)"
-                    click.echo(f"{indent}    {detail['name']}: {current} -> {_text(detail['desired'])}")
+                    name = detail["name"] or "(Default)"
+                    if "exists" in detail:
+                        kinds = {number: name for name, number in REGISTRY_TYPES.items()}
+                        current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
+                        desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
+                        current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
+                        click.echo(f"{indent}      {name}: {current} -> {_text(detail['desired'])} "
+                                   f"({desired_type}) [{detail['status']}]")
+                    else:
+                        error = f": {detail['error']}" if "error" in detail else ""
+                        click.echo(f"{indent}      {name}: {detail['status']}{error}")
         else:
             click.echo(f"{indent}{key}:")
             for item in value:
@@ -78,7 +126,8 @@ def _show(data: dict, as_json: bool, indent: str = "") -> None:
 def _finish(data: dict, as_json: bool) -> None:
     _show(data, as_json)
     sections = [data] + [value for value in data.values() if isinstance(value, dict)]
-    if any(item.get("status") == "failed" for section in sections for item in section.get("results", [])):
+    if (any(item.get("status") == "failed" for section in sections for item in section.get("results", []))
+        or any(item.get("manifest_error") for section in sections for item in section.get("packages", []))):
         raise click.exceptions.Exit(1)
 
 
@@ -92,17 +141,19 @@ def _require_admin() -> None:
             raise click.ClickException("Run in an elevated terminal; HKCU refers to that terminal's account.")
 
 
-def _confirm(yes: bool, as_json: bool, message: str) -> None:
+def _confirm(yes: bool, as_json: bool, message: str, flag: str = "--yes") -> None:
     if not yes and as_json:
-        raise click.UsageError("--json requires --yes for this operation")
+        raise click.UsageError(f"--json requires {flag} for this operation")
     if not yes:
         click.confirm(message, abort=True)
 
 
 def _setup_interactive(service: TweaksService) -> dict:
     previous = _call(service.preferences)
-    click.echo("First choose what you use. No settings or apps are selected automatically.")
-    click.echo("Answering no does not select anything for change or removal.")
+    click.echo("These answers help protect features you use and determine which registry, service")
+    click.echo("and AppX changes are offered for review. They do not guarantee a change is safe.")
+    click.echo("No changes are selected automatically; review each one before applying.")
+    click.echo("You can review or modify your choices later with 'wintweaks setup'.\n")
     preferences = {}
     for key, question in PREFERENCE_QUESTIONS.items():
         default = previous["preferences"][key] if previous else PREFERENCES[key]
@@ -152,8 +203,8 @@ def _setup_interactive(service: TweaksService) -> dict:
                 selected_apps.extend(package["name"] for package in recommended
                                      if package["name"].casefold() not in selected_names)
         else:
-            click.echo("No installed apps match the removal recommendations.")
-        if click.confirm("Review known installed apps individually?", default=False):
+            click.echo("No unprotected installed apps match the removal recommendations.")
+        if click.confirm("Review matching installed apps one by one?", default=False):
             for package in installed:
                 if package["classification"] not in ("recommended", "candidate"):
                     continue
@@ -167,20 +218,17 @@ def _setup_interactive(service: TweaksService) -> dict:
 
     choices = _call(lambda: service.profile(preferences, selected_tweaks, selected_apps))
     click.echo("\nReview your choices:")
-    _show(choices, False)
+    for key, question in PREFERENCE_QUESTIONS.items():
+        click.echo(f"  {question} {'Yes' if preferences[key] else 'No'}")
+    _show({"Registry changes selected": selected_tweaks, "Apps selected for removal": selected_apps}, False)
+    if not selected_tweaks and not selected_apps:
+        click.echo("No changes are selected.")
     click.confirm("Save these choices? No changes will be made yet.", default=False, abort=True)
     _call(lambda: service.save_preferences(choices))
     click.echo("Preferences saved. No registry settings or apps were changed.")
+    if not selected_tweaks and not selected_apps:
+        click.echo("Run 'wintweaks setup' again to select changes.")
     return choices
-
-
-def _ensure_setup(service: TweaksService, as_json: bool) -> bool:
-    if _call(service.preferences) is not None:
-        return False
-    if as_json or not click.get_text_stream("stdin").isatty():
-        raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
-    _setup_interactive(service)
-    return True
 
 
 def _config_options(function: Callable) -> Callable:
@@ -191,10 +239,17 @@ def _config_options(function: Callable) -> Callable:
                         help="Use a custom tweak YAML file.")(function)
 
 
-@click.group()
-@click.version_option(version="0.2.0", prog_name="wintweaks")
-def main() -> None:
+@click.group(invoke_without_command=True)
+@click.option("--version", is_flag=True, is_eager=True, expose_value=False, callback=_show_version,
+              help="Show the version and exit.")
+@click.pass_context
+def main(ctx: click.Context) -> None:
     """Inspect and change Windows registry settings and AppX packages."""
+    if ctx.invoked_subcommand is None:
+        _banner(False)
+        click.echo(ctx.get_help())
+    elif ctx.invoked_subcommand != "setup" and _call(lambda: TweaksService().preferences()) is None:
+        raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
 
 
 @main.command()
@@ -204,6 +259,7 @@ def main() -> None:
 @click.option("--json", "as_json", is_flag=True, help="Print saved choices as JSON (requires --from).")
 def setup(config: Path | None, input_path: Path | None, as_json: bool) -> None:
     """Choose what you use and explicitly select any changes."""
+    _banner(as_json)
     service = TweaksService(config)
     if input_path is None:
         if as_json:
@@ -218,24 +274,31 @@ def setup(config: Path | None, input_path: Path | None, as_json: bool) -> None:
 
 @main.command()
 @_config_options
-def query(config: Path | None, profile: Path | None, as_json: bool) -> None:
-    """Preview selected registry and AppX changes."""
+@click.option("--reg", "all_registry", is_flag=True, help="Inspect all enabled registry tweaks.")
+@click.option("--appx", "all_appx", is_flag=True, help="Inspect all installed AppX packages and manifests.")
+def query(config: Path | None, profile: Path | None, as_json: bool, all_registry: bool,
+          all_appx: bool) -> None:
+    """Preview selected changes, or inspect registry tweaks and installed apps."""
+    _banner(as_json)
+    if all_registry and profile is not None:
+        raise click.UsageError("--reg cannot be combined with --profile")
+    if all_appx and not all_registry and profile is not None:
+        raise click.UsageError("--appx cannot be combined with --profile")
     service = TweaksService(config)
-    _ensure_setup(service, as_json)
-    _finish(_call(lambda: service.query(_selection(profile))), as_json)
+    if all_registry and not as_json:
+        click.echo("Read-only inspection: pending means different from the configured value,")
+        click.echo("not that it is selected for apply. Protected and unselected tweaks will not be applied.")
+    _finish(_call(lambda: service.query(_selection(profile), all_registry=all_registry, all_appx=all_appx)), as_json)
 
 
 @main.command()
 @_config_options
 @click.option("--dry-run", is_flag=True, help="Query without writing or creating a backup.")
-@click.option("--yes", is_flag=True, help="Confirm without prompting.")
+@click.option("--execute", "--yes", "--y", "yes", is_flag=True, help="Confirm without prompting.")
 def apply(config: Path | None, profile: Path | None, as_json: bool, dry_run: bool, yes: bool) -> None:
     """Apply selected registry and AppX changes."""
+    _banner(as_json)
     service = TweaksService(config)
-    just_configured = _ensure_setup(service, as_json)
-    if just_configured and not dry_run:
-        click.echo("Review your choices, then rerun apply to make changes.")
-        raise click.exceptions.Exit(2)
     selected = _call(lambda: _selection(profile))
     preview = _call(lambda: service.query(selected))
     if dry_run:
@@ -244,12 +307,26 @@ def apply(config: Path | None, profile: Path | None, as_json: bool, dry_run: boo
     if any(item["status"] == "failed" for section in preview.values() for item in section["results"]):
         _finish(preview, as_json)
         return
+    if not any(section["results"] for section in preview.values()):
+        if as_json:
+            _finish({**preview, "dry_run": False}, True)
+        else:
+            disabled = preview["registry"]["skipped_disabled"]
+            if disabled:
+                click.echo(f"No applicable changes. Disabled registry tweaks: {', '.join(disabled)}.")
+            else:
+                click.echo("No changes are selected. Run 'wintweaks setup' to select changes.")
+                click.echo("To inspect configured registry values without selecting them, run 'wintweaks query --reg'.")
+            click.echo("No changes were made.")
+        return
     if not as_json:
+        click.echo("Proposed changes (nothing has been changed yet):")
         _show(preview, False)
+        click.echo("Selected registry values are backed up before writes. AppX apps and data are not backed up.")
     message = "Apply these changes?"
     if any(item["status"] == "pending" for item in preview["appx"]["results"]):
         message = "Apply these changes? AppX removal affects all users and is not backed up"
-    _confirm(yes, as_json, message)
+    _confirm(yes, as_json, message, "--execute (or --yes/--y)")
     _require_admin()
     _finish(_call(lambda: service.apply(selected, expected=preview)), as_json)
 
@@ -259,8 +336,8 @@ def apply(config: Path | None, profile: Path | None, as_json: bool, dry_run: boo
 @click.option("--json", "as_json", is_flag=True, help="Print JSON.")
 def make_profile(output: Path | None, as_json: bool) -> None:
     """Show or export your saved choices."""
+    _banner(as_json)
     service = TweaksService()
-    _ensure_setup(service, as_json)
     data = _call(service._require_preferences)
     if output is not None:
         def write() -> dict:
@@ -278,6 +355,7 @@ def backups() -> None:
 @backups.command("list")
 @click.option("--json", "as_json", is_flag=True)
 def list_backups(as_json: bool) -> None:
+    _banner(as_json)
     _show(_call(lambda: TweaksService().list_backups()), as_json)
 
 
@@ -286,6 +364,7 @@ def list_backups(as_json: bool) -> None:
 @click.option("--yes", is_flag=True, help="Confirm without prompting.")
 @click.option("--json", "as_json", is_flag=True)
 def restore(path: Path, yes: bool, as_json: bool) -> None:
+    _banner(as_json)
     _confirm(yes, as_json, "Restore the registry values in this backup?")
     _require_admin()
     _show(_call(lambda: TweaksService().restore(path)), as_json)
@@ -301,6 +380,7 @@ def appx() -> None:
               default="all", show_default=True)
 @click.option("--json", "as_json", is_flag=True)
 def list_appx(category: str, as_json: bool) -> None:
+    _banner(as_json)
     _show(_call(lambda: TweaksService().list_appx(category)), as_json)
 
 

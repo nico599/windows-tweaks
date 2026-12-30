@@ -118,7 +118,38 @@ def test_apply_surfaces_item_failure_with_backup(service, registry):
     registry.write_error = "access denied"
     result = service.apply()
     assert result["registry"]["backup_path"]
-    assert result["registry"]["results"] == [{"id": "test", "status": "failed", "error": "access denied"}]
+    item = result["registry"]["results"][0]
+    assert item["status"] == "failed" and item["error"] == "access denied"
+    assert item["values"] == [{"name": "Existing", "status": "failed", "error": "access denied"},
+                              {"name": "New", "status": "skipped"}]
+    assert result["registry"]["summary"]["failed"] == 1
+    assert result["registry"]["summary"]["skipped"] == 1
+
+
+def test_query_reports_failed_and_unread_values(service, registry):
+    registry.read_error = "access denied"
+    result = service.query()["registry"]
+    assert result["results"][0]["values"] == [
+        {"name": "Existing", "status": "failed", "error": "access denied"},
+        {"name": "New", "status": "skipped"},
+    ]
+    assert result["summary"]["values_attempted"] == 1
+    assert result["summary"]["failed"] == 1 and result["summary"]["skipped"] == 1
+
+
+def test_apply_reports_values_written_before_failure(service, registry, monkeypatch):
+    write = registry.write
+
+    def fail_second(hive, subkey, name, data, kind):
+        if name == "New":
+            raise OSError("access denied")
+        write(hive, subkey, name, data, kind)
+
+    monkeypatch.setattr(registry, "write", fail_second)
+    result = service.apply()["registry"]
+    assert result["backup_path"]
+    assert [value["status"] for value in result["results"][0]["values"]] == ["applied", "failed"]
+    assert result["summary"]["applied"] == 1 and result["summary"]["failed"] == 1
 
 
 def test_selected_ids_and_profile_preferences(service):
@@ -172,8 +203,21 @@ def test_combined_query_apply_and_rerun(config, registry, tmp_path, monkeypatch)
     backend.packages = [item for item in backend.packages if item["name"].casefold() != "microsoft.bingnews"]
     rerun = service.apply()
     assert rerun["registry"]["results"][0]["status"] == "already_set"
+    assert rerun["registry"]["backup_path"]
     assert rerun["appx"]["results"] == [{"name": "Microsoft.BingNews", "status": "absent"}]
     assert backend.removed == ["Microsoft.BingNews"]
+
+
+def test_appx_only_apply_has_no_registry_backup(config, registry, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    backend = FakeAppx()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile(selected_appx_names=["Microsoft.BingNews"]))
+    result = service.apply()
+    assert result["registry"]["backup_path"] is None
+    assert not result["appx"]["backup_available"]
+    assert result["appx"]["results"][0]["status"] == "removed"
+    assert not registry.writes
 
 
 def test_changed_preview_aborts_before_mutations(config, registry, tmp_path, monkeypatch):
@@ -213,6 +257,8 @@ def test_new_appx_protection_blocks_all_changes(config, registry, tmp_path, monk
     result = service.apply()
     assert result["appx"]["results"][0]["status"] == "failed"
     assert result["registry"]["results"][0]["status"] == "skipped"
+    assert result["registry"]["summary"]["values_attempted"] == 2
+    assert result["registry"]["summary"]["skipped"] == 2
     assert not registry.writes and not backend.removed
     assert service.list_backups()["backups"] == []
 
@@ -294,7 +340,35 @@ def test_appx_powershell_uses_exact_escaped_name_and_surfaces_errors():
         assert "-ErrorAction Stop" in command
 
 
-@pytest.mark.parametrize("output", ["not json", '[{"Name": "Good"}, 1]', '[{"Name": ""}]'])
+def test_appx_inspection_parses_package_and_manifest_metadata():
+    output = json.dumps([
+        {"Name": "Example.App", "PackageFullName": "Example.App_1", "PackageFamilyName": "Example_family",
+         "Publisher": "Example", "PublisherId": "publisher", "Version": "1.0", "Architecture": "X64",
+         "InstallLocation": "C:\\Apps\\Example", "Status": "Ok", "IsFramework": False,
+         "ManifestDisplayName": "Example", "ManifestDescription": "Description", "ManifestLogo": "logo.png",
+         "Applications": [{"id": "App"}], "Dependencies": [{"name": "Framework"}]},
+        {"Name": "Example.Failed", "ManifestError": "Access denied"},
+    ])
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, output, "")
+        packages = Appx().list(include_manifest=True)
+        command = run.call_args.args[0][-1]
+    assert "Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop" in command
+    assert packages[0]["package_full_name"] == "Example.App_1"
+    assert packages[0]["family"] == "Example_family" and packages[0]["is_framework"] is False
+    assert packages[0]["applications"] == [{"id": "App"}]
+    assert packages[0]["dependencies"] == [{"name": "Framework"}]
+    assert packages[1]["manifest_error"] == "Access denied"
+
+
+def test_appx_inspection_rejects_malformed_manifest_data():
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, '[{"Name":"Example.App","Applications":{}}]', "")
+        with pytest.raises(ValueError, match="malformed manifest"):
+            Appx().list(include_manifest=True)
+
+
+@pytest.mark.parametrize("output", ["", "not json", '[{"Name": "Good"}, 1]', '[{"Name": ""}]'])
 def test_appx_rejects_malformed_powershell_data(output):
     with patch("windows_tweaks.windows.subprocess.run") as run:
         run.return_value = subprocess.CompletedProcess([], 0, output, "")

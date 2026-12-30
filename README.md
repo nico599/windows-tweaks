@@ -26,13 +26,16 @@ change. You can review individual registry tweaks, query installed AppX
 packages, and select optional recommendations or individual apps. Setup shows
 the selected items and asks before saving; it does not apply or remove them.
 
-The CLI starts setup when an interactive query or change needs choices and none
-exist. If setup is started from a change command, the command exits without
-making changes; rerun it after reviewing your choices. Read-only `appx list`
-and backup restoration remain available without setup. Run `wintweaks setup`
-again to change preferences or clear prior selections. Choices are stored in
+Setup is required before any other command, including AppX listing and backup
+restoration. `wintweaks --help` and `wintweaks --version` remain available
+without setup. Run `wintweaks setup` again to change preferences or clear
+prior selections. Choices are stored in
 `~/.config/windows-tweaks/refactor/preferences.json`, or in `WT_STATE_DIR`
 when set.
+
+The banner and `--version` display an environment label, which defaults to
+`dev`. Set `WT_ENV` to another label when running in a different environment;
+the label does not change behavior or automatically detect the Git branch.
 
 For automation, `wintweaks setup --from choices.json --json` validates and
 saves a complete, explicitly supplied choices document. Its shape is:
@@ -64,9 +67,12 @@ in setup. Nothing is selected by default.
 
 ```powershell
 wintweaks query
+wintweaks query --reg
+wintweaks query --appx
+wintweaks query --reg --appx --json
 wintweaks apply --dry-run --json
 wintweaks apply
-wintweaks apply --yes --json
+wintweaks apply --execute --json
 wintweaks profile --output profile.json
 
 # Inspect and restore a backup.
@@ -75,9 +81,23 @@ wintweaks backups restore "PATH-TO-BACKUP"
 ```
 
 `query` and `apply --dry-run` preview both kinds of change without writing.
+`query --reg` instead reads every enabled registry tweak, including
+unselected and preference-protected tweaks, and shows each key, current and
+configured value, and status. `pending` in this inspection means a value differs;
+it does not select or authorize a change. Disabled tweaks are listed as skipped
+and are not read. Summaries count checked values by status and selected AppX
+packages by outcome; `appx list` counts the returned packages. The JSON result
+marks selection and protections per tweak.
+`query --appx` inspects all installed AppX packages, including protected and
+unselected packages, and displays package and manifest metadata. Manifest
+errors are reported per package and result in a nonzero exit code. Use both
+flags together to inspect both. AppX inventory and manifests for other users
+may require an elevated terminal.
 `apply` shows the preview and asks for confirmation, then backs up registry
-values before applying registry changes and removing selected apps. Use `--yes`
-to confirm non-interactively; `--json` requires `--yes` for a real apply.
+values before applying registry changes and removing selected apps. If nothing
+is selected, it reports that no changes were made without asking for confirmation.
+Use `--execute`, `--yes`, or `--y` to confirm non-interactively; `--json`
+requires one of these flags when there are changes to apply.
 The JSON result has separate `registry` and `appx` sections. If the preview
 changes before apply, the operation stops and must be reviewed again.
 
@@ -99,7 +119,11 @@ missing values in a validated backup. If preflight or backup creation fails,
 no changes begin. If a registry write fails, app removal is skipped; registry
 changes can be partial and the backup is reported. AppX failures can also be
 partial. Already-correct registry values and absent selected apps are reported
-without treating them as failures. Dry runs do not create backups. Backups are stored under
+without treating them as failures. Apply reports individual registry values as
+applied, already set, failed, or skipped. Each apply with selected registry tweaks
+creates a backup, even if they are already set. A preview has no backup yet,
+and no registry backup is created when no registry tweaks are selected. AppX apps
+and data are never backed up. Backups are stored under
 `~/.config/windows-tweaks/refactor/backups`, or under `WT_STATE_DIR/backups`
 when that environment variable is set. Restore is not atomic, and newly
 created empty keys may remain. Group Policy may later override restored

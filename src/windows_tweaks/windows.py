@@ -53,16 +53,39 @@ class Appx:
         except subprocess.TimeoutExpired as exc:
             raise OSError("PowerShell timed out") from exc
 
-    def list(self) -> list[dict]:
+    def list(self, *, include_manifest: bool = False) -> list[dict]:
+        manifest = ""
+        if include_manifest:
+            manifest = (
+                "try { $m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
+                "$record['ManifestDisplayName']=[string]$m.Package.Properties.DisplayName; "
+                "$record['ManifestDescription']=[string]$m.Package.Properties.Description; "
+                "$record['ManifestLogo']=[string]$m.Package.Properties.Logo; "
+                "$record['Applications']=@($m.Package.Applications.Application | "
+                "Where-Object { $null -ne $_ } | ForEach-Object { "
+                "[ordered]@{ id=[string]$_.Id; executable=[string]$_.Executable; "
+                "entry_point=[string]$_.EntryPoint; start_page=[string]$_.StartPage } }); "
+                "$record['Dependencies']=@($m.Package.Dependencies.PackageDependency | "
+                "Where-Object { $null -ne $_ } | ForEach-Object { "
+                "[ordered]@{ name=[string]$_.Name; publisher=[string]$_.Publisher; "
+                "min_version=[string]$_.MinVersion } }) "
+                "} catch { $record['ManifestError']=[string]$_.Exception.Message }; "
+            )
         result = self._run(
-            "Get-AppxPackage -AllUsers -ErrorAction Stop | "
-            "Select-Object Name,PackageFamilyName,Publisher,Version,Architecture,InstallLocation | "
-            "ConvertTo-Json -Compress"
+            "$records=@(Get-AppxPackage -AllUsers -ErrorAction Stop | ForEach-Object { "
+            "$p=$_; $record=[ordered]@{ Name=[string]$p.Name; "
+            "PackageFamilyName=[string]$p.PackageFamilyName; PackageFullName=[string]$p.PackageFullName; "
+            "Publisher=[string]$p.Publisher; PublisherId=[string]$p.PublisherId; "
+            "Version=[string]$p.Version; Architecture=[string]$p.Architecture; "
+            "InstallLocation=[string]$p.InstallLocation; Status=[string]$p.Status; "
+            "IsFramework=$p.IsFramework; IsResourcePackage=$p.IsResourcePackage; IsBundle=$p.IsBundle; "
+            "IsDevelopmentMode=$p.IsDevelopmentMode; IsPartiallyStaged=$p.IsPartiallyStaged }; "
+            + manifest + "[pscustomobject]$record }); ConvertTo-Json -InputObject $records -Depth 8 -Compress"
         )
         if result.returncode:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
         if not result.stdout.strip():
-            return []
+            raise ValueError("PowerShell returned empty AppX data")
         try:
             items = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
@@ -74,13 +97,35 @@ class Appx:
             for item in items
         ):
             raise ValueError("PowerShell returned malformed AppX data")
-        return [
-            {"name": item["Name"], "family": str(item.get("PackageFamilyName") or ""),
-             "publisher": str(item.get("Publisher") or ""), "version": str(item.get("Version") or ""),
-             "architecture": str(item.get("Architecture") or ""),
-             "install_location": str(item.get("InstallLocation") or "")}
-            for item in items
-        ]
+        packages = []
+        fields = {
+            "family": "PackageFamilyName", "package_full_name": "PackageFullName",
+            "publisher": "Publisher", "publisher_id": "PublisherId", "version": "Version",
+            "architecture": "Architecture", "install_location": "InstallLocation", "package_status": "Status",
+        }
+        flags = {"is_framework": "IsFramework", "is_resource_package": "IsResourcePackage",
+                 "is_bundle": "IsBundle", "is_development_mode": "IsDevelopmentMode",
+                 "is_partially_staged": "IsPartiallyStaged"}
+        for item in items:
+            package = {"name": item["Name"],
+                       **{key: str(item.get(field) or "") for key, field in fields.items()},
+                       **{key: item.get(field) for key, field in flags.items()}}
+            if include_manifest:
+                if "ManifestError" in item:
+                    package["manifest_error"] = str(item["ManifestError"] or "Manifest query failed")
+                else:
+                    applications, dependencies = item.get("Applications"), item.get("Dependencies")
+                    if (not isinstance(applications, list) or not isinstance(dependencies, list)
+                        or not all(isinstance(entry, dict) for entry in applications + dependencies)):
+                        raise ValueError(f"PowerShell returned malformed manifest data for {item['Name']}")
+                    package.update({
+                        "manifest_display_name": str(item.get("ManifestDisplayName") or ""),
+                        "manifest_description": str(item.get("ManifestDescription") or ""),
+                        "manifest_logo": str(item.get("ManifestLogo") or ""),
+                        "applications": applications, "dependencies": dependencies,
+                    })
+            packages.append(package)
+        return packages
 
     def remove(self, name: str) -> None:
         quoted = name.replace("'", "''")

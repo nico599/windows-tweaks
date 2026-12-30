@@ -101,6 +101,23 @@ def _encode(data: Any) -> Any:
     return data
 
 
+def _registry_summary(results: list[dict], disabled: list[str]) -> dict:
+    values = [value for result in results for value in result["values"]]
+    return {
+        "tweaks_checked": len(results),
+        "values_attempted": sum(value["status"] != "skipped" or "exists" in value for value in values),
+        **{status: sum(value["status"] == status for value in values)
+           for status in ("already_set", "pending", "applied", "failed", "skipped")},
+        "disabled_tweaks_skipped": len(disabled),
+    }
+
+
+def _appx_summary(results: list[dict]) -> dict:
+    return {"selected_packages": len(results),
+            **{status: sum(item["status"] == status for item in results)
+               for status in ("pending", "absent", "removed", "failed", "skipped")}}
+
+
 def _decode(data: Any) -> Any:
     if isinstance(data, dict):
         if set(data) != {"encoding", "data"} or data["encoding"] != "base64":
@@ -331,36 +348,51 @@ class TweaksService:
             raise ValueError(f"Unknown tweak IDs: {', '.join(sorted(selected - known))}")
         return active, disabled
 
-    def query(self, selected_ids: list[str] | None = None) -> dict:
+    def query(self, selected_ids: list[str] | None = None, *,
+              all_registry: bool = False, all_appx: bool = False) -> dict:
         choices = self._require_preferences()
+        if all_registry and selected_ids is not None:
+            raise ValueError("A registry profile cannot be combined with all-registry inspection")
         if selected_ids is None:
             selected_ids = choices["selected_tweak_ids"]
-        tweaks, disabled = self._selected(selected_ids)
-        self._check_tweak_preferences(tweaks, choices["preferences"])
+        inspect_registry = all_registry or not all_appx
+        inspect_appx = all_appx or not all_registry
+        tweaks, disabled = self._selected(None if all_registry else selected_ids) if inspect_registry else ([], [])
+        if not all_registry:
+            self._check_tweak_preferences(tweaks, choices["preferences"])
         results = []
         for tweak in tweaks:
             values = []
+            result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
+            if all_registry:
+                result.update(selected_for_apply=tweak["id"] in selected_ids,
+                              protected_by=_protected_tweak(tweak, choices["preferences"]))
             try:
                 for value in tweak["values"]:
                     exists, current, kind = self.registry.read(
                         tweak["hive"], tweak["subkey"], value["name"]
                     )
                     desired_type = REGISTRY_TYPES[value.get("type", "REG_SZ")]
+                    current_encoded, desired_encoded = _encode(current), _encode(value["value"])
                     values.append({
                         "name": value["name"], "exists": exists,
-                        "current": _encode(current), "current_type": kind,
-                        "desired": _encode(value["value"]), "desired_type": desired_type,
+                        "current": current_encoded, "current_type": kind,
+                        "desired": desired_encoded, "desired_type": desired_type,
+                        "status": "already_set" if exists and current_encoded == desired_encoded
+                        and kind == desired_type else "pending",
                     })
-                status = "already_set" if all(
-                    item["exists"] and item["current"] == item["desired"]
-                    and item["current_type"] == item["desired_type"] for item in values
-                ) else "pending"
-                results.append({"id": tweak["id"], "status": status, "values": values})
+                status = "already_set" if all(item["status"] == "already_set" for item in values) else "pending"
+                result.update(status=status, values=values)
             except OSError as exc:
-                results.append({"id": tweak["id"], "status": "failed", "error": str(exc), "values": values})
+                values.append({"name": value["name"], "status": "failed", "error": str(exc)})
+                values.extend({"name": remaining["name"], "status": "skipped"}
+                              for remaining in tweak["values"][len(values):])
+                result.update(status="failed", error=str(exc), values=values)
+            results.append(result)
         apps = []
-        if choices["selected_appx_names"]:
-            packages = self.list_appx()["packages"]
+        packages = []
+        if inspect_appx and (choices["selected_appx_names"] or all_appx):
+            packages = self.list_appx(include_manifest=all_appx)["packages"]
             for name in choices["selected_appx_names"]:
                 matches = [item for item in packages if item["name"].casefold() == name.casefold()]
                 if not matches:
@@ -369,8 +401,21 @@ class TweaksService:
                     apps.append({"name": name, "status": "failed", "error": "Package is protected"})
                 else:
                     apps.append({"name": matches[0]["name"], "status": "pending"})
-        return {"registry": {"results": results, "skipped_disabled": disabled, "backup_path": None},
-                "appx": {"results": apps, "backup_available": False}}
+        output = {}
+        if inspect_registry:
+            output["registry"] = {"summary": _registry_summary(results, disabled), "results": results,
+                                  "skipped_disabled": disabled, "backup_path": None}
+        if all_appx:
+            output["appx"] = {"summary": {
+                                  **_appx_summary(apps), "packages_found": len(packages),
+                                  "manifest_errors": sum(bool(item.get("manifest_error")) for item in packages),
+                                  **{category: sum(item["classification"] == category for item in packages)
+                                     for category in ("recommended", "candidate", "protected", "other")},
+                              },
+                              "results": apps, "backup_available": False, "packages": packages}
+        elif inspect_appx:
+            output["appx"] = {"summary": _appx_summary(apps), "results": apps, "backup_available": False}
+        return output
 
     def _backup(self, tweaks: list[dict]) -> str:
         entries, seen = [], set()
@@ -412,25 +457,43 @@ class TweaksService:
                 for item in section["results"]:
                     if item["status"] == "pending":
                         item.update(status="skipped", error="Preflight failed")
+                        for value in item.get("values", []):
+                            if value["status"] == "pending":
+                                value["status"] = "skipped"
+            plan["registry"]["summary"] = _registry_summary(
+                plan["registry"]["results"], plan["registry"]["skipped_disabled"])
+            plan["appx"]["summary"] = _appx_summary(plan["appx"]["results"])
             return {**plan, "dry_run": False}
         tweaks, _ = self._selected([item["id"] for item in plan["registry"]["results"]])
         backup = self._backup(tweaks) if tweaks else None
         results = []
         for tweak in tweaks:
             changed = False
-            try:
-                for value in tweak["values"]:
+            values = []
+            result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
+            for value in tweak["values"]:
+                try:
                     exists, current, kind = self.registry.read(tweak["hive"], tweak["subkey"], value["name"])
                     desired_type = REGISTRY_TYPES[value.get("type", "REG_SZ")]
                     if not exists or current != value["value"] or kind != desired_type:
                         self.registry.write(tweak["hive"], tweak["subkey"], value["name"],
                                             value["value"], desired_type)
                         changed = True
-                results.append({"id": tweak["id"], "status": "applied" if changed else "already_set"})
-            except (OSError, ValueError, TypeError) as exc:
-                results.append({"id": tweak["id"], "status": "failed", "error": str(exc)})
+                        values.append({"name": value["name"], "status": "applied"})
+                    else:
+                        values.append({"name": value["name"], "status": "already_set"})
+                except (OSError, ValueError, TypeError) as exc:
+                    values.append({"name": value["name"], "status": "failed", "error": str(exc)})
+                    values.extend({"name": remaining["name"], "status": "skipped"}
+                                  for remaining in tweak["values"][len(values):])
+                    result.update(status="failed", error=str(exc), values=values)
+                    break
+            else:
+                result.update(status="applied" if changed else "already_set", values=values)
+            results.append(result)
         plan["registry"]["backup_path"] = backup
         plan["registry"]["results"] = results
+        plan["registry"]["summary"] = _registry_summary(results, plan["registry"]["skipped_disabled"])
         pending_apps = [item for item in plan["appx"]["results"] if item["status"] == "pending"]
         if any(item["status"] == "failed" for item in results):
             for item in pending_apps:
@@ -455,6 +518,7 @@ class TweaksService:
                             item["status"] = "removed"
                         except OSError as exc:
                             item.update(status="failed", error=str(exc))
+        plan["appx"]["summary"] = _appx_summary(plan["appx"]["results"])
         return {**plan, "dry_run": False}
 
     def list_backups(self) -> dict:
@@ -530,7 +594,8 @@ class TweaksService:
                     raise ValueError(f"AppX safe-removal pattern is too broad: {item['pattern']!r}")
         return recommendations, review
 
-    def list_appx(self, category: str = "all", preferences: dict[str, bool] | None = None) -> dict:
+    def list_appx(self, category: str = "all", preferences: dict[str, bool] | None = None,
+                  *, include_manifest: bool = False) -> dict:
         if category not in ("all", "recommended", "candidate", "protected", "other", "selected"):
             raise ValueError(f"Unknown AppX category: {category}")
         patterns = self._appx_protection()
@@ -540,7 +605,8 @@ class TweaksService:
                                   choices["preferences"] if choices else None)
         selected = {name.casefold() for name in choices["selected_appx_names"]} if choices else set()
         results = []
-        for package in self.appx.list():
+        packages = self.appx.list(include_manifest=True) if include_manifest else self.appx.list()
+        for package in packages:
             name = package["name"]
             system = any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)
             user = _user_protected_app(name, prefs)
@@ -558,4 +624,4 @@ class TweaksService:
                                                 and not user else candidate["description"] if candidate else name),
                                 "protected_by": "system" if system else "preference" if user else None,
                                 "selected_for_removal": name.casefold() in selected})
-        return {"packages": results}
+        return {"packages_found": len(results), "packages": results}

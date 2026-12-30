@@ -152,21 +152,28 @@ def test_interrupted_setup_does_not_save_partial_choices(config, registry, tmp_p
     assert instance.preferences() is None
 
 
-def test_automatic_first_run_setup_never_immediately_applies(config, registry, tmp_path, monkeypatch):
+def test_setup_explains_when_no_changes_are_selected(config, registry, tmp_path, monkeypatch):
+    backend = Packages()
+    backend.packages = []
+    instance = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
+    answers = "n\n" * 6 + "y\nn\ny\nn\ny\n"
+    result = CliRunner().invoke(cli.main, ["setup"], input=answers)
+    assert result.exit_code == 0, result.output
+    assert "No changes are selected" in result.output
+    assert "These answers" in result.output and "wintweaks setup" in result.output
+    assert "wintweaks setup" in result.output
+    assert "selected_tweak_ids:" not in result.output
+    assert not registry.writes and not backend.removed
+
+
+def test_first_run_apply_requires_setup_without_changes(config, registry, tmp_path, monkeypatch):
     instance = TweaksService(config, tmp_path / "state", registry=registry)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
-    original = cli.click.get_text_stream
-    class InteractiveInput:
-        def isatty(self):
-            return True
-    monkeypatch.setattr(cli.click, "get_text_stream",
-                        lambda name, *args, **kwargs: InteractiveInput() if name == "stdin"
-                        else original(name, *args, **kwargs))
-    answers = "\n" * len(PREFERENCES) + "y\ny\nn\ny\n"
-    result = CliRunner().invoke(cli.main, ["apply"], input=answers)
-    assert result.exit_code == 2, result.output
-    assert "rerun apply" in result.output
-    assert instance.preferences()["selected_tweak_ids"] == ["test"]
+    result = CliRunner().invoke(cli.main, ["apply"])
+    assert result.exit_code != 0
+    assert "wintweaks setup" in result.output
+    assert instance.preferences() is None
     assert not registry.writes
     assert instance.list_backups()["backups"] == []
 
