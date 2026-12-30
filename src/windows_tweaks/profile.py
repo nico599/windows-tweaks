@@ -22,6 +22,7 @@ class UserPreferences:
     use_windows_update: bool = True
     disable_all_telemetry: bool = False
     remove_bloatware: bool = True
+    domain_joined: bool = False
     aggressive_mode: bool = False
 
 
@@ -49,6 +50,7 @@ class GeneratedProfile:
                 "use_windows_update": self.preferences.use_windows_update,
                 "disable_all_telemetry": self.preferences.disable_all_telemetry,
                 "remove_bloatware": self.preferences.remove_bloatware,
+                "domain_joined": self.preferences.domain_joined,
                 "aggressive_mode": self.preferences.aggressive_mode,
             },
             "selected_tweak_ids": self.selected_tweak_ids,
@@ -61,14 +63,17 @@ class ProfileGenerator:
 
     # Mapping of preferences to tweak IDs
     TELEMETRY_TWEAKS = [
-        "privacy_telemetry_basic",
-        "privacy_telemetry_full_disable",
-        "privacy_insider_feedback",
+        "telemetry_disable_core",
+        "telemetry_insider_feedback",
         "privacy_edge_telemetry",
         "privacy_onedrive_backup",
         "privacy_tips_tricks",
         "privacy_store_telemetry",
         "privacy_update_telemetry",
+    ]
+
+    ONEDRIVE_TWEAKS = [
+        "privacy_onedrive_backup",
     ]
 
     COPILOT_TWEAKS = [
@@ -79,10 +84,6 @@ class ProfileGenerator:
 
     TEAMS_TWEAKS = [
         "privacy_teams_autostart",
-    ]
-
-    OFFICE_TWEAKS = [
-        "privacy_office_autoupdate",
     ]
 
     SEARCH_TWEAKS = [
@@ -106,6 +107,34 @@ class ProfileGenerator:
         "perf_update_autodownload",
     ]
 
+    AGGRESSIVE_SECURITY_TWEAKS = [
+        "security_no_autorun",
+        "security_no_drive_type_autorun",
+        "security_remote_assistance_help",
+        "security_solicited_remote_assistance",
+        "security_http_printing_disabled",
+        "security_no_web_services",
+        "security_msa_optional_disabled",
+        "security_appcompat_inventory",
+        "privacy_camera_access",
+        "privacy_autoplay_all_drives",
+    ]
+
+    DOMAIN_SECURITY_TWEAKS = [
+        "security_wdigest_disabled",
+        "security_kerberos_pkinit",
+        "security_kerberos_encryption_types",
+        "security_netlogon_sign_seal",
+        "security_netlogon_disable_pwd_change",
+        "security_netlogon_max_pwd_age",
+        "security_netlogon_strong_key",
+        "security_lanman_ws_signature",
+        "security_lanman_ws_no_plaintext",
+        "security_lanman_server_signature",
+        "security_restrict_anonymous_sam",
+        "security_restrict_anonymous",
+    ]
+
     def __init__(self):
         self.preferences = UserPreferences()
         self.selected_tweak_ids: List[str] = []
@@ -127,12 +156,18 @@ class ProfileGenerator:
         """
         # Start with all security tweaks (always enabled)
         self.selected_tweak_ids = list(self.SECURITY_TWEAKS)
+        self.excluded_tweak_ids = []
 
         # Telemetry settings
         if self.preferences.disable_all_telemetry:
             self.selected_tweak_ids.extend(self.TELEMETRY_TWEAKS)
         else:
-            self.selected_tweak_ids.append("privacy_telemetry_basic")
+            self.selected_tweak_ids.append("privacy_telemetry")
+
+        if not self.preferences.use_onedrive:
+            self.selected_tweak_ids.extend(self.ONEDRIVE_TWEAKS)
+        else:
+            self.excluded_tweak_ids.extend(self.ONEDRIVE_TWEAKS)
 
         # Copilot and related features
         if not self.preferences.use_copilot:
@@ -146,25 +181,24 @@ class ProfileGenerator:
         else:
             self.excluded_tweak_ids.extend(self.TEAMS_TWEAKS)
 
-        # Office 365
-        if not self.preferences.use_office_365:
-            self.selected_tweak_ids.extend(self.OFFICE_TWEAKS)
-        else:
-            self.excluded_tweak_ids.extend(self.OFFICE_TWEAKS)
-
         # Windows Search
         if not self.preferences.use_windows_search:
             self.selected_tweak_ids.extend(self.SEARCH_TWEAKS)
         else:
             self.excluded_tweak_ids.extend(self.SEARCH_TWEAKS)
 
-        # Bloatware removal
-        if self.preferences.remove_bloatware:
-            self.selected_tweak_ids.append("security_web_experience")
-
         # Performance tweaks
         if self.preferences.use_windows_update:
             self.selected_tweak_ids.append("perf_update_autodownload")
+
+        if self.preferences.domain_joined:
+            self.selected_tweak_ids.extend(self.DOMAIN_SECURITY_TWEAKS)
+
+        if self.preferences.aggressive_mode:
+            self.selected_tweak_ids.extend(self.AGGRESSIVE_SECURITY_TWEAKS)
+
+        self.selected_tweak_ids = list(dict.fromkeys(self.selected_tweak_ids))
+        self.excluded_tweak_ids = list(dict.fromkeys(self.excluded_tweak_ids))
 
         return GeneratedProfile(
             name=name,
@@ -190,6 +224,7 @@ class ProfileGenerator:
 
         # Use Copilot?
         click.echo("1. Do you use Windows Copilot?")
+        click.echo("   If no, Copilot, Widgets, and search suggestions are selected for disabling.")
         self.preferences.use_copilot = click.confirm("(Y/n)", default=True)
 
         # Use Teams?
@@ -198,37 +233,31 @@ class ProfileGenerator:
 
         # Use OneDrive?
         click.echo("\n3. Do you use OneDrive for file backup?")
+        click.echo("   If no, OneDrive folder backup and related telemetry settings are selected.")
         self.preferences.use_onedrive = click.confirm("(Y/n)", default=True)
 
-        # Use Office 365?
-        click.echo("\n4. Do you use Office 365 (Word, Excel, etc.)?")
-        self.preferences.use_office_365 = click.confirm("(Y/n)", default=True)
-
-        # Use Xbox?
-        click.echo("\n5. Do you use Xbox/Game Bar features?")
-        click.echo("   (We recommend keeping these for Game Mode support)")
-        self.preferences.use_xbox = click.confirm("(Y/n)", default=True)
-
         # Use Windows Search?
-        click.echo("\n6. Do you rely on Windows Search indexing?")
+        click.echo("\n4. Do you rely on Windows Search indexing?")
         self.preferences.use_windows_search = click.confirm("(Y/n)", default=False)
 
         # Use Windows Update?
-        click.echo("\n7. Do you want automatic Windows Update downloads?")
+        click.echo("\n5. Do you want automatic Windows Update downloads?")
         self.preferences.use_windows_update = click.confirm("(Y/n)", default=True)
 
-        # Disable all telemetry?
-        click.echo("\n8. Do you want to disable ALL telemetry (not just Basic/Security)?")
+        # Telemetry
+        click.echo("\n6. What telemetry level do you want?")
+        click.echo("   No: keep the standard Security/Basic diagnostic level.")
+        click.echo("   Yes: add the full-disable telemetry policy selections.")
         self.preferences.disable_all_telemetry = click.confirm("(Y/n)", default=False)
 
-        # Remove bloatware?
-        click.echo("\n9. Do you want to remove unnecessary bloatware?")
-        click.echo("   (Xbox/Game Bar will be preserved)")
-        self.preferences.remove_bloatware = click.confirm("(Y/n)", default=True)
+        click.echo("\n7. Is this PC joined to an Active Directory/domain environment?")
+        click.echo("    Choose no for a standalone or workgroup PC.")
+        self.preferences.domain_joined = click.confirm("(Y/n)", default=False)
 
         # Aggressive mode
-        click.echo("\n10. Enable aggressive hardening mode?")
-        click.echo("    This applies additional security measures that may impact compatibility.")
+        click.echo("\n8. Enable aggressive hardening?")
+        click.echo("    Adds restrictions that may affect remote access, printing, removable media,")
+        click.echo("    app compatibility, or camera/privacy features.")
         self.preferences.aggressive_mode = click.confirm("(Y/n)", default=False)
 
         # Generate profile

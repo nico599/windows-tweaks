@@ -1,5 +1,6 @@
 """Tests for the Windows Registry wrapper."""
 
+import ctypes
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -121,16 +122,18 @@ from windows_tweaks.core.registry import REG_DWORD, REG_SZ
 
 
 class TestRegistrySetValue:
-    @patch("ctypes.windll.kernel32.RegOpenKeyExW")
-    @patch("ctypes.windll.kernel32.RegSetValueExW")
-    def test_set_value_success(self, mock_set, mock_open):
-        mock_open.return_value = 0x1234
-        mock_set.return_value = True
+    def test_set_value_success(self):
+        reg = object.__new__(Registry)
+        reg._kernel32 = MagicMock()
+        reg._kernel32.RegSetValueExW.return_value = 0
 
-        reg = Registry()
         result = reg._set_value(0x1234, "Value1", 1, REG_DWORD)
 
         assert result is True
+        data_pointer = reg._kernel32.RegSetValueExW.call_args.args[4]
+        data_size = reg._kernel32.RegSetValueExW.call_args.args[5]
+        assert data_pointer._obj is not None
+        assert data_size == ctypes.sizeof(ctypes.c_ulong())
 
 
 class TestRegistryExists:

@@ -13,6 +13,7 @@ from windows_tweaks.update import (
     check_for_updates,
     get_current_branch,
     get_remote_url,
+    update,
 )
 
 
@@ -31,28 +32,30 @@ def test_get_current_branch_in_git_repo():
     assert result is not None or True  # May fail on non-git repos, that's OK
 
 
-def test_get_remote_url_returns_none_without_remote():
+def test_get_remote_url_returns_none_without_remote(tmp_path):
     """Test that get_remote_url returns None when no remote exists."""
-    # This should not raise
-    result = get_remote_url(Path.cwd())
+    (tmp_path / ".git").mkdir()
+    result = get_remote_url(tmp_path)
     assert result is None
 
 
-def test_check_for_updates_without_remote():
+def test_check_for_updates_without_remote(tmp_path):
     """Test check_for_updates returns early when no remote configured."""
-    status = check_for_updates()
+    (tmp_path / ".git").mkdir()
+    with mock.patch("windows_tweaks.update.get_remote_url", return_value=None):
+        status = check_for_updates()
     assert status["has_remote"] is False
 
 
-def test_check_for_updates_with_remote():
+def test_check_for_updates_with_remote(tmp_path):
     """Test check_for_updates works when a remote is configured."""
     # Set up a git repo with a remote for testing
     with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
          mock.patch("windows_tweaks.update.get_current_branch", return_value="dev"):
 
         # Create a fake repo structure
-        fake_repo = Path("/fake/repo")
-        fake_repo.mkdir(parents=True, exist_ok=True)
+        fake_repo = tmp_path / "repo"
+        fake_repo.mkdir()
         (fake_repo / ".git").mkdir()
 
         mock_root.return_value = fake_repo
@@ -74,13 +77,13 @@ def test_check_for_updates_with_remote():
             assert status["update_available"] is True
 
 
-def test_check_for_updates_up_to_date():
+def test_check_for_updates_up_to_date(tmp_path):
     """Test check_for_updates returns False when already up to date."""
     with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
          mock.patch("windows_tweaks.update.get_current_branch", return_value="dev"):
 
-        fake_repo = Path("/fake/repo")
-        fake_repo.mkdir(parents=True, exist_ok=True)
+        fake_repo = tmp_path / "repo"
+        fake_repo.mkdir()
         (fake_repo / ".git").mkdir()
 
         mock_root.return_value = fake_repo

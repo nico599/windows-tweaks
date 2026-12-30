@@ -16,12 +16,17 @@ class UpdateError(Exception):
 def _run_git_command(args: list[str]) -> subprocess.CompletedProcess:
     """Run a git command and return the result (raises on timeout)."""
     try:
+        kwargs = {
+            "capture_output": True,
+            "text": True,
+            "timeout": 120,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000
+
         result = subprocess.run(
             ["git"] + args,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000,
+            **kwargs,
         )
         if result.returncode != 0:
             raise UpdateError(f"Git command failed: {result.stderr.strip()}")
@@ -53,7 +58,7 @@ def _find_git_repo_root() -> Path:
 def get_remote_url(repo_root: Path) -> Optional[str]:
     """Get the remote origin URL for the repo."""
     try:
-        result = _run_git_command(["remote", "get-url", "origin"])
+        result = _run_git_command(["-C", str(repo_root), "remote", "get-url", "origin"])
         return result.stdout.strip()
     except Exception:
         return None
@@ -88,15 +93,15 @@ def check_for_updates(branch: str = "dev") -> dict:
     # Get local commit hash
     try:
         result["local_commit"] = _get_commit_hash(repo_root, "HEAD")
-    except UpdateError:
+    except Exception:
         result["error"] = "Failed to get local commit hash"
         return result
 
     # Get remote commit hash
-    remote_ref = f"origin/{current_branch}" if current_branch else "origin/main"
+    remote_ref = f"origin/{branch}"
     try:
         result["remote_commit"] = _get_commit_hash(repo_root, remote_ref)
-    except UpdateError:
+    except Exception:
         result["error"] = f"Failed to get remote commit for {remote_ref}"
         return result
 
@@ -121,13 +126,17 @@ def _clone_repo(branch: str) -> Path:
     """Clone the repository into a temporary location."""
     repo_root = _find_git_repo_root()
     temp_dir = repo_root / ".wintweaks_update_tmp"
+    remote_url = get_remote_url(repo_root)
+
+    if not remote_url:
+        raise UpdateError("No origin remote configured")
 
     # Clean up any previous temp directory
     if temp_dir.exists():
         shutil.rmtree(temp_dir)
 
     try:
-        _run_git_command(["clone", "--branch", branch, f"{repo_root}.git", str(temp_dir)])
+        _run_git_command(["clone", "--branch", branch, remote_url, str(temp_dir)])
         return temp_dir
     except UpdateError:
         if temp_dir.exists():
@@ -261,120 +270,3 @@ def _replace_package_from_temp(temp_dir: Path) -> None:
         dst_item = Path(__file__).parent.parent.parent / item
         if src_item.exists() and not dst_item.exists():
             shutil.copytree(src_item, dst_item, dirs_exist_ok=True)
-
-
-def update(branch: str = "dev") -> bool:
-    """Update the tool from a Git branch.
-
-    Args:
-        branch: The Git branch to update from (default: dev).
-
-    Returns:
-        True if the update was successful.
-
-    Raises:
-        UpdateError: If the update process fails.
-    """
-    print(f"Updating wintweaks from '{branch}' branch...")
-
-    # Check if git is available
-    try:
-        subprocess.run(
-            ["git", "--version"],
-            capture_output=True,
-            timeout=10,
-            creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000,
-        )
-    except FileNotFoundError:
-        raise UpdateError("Git is not installed on this system. Please install Git first.")
-
-    # Clone the repository
-    temp_dir = _clone_repo(branch)
-
-    try:
-        # Replace the package
-        _replace_package_from_temp(temp_dir)
-
-        print("Update complete! Restart wintweaks to use the new version.")
-        return True
-    finally:
-        # Clean up temp directory
-        if temp_dir.exists():
-            shutil.rmtree(temp_dir)
-
-
-def check_for_updates(branch: str = "dev") -> dict:
-    """Check if there are updates available for the current branch.
-
-    Returns:
-        Dictionary with update status information.
-    """
-    current_branch = get_current_branch()
-    repo_root = _find_git_repo_root()
-
-    result = {
-        "current_branch": current_branch,
-        "has_remote": False,
-        "remote_url": None,
-        "local_commit": None,
-        "remote_commit": None,
-        "update_available": False,
-    }
-
-    try:
-        # Check for remote
-        result["has_remote"], result["remote_url"] = _check_remote(repo_root)
-
-        if not result["has_remote"]:
-            return result
-
-        # Get local commit hash
-        result["local_commit"] = _get_commit_hash(repo_root, "HEAD")
-
-        # Get remote commit hash
-        remote_branch = f"origin/{current_branch}" if current_branch else "origin/main"
-        result["remote_commit"] = _get_commit_hash(repo_root, remote_branch)
-
-        # Compare commits
-        result["update_available"] = (
-            result["local_commit"] != result["remote_commit"]
-        )
-
-    except UpdateError as e:
-        result["error"] = str(e)
-
-    return result
-
-
-def _check_remote(repo_root: Path) -> tuple[bool, Optional[str]]:
-    """Check if a remote is configured and return its URL."""
-    try:
-        result = subprocess.run(
-            ["git", "remote", "get-url", "origin"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000,
-        )
-        if result.returncode == 0:
-            return True, result.stdout.strip()
-        return False, None
-    except Exception:
-        return False, None
-
-
-def _get_commit_hash(repo_root: Path, ref: str) -> Optional[str]:
-    """Get the commit hash for a reference."""
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", ref],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-        return None
-    except Exception:
-        return None
