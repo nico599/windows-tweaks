@@ -80,21 +80,21 @@ class Registry:
         value_name: str,
     ) -> Optional[RegistryValue]:
         """Query a registry value. Returns value or None if not found."""
-        size = 0
+        size = ctypes.wintypes.DWORD(0)
         # First call to get required size
-        if not self._kernel32.RegQueryValueExW(
+        if self._kernel32.RegQueryValueExW(
             key_handle,
             value_name.encode("utf-16-le"),
             None,
             None,
             None,
             ctypes.byref(size),
-        ):
+        ) != 0:
             return None
 
-        buffer = ctypes.create_unicode_buffer(size)
-        data_type = REG_NONE
-        actual_size = size
+        buffer = ctypes.create_unicode_buffer(size.value)
+        data_type = ctypes.wintypes.DWORD(REG_NONE)
+        actual_size = ctypes.wintypes.DWORD(size.value)
 
         if self._kernel32.RegQueryValueExW(
             key_handle,
@@ -103,8 +103,8 @@ class Registry:
             ctypes.byref(data_type),
             buffer,
             ctypes.byref(actual_size),
-        ):
-            return RegistryValue(value_name, buffer.value, data_type)
+        ) == 0:
+            return RegistryValue(value_name, buffer.value, data_type.value)
         return None
 
     def _query_subkeys(self, key_handle: int) -> List[RegistrySubkey]:

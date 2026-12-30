@@ -197,8 +197,6 @@ class GroupPolicy:
                 capture_output=True,
                 text=True,
                 timeout=timeout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
             )
             if result.returncode != 0:
                 raise PolicyError(
