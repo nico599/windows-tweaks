@@ -346,8 +346,8 @@ def load(profile_path: str):
     "-b",
     "--branch",
     type=click.Choice(["main", "dev"]),
-    default="dev",
-    help="Branch to update from (default: dev)",
+    default="main",
+    help="Branch to update from (default: main)",
 )
 @click.option(
     "-n",

@@ -51,7 +51,7 @@ def test_check_for_updates_with_remote(tmp_path):
     """Test check_for_updates works when a remote is configured."""
     # Set up a git repo with a remote for testing
     with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update.get_current_branch", return_value="dev"):
+         mock.patch("windows_tweaks.update.get_current_branch", return_value="main"):
 
         # Create a fake repo structure
         fake_repo = tmp_path / "repo"
@@ -69,7 +69,7 @@ def test_check_for_updates_with_remote(tmp_path):
                 subprocess.CompletedProcess([], 0, "789xyz012abc\n", ""),  # remote commit
             ]
 
-            status = check_for_updates("dev")
+            status = check_for_updates("main")
 
             assert status["has_remote"] is True
             assert status["local_commit"] == "abc123def456"
@@ -80,7 +80,7 @@ def test_check_for_updates_with_remote(tmp_path):
 def test_check_for_updates_up_to_date(tmp_path):
     """Test check_for_updates returns False when already up to date."""
     with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update.get_current_branch", return_value="dev"):
+         mock.patch("windows_tweaks.update.get_current_branch", return_value="main"):
 
         fake_repo = tmp_path / "repo"
         fake_repo.mkdir()
@@ -95,7 +95,7 @@ def test_check_for_updates_up_to_date(tmp_path):
                 subprocess.CompletedProcess([], 0, "abc123def456\n", ""),  # same as local
             ]
 
-            status = check_for_updates("dev")
+            status = check_for_updates("main")
             assert status["update_available"] is False
 
 
