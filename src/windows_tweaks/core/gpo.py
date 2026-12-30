@@ -12,6 +12,7 @@ This module provides Group Policy management capabilities using two approaches:
 import ctypes
 import ctypes.wintypes
 import json
+import os
 import shutil
 import subprocess
 import sys
