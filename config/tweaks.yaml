@@ -1190,7 +1190,7 @@ tweaks:
   # HTTPS clients when remote endpoints require curves outside NistP384.
   # Keep this tweak disabled unless strict NIST-P384-only TLS is intentional.
   disabled: true
-  category: performance
+  category: security
   hive: HKEY_LOCAL_MACHINE
   subkey: SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002
   values:
