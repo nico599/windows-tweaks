@@ -340,7 +340,16 @@ class Registry:
                 }.get(self.hive)
                 if hive is None:
                     return False
-                key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                try:
+                    key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                except OSError as exc:
+                    error_code = getattr(exc, "winerror", None) or exc.errno
+                    if error_code != 2:
+                        self.last_error = error_code or 0
+                        return False
+                    if not self.create_key(subkey):
+                        return False
+                    key = winreg.OpenKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
                 try:
                     winreg.SetValueEx(key, value_name, 0, vtype, data)
                 finally:
@@ -366,6 +375,24 @@ class Registry:
 
     def create_key(self, subkey: str) -> bool:
         """Create a registry key. Returns True on success."""
+        if winreg is not None:
+            try:
+                hive = {
+                    HKEY_LOCAL_MACHINE: winreg.HKEY_LOCAL_MACHINE,
+                    HKEY_CURRENT_USER: winreg.HKEY_CURRENT_USER,
+                    HKEY_CLASSES_ROOT: winreg.HKEY_CLASSES_ROOT,
+                    HKEY_USERS: winreg.HKEY_USERS,
+                    HKEY_CURRENT_CONFIG: winreg.HKEY_CURRENT_CONFIG,
+                }.get(self.hive)
+                if hive is None:
+                    return False
+                key = winreg.CreateKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE)
+                winreg.CloseKey(key)
+                self.last_error = 0
+                return True
+            except OSError as exc:
+                self.last_error = exc.winerror or 0
+                return False
         return self._create_key(subkey)
 
     def delete_value(self, subkey: str, value_name: str) -> bool:

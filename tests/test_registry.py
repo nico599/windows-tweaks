@@ -159,6 +159,25 @@ class TestRegistrySetValue:
         mock_winreg.CloseKey.assert_called_once_with(key)
         reg._open_key.assert_not_called()
 
+    def test_set_value_creates_missing_winreg_key(self):
+        reg = object.__new__(Registry)
+        reg.hive = HKEY_LOCAL_MACHINE
+        reg.last_error = 0
+        mock_winreg = MagicMock()
+        mock_winreg.HKEY_LOCAL_MACHINE = HKEY_LOCAL_MACHINE
+        mock_winreg.KEY_SET_VALUE = 2
+        mock_winreg.REG_DWORD = 4
+        mock_winreg.OpenKeyEx.side_effect = [
+            OSError(2, "not found"),
+            MagicMock(),
+        ]
+
+        with patch("windows_tweaks.core.registry.winreg", mock_winreg):
+            result = reg.set_value("Test\\Missing", "Value", 1, "REG_DWORD")
+
+        assert result is True
+        assert mock_winreg.CreateKeyEx.call_count == 1
+
 
 class TestRegistryExists:
     @patch("ctypes.windll.kernel32.RegOpenKeyExW")
