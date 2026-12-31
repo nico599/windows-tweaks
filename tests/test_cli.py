@@ -190,7 +190,15 @@ def test_apply_reports_each_value_and_idempotent_rerun(config, registry, tmp_pat
     runner = CliRunner()
     first = runner.invoke(cli.main, ["apply", "--execute"])
     assert first.exit_code == 0, first.output
-    assert "Existing: already_set" in first.output and "New: applied" in first.output
+    preview, outcome = first.output.rsplit("\nregistry:\n", 1)
+    _, preview_rows = output_table(preview)
+    assert preview_rows[0] == ["Tweak / key", "Value", "Current", "Configured", "Status"]
+    assert preview_rows[1][1:] == ["Existing", "1 (REG_DWORD)", "1 (REG_DWORD)", "already_set"]
+    assert preview_rows[2][1:] == ["New", "(not set)", "new (REG_SZ)", "pending"]
+    _, outcome_rows = output_table(outcome)
+    assert outcome_rows[0] == ["Tweak / key", "Value", "Status"]
+    assert outcome_rows[1][1:] == ["Existing", "already_set"]
+    assert outcome_rows[2][1:] == ["New", "applied"]
     assert len(registry.writes) == 1
     second = runner.invoke(cli.main, ["apply", "--execute", "--output", "json"])
     assert second.exit_code == 0, second.output
@@ -198,6 +206,46 @@ def test_apply_reports_each_value_and_idempotent_rerun(config, registry, tmp_pat
     assert [item["status"] for item in data["results"][0]["values"]] == ["already_set", "already_set"]
     assert data["summary"]["values_attempted"] == 2 and data["summary"]["already_set"] == 2
     assert len(registry.writes) == 1 and len(service.list_backups()["backups"]) == 2
+
+
+def test_apply_text_tables_preserve_failures_and_backup(config, registry, tmp_path, monkeypatch):
+    class Apps:
+        def list(self):
+            return [{"name": "Microsoft.BingNews"}]
+
+        def remove(self, name):
+            raise AssertionError("App removal should not run")
+
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=Apps())
+    service.save_preferences(service.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((200, 24)))
+    registry.write_error = "access denied"
+    result = CliRunner().invoke(cli.main, ["apply", "--execute"])
+    assert result.exit_code == 1
+    outcome = result.output.rsplit("\nregistry:\n", 1)[1]
+    registry_output, appx_output = outcome.split("\nappx:\n", 1)
+    _, registry_rows = output_table(registry_output)
+    assert registry_rows[1][1:] == ["Existing", "failed: access denied"]
+    assert registry_rows[2][1:] == ["New", "skipped"]
+    _, appx_rows = output_table(appx_output)
+    assert appx_rows[1] == ["Microsoft.BingNews", "skipped", "Registry changes failed"]
+    backup = service.list_backups()["backups"][0]["path"]
+    assert backup in registry_output and not registry.writes
+
+
+def test_apply_preflight_failure_is_tabular_without_backup(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    registry.read_error = "access denied"
+    result = CliRunner().invoke(cli.main, ["apply", "--execute"])
+    assert result.exit_code == 1
+    _, rows = output_table(result.output)
+    assert rows[0] == ["Tweak / key", "Value", "Status"]
+    assert rows[1][1:] == ["Existing", "failed: access denied"]
+    assert rows[2][1:] == ["New", "skipped"]
+    assert not registry.writes and service.list_backups()["backups"] == []
 
 
 def test_query_appx_displays_all_package_metadata_and_counts(config, registry, tmp_path, monkeypatch):

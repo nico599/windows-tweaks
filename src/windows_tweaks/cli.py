@@ -176,18 +176,31 @@ def _registry_value_text(detail: dict) -> tuple[str, str]:
 
 def _registry_table(items: list[dict], indent: str) -> None:
     rows = []
+    inspection = "selected_for_apply" in items[0]
+    has_values = inspection or any("exists" in value for item in items for value in item["values"])
     for item in items:
         key = f"{item['id']}\n{item['hive']}\\{item['subkey']}"
-        selected = "yes" if item["selected_for_apply"] else "no"
-        protected = ", ".join(item["protected_by"]) or "no"
         for detail in item["values"]:
-            current, configured = _registry_value_text(detail) if "exists" in detail else ("(unavailable)", "(unavailable)")
             status = detail["status"]
             if "error" in detail:
                 status += f": {detail['error']}"
-            rows.append([key, detail["name"] or "(Default)", current, configured, status, selected, protected])
-    _render_table(["Tweak / key", "Value", "Current", "Configured", "Status", "Selected", "Protected"],
-                  rows, indent, separate_rows=True)
+            row = [key, detail["name"] or "(Default)"]
+            if has_values:
+                current, configured = (_registry_value_text(detail) if "exists" in detail
+                                       else ("(unavailable)", "(unavailable)"))
+                row.extend([current, configured])
+            row.append(status)
+            if inspection:
+                row.extend(["yes" if item["selected_for_apply"] else "no",
+                            ", ".join(item["protected_by"]) or "no"])
+            rows.append(row)
+    headers = ["Tweak / key", "Value"]
+    if has_values:
+        headers.extend(["Current", "Configured"])
+    headers.append("Status")
+    if inspection:
+        headers.extend(["Selected", "Protected"])
+    _render_table(headers, rows, indent, separate_rows=True)
 
 
 _APPX_DETAIL_FIELDS = ("family", "package_full_name", "publisher", "publisher_id", "version",
@@ -326,42 +339,32 @@ def _confirm(yes: bool, output_format: str, message: str, flag: str = "--yes") -
 def _setup_interactive(service: TweaksService) -> dict:
     previous = _call(service.preferences)
     click.echo("These answers help protect features you use and determine which registry, service")
-    click.echo("and AppX changes are offered for review. They do not guarantee a change is safe.")
-    click.echo("No changes are selected automatically; review each one before applying.")
+    click.echo("and AppX changes are selected. They do not guarantee a change is safe.")
+    click.echo("Enabled registry tweaks not protected by your answers will be selected by default.")
+    click.echo("Defaults can change security settings or disable Windows features.")
+    click.echo("They may affect camera access, Microsoft account sign-in and Defender cloud features.")
+    click.echo("Setup makes no system changes; review the preview before applying.")
+    if previous is not None:
+        click.echo("Saving replaces your previous registry selections with the current defaults.")
     click.echo("You can review or modify your choices later with 'wintweaks setup'.\n")
     preferences = {}
     for key, question in PREFERENCE_QUESTIONS.items():
         default = previous["preferences"][key] if previous else PREFERENCES[key]
         if key == "use_windows_update":
-            click.echo("\nYes makes this tool's Windows Update registry tweaks available for review;")
+            click.echo("\nYes selects this tool's Windows Update registry tweaks unless otherwise protected;")
             click.echo("No keeps them protected. Other protections may still apply.")
-            click.echo("This answer does not select or apply a change; other policies may affect updates.")
+            click.echo("No changes are applied during setup; other policies may affect updates.")
             preferences[key] = not click.confirm(question, default=not default)
         else:
             preferences[key] = click.confirm(question, default=default)
 
-    old_tweaks = previous["selected_tweak_ids"] if previous else []
     old_apps = previous["selected_appx_names"] if previous else []
-    if old_tweaks or old_apps:
-        click.echo("Previously selected changes remain selected unless you clear or review them.")
-        if click.confirm("Clear all previous registry and app selections?", default=False):
-            old_tweaks, old_apps = [], []
-    selected_tweaks = list(old_tweaks)
-    if click.confirm("Review individual registry changes now?", default=False):
-        selected_tweaks = []
-        for tweak in _call(lambda: service.list_tweaks(preferences))["tweaks"]:
-            if tweak["protected_by"]:
-                continue
-            click.echo(f"\n{tweak['description']} [{tweak['id']}]")
-            if tweak["note"]:
-                click.echo(f"  Note: {tweak['note']}")
-            click.echo(f"  {tweak['hive']}\\{tweak['subkey']}")
-            for value in tweak["values"]:
-                click.echo(f"  {value['name']} = {_text(value['value'])} ({value.get('type', 'REG_SZ')})")
-                if value.get("note"):
-                    click.echo(f"  Note: {value['note']}")
-            if click.confirm("Select this change?", default=tweak["id"] in old_tweaks):
-                selected_tweaks.append(tweak["id"])
+    if old_apps:
+        click.echo("Previously selected apps remain selected unless you clear or review them.")
+        if click.confirm("Clear previously selected apps?", default=False):
+            old_apps = []
+    selected_tweaks = [tweak["id"] for tweak in _call(lambda: service.list_tweaks(preferences))["tweaks"]
+                       if not tweak["protected_by"]]
 
     selected_apps = list(old_apps)
     if click.confirm("Check installed AppX apps for removal recommendations? App data may be lost.", default=False):
@@ -402,14 +405,16 @@ def _setup_interactive(service: TweaksService) -> dict:
     for key, question in PREFERENCE_QUESTIONS.items():
         answer = not preferences[key] if key == "use_windows_update" else preferences[key]
         click.echo(f"  {question} {'Yes' if answer else 'No'}")
-    _show({"Registry changes selected": selected_tweaks, "Apps selected for removal": selected_apps}, "text")
+    click.echo(f"  Registry defaults selected: {len(selected_tweaks)}")
+    click.echo("  Run 'wintweaks query' after saving to review the selected registry changes.")
+    _show({"Apps selected for removal": selected_apps}, "text")
     if not selected_tweaks and not selected_apps:
         click.echo("No changes are selected.")
     click.confirm("Save these choices? No changes will be made yet.", default=False, abort=True)
     _call(lambda: service.save_preferences(choices))
     click.echo("Preferences saved. No registry settings or apps were changed.")
     if not selected_tweaks and not selected_apps:
-        click.echo("Run 'wintweaks setup' again to select changes.")
+        click.echo("Run 'wintweaks setup' again to change preferences or select apps.")
     return choices
 
 
@@ -497,10 +502,10 @@ def apply(config: Path | None, profile: Path | None, output_format: str, dry_run
     selected = _call(lambda: _selection(profile))
     preview = _call(lambda: service.query(selected))
     if dry_run:
-        _finish({**preview, "dry_run": True}, output_format)
+        _finish({**preview, "dry_run": True}, output_format, tables=True, details=True)
         return
     if any(item["status"] == "failed" for section in preview.values() for item in section["results"]):
-        _finish(preview, output_format)
+        _finish(preview, output_format, tables=True, details=True)
         return
     if not any(section["results"] for section in preview.values()):
         if output_format != "text":
@@ -516,14 +521,14 @@ def apply(config: Path | None, profile: Path | None, output_format: str, dry_run
         return
     if output_format == "text":
         click.echo("Proposed changes (nothing has been changed yet):")
-        _show(preview, "text")
+        _show(preview, "text", tables=True, details=True)
         click.echo("Selected registry values are backed up before writes. AppX apps and data are not backed up.")
     message = "Apply these changes?"
     if any(item["status"] == "pending" for item in preview["appx"]["results"]):
         message = "Apply these changes? AppX removal affects all users and is not backed up"
     _confirm(yes, output_format, message, "--execute (or --yes/--y)")
     _require_admin()
-    _finish(_call(lambda: service.apply(selected, expected=preview)), output_format)
+    _finish(_call(lambda: service.apply(selected, expected=preview)), output_format, tables=True, details=True)
 
 
 @main.command("profile")

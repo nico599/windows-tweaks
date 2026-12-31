@@ -21,32 +21,40 @@ wintweaks setup
 
 Setup asks about Microsoft 365 / Office, OneDrive, Teams, Windows Search,
 Windows Update, Copilot, and gaming. The default is to preserve each feature;
-answering that you do not use something does **not** automatically select a
-change. You can review individual registry tweaks, query installed AppX
-packages, and select optional recommendations or individual apps. Setup shows
-the selected items and asks before saving; it does not apply or remove them.
+interactive setup selects all enabled registry tweaks not protected by those
+answers. There is no separate vetted recommendation list. You can also select
+optional AppX recommendations or individual apps; apps are not selected
+automatically. Setup shows the selection count and asks before saving; it does
+not apply registry changes or remove apps.
+
+The enabled catalogue includes entries described as affecting camera access,
+Microsoft account sign-in and Defender cloud features. Their effects are not
+all verified and protections cannot identify every dependency. Review the
+selected changes with `wintweaks query` before applying them.
 
 Setup is required before any other command, including AppX listing and backup
 restoration. `wintweaks --help` and `wintweaks --version` remain available
-without setup. Run `wintweaks setup` again to change preferences or clear
-prior selections. Choices are stored in
+without setup. Existing saved selections do not change automatically.
+Completing interactive setup again replaces the registry selection with the
+current enabled, unprotected defaults; previously selected apps can be kept
+or cleared. Choices are stored in
 `~/.config/windows-tweaks/refactor/preferences.json`, or in `WT_STATE_DIR`
 when set.
 
 For Windows Update, setup asks whether you want automatic downloads with
-notification before installation. Answering yes makes this tool's update-related
-registry tweaks available for review, subject to other protections; no keeps
-them protected. Neither answer selects or applies a change, and other policies
-may affect the result. In saved and JSON preferences, `use_windows_update`
-remains a protection flag: `true` means protected, `false` means available
-for review.
+notification before installation. Answering yes selects this tool's enabled
+update-related registry tweaks, subject to other protections; no keeps them
+protected. Setup does not apply changes, and other policies may affect the
+result. In saved and JSON preferences, `use_windows_update` remains a
+protection flag: `true` means protected, `false` means available for selection.
 
 The banner and `--version` display an environment label, which defaults to
 `dev`. Set `WT_ENV` to another label when running in a different environment;
 the label does not change behavior or automatically detect the Git branch.
 
 For automation, `wintweaks setup --from choices.json --output json` validates and
-saves a complete, explicitly supplied choices document. Its shape is:
+saves a complete, explicitly supplied choices document without adding registry
+defaults. Its shape is:
 
 ```json
 {
@@ -70,8 +78,8 @@ Machine-readable output never runs interactive prompts. Setup requires
 
 ## Query and apply
 
-Query and apply use the registry tweaks and exact AppX package names selected
-in setup. Nothing is selected by default.
+Query and apply use the registry tweaks and exact AppX package names saved in
+setup.
 
 ```powershell
 wintweaks query
@@ -81,6 +89,7 @@ wintweaks query --reg --appx --details
 wintweaks query --reg --appx --output json
 wintweaks query --appx --output yaml
 wintweaks apply --dry-run --output json
+wintweaks apply --dry-run --output yaml
 wintweaks apply
 wintweaks apply --execute --output json
 wintweaks profile --file profile.json
@@ -114,7 +123,8 @@ regardless of the displayed output format. The old `--json` option and
 `profile --output PATH` have been replaced by `--output json` and
 `profile --file PATH`, respectively.
 
-Apply previews always show the details being changed.
+Text apply previews and outcomes show tables; JSON and YAML provide structured
+results. Apply previews show the details being changed.
 `apply` shows the preview and asks for confirmation, then backs up registry
 values before applying registry changes and removing selected apps. If nothing
 is selected, it reports that no changes were made without asking for confirmation.
@@ -132,8 +142,10 @@ explicit registry selection; selected AppX names still come from setup. Query
 and apply require setup and enforce the saved keep preferences. Known matching Office, OneDrive, Teams, Search,
 Windows Update, Copilot, and gaming settings are protected when you choose to
 keep those features. These safeguards cannot identify every possible
-dependency; review the descriptions, registry values, and notes before
-selecting a change. The Windows Update option that sets `AUOptions` to `3`
+dependency; review the catalogue descriptions, registry values and notes.
+To use a custom selection, supply a choices file with `setup --from` or a
+registry profile with `query --profile` / `apply --profile`. The Windows Update
+option that sets `AUOptions` to `3`
 means automatic download and notification before installation, as documented
 by [Microsoft](https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings#configuring-automatic-updates-by-editing-the-registry).
 

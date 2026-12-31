@@ -128,20 +128,91 @@ def test_invalid_or_conflicting_preferences_fail_closed(tmp_path, registry):
     assert not registry.writes
 
 
-def test_first_run_setup_only_selects_explicitly_approved_items(config, registry, tmp_path, monkeypatch, appx_patterns):
+def test_first_run_setup_selects_registry_defaults_and_approved_apps(config, registry, tmp_path, monkeypatch, appx_patterns):
     backend = Packages()
     instance = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
-    answers = "\n" * len(PREFERENCES) + "y\ny\ny\ny\ny\nn\ny\n"
+    answers = "\n" * len(PREFERENCES) + "y\ny\ny\nn\ny\n"
     result = CliRunner().invoke(cli.main, ["setup"], input=answers)
     assert result.exit_code == 0, result.output
     assert "Microsoft 365 / Office" in result.output and "OneDrive" in result.output
+    assert "Review individual registry changes now?" not in result.output
+    assert "Registry defaults selected: 1" in result.output
     assert "No registry settings or apps were changed" in result.output
     choices = instance.preferences()
     assert choices["selected_tweak_ids"] == ["test"]
     assert choices["selected_appx_names"] == ["Microsoft.BingNews"]
     assert choices["preferences"]["use_office_365"]
     assert not registry.writes and not backend.removed
+
+
+@pytest.mark.parametrize(("answer", "selected"), [("", False), ("n", True)])
+def test_setup_registry_defaults_respect_preferences_and_disabled_tweaks(
+    config, definitions, registry, tmp_path, monkeypatch, answer, selected
+):
+    definitions.append({
+        "id": "privacy_onedrive_backup", "description": "OneDrive", "category": "privacy",
+        "hive": "HKEY_CURRENT_USER", "subkey": "Software\\OneDrive",
+        "values": [{"name": "Enabled", "type": "REG_DWORD", "value": 0}],
+    })
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    instance = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
+    answers = "\n" + answer + "\n" + "\n" * (len(PREFERENCES) - 2) + "n\ny\n"
+    result = CliRunner().invoke(cli.main, ["setup"], input=answers)
+    assert result.exit_code == 0, result.output
+    choices = instance.preferences()
+    assert "test" in choices["selected_tweak_ids"]
+    assert ("privacy_onedrive_backup" in choices["selected_tweak_ids"]) is selected
+    assert "disabled" not in choices["selected_tweak_ids"]
+    assert choices["selected_appx_names"] == []
+    assert not registry.writes
+
+
+def test_declining_setup_preserves_existing_choices(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    previous = service.profile()
+    service.save_preferences(previous)
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    result = CliRunner().invoke(cli.main, ["setup"], input="\n" * len(PREFERENCES) + "n\nn\n")
+    assert result.exit_code != 0
+    assert service.preferences() == previous and not registry.writes
+
+
+def test_rerunning_setup_replaces_registry_selection_only_after_confirmation(
+    config, definitions, registry, tmp_path, monkeypatch
+):
+    definitions.append({**definitions[0], "id": "other", "subkey": "Software\\Other"})
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    result = CliRunner().invoke(cli.main, ["setup"], input="\n" * len(PREFERENCES) + "n\ny\n")
+    assert result.exit_code == 0, result.output
+    assert "replaces your previous registry selections" in result.output
+    assert service.preferences()["selected_tweak_ids"] == ["test", "other"]
+    assert not registry.writes
+
+
+def test_registry_defaults_require_apply_confirmation_and_backup(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    runner = CliRunner()
+    setup = runner.invoke(cli.main, ["setup"], input="\n" * len(PREFERENCES) + "n\ny\n")
+    assert setup.exit_code == 0 and not registry.writes
+    json_preview = runner.invoke(cli.main, ["apply", "--dry-run", "--output", "json"])
+    yaml_preview = runner.invoke(cli.main, ["apply", "--dry-run", "--output", "yaml"])
+    assert json_preview.exit_code == yaml_preview.exit_code == 0
+    assert json.loads(json_preview.output) == yaml.safe_load(yaml_preview.output) == {
+        **service.query(), "dry_run": True
+    }
+    rejected = runner.invoke(cli.main, ["apply", "--output", "yaml"])
+    assert rejected.exit_code != 0 and "--execute" in rejected.output
+    assert not registry.writes and service.list_backups()["backups"] == []
+    applied = runner.invoke(cli.main, ["apply", "--execute", "--output", "yaml"])
+    assert applied.exit_code == 0, applied.output
+    assert yaml.safe_load(applied.output)["registry"]["backup_path"]
+    assert registry.writes and service.list_backups()["backups"][0]["complete"]
 
 
 def test_interrupted_setup_does_not_save_partial_choices(config, registry, tmp_path, monkeypatch):
@@ -152,12 +223,14 @@ def test_interrupted_setup_does_not_save_partial_choices(config, registry, tmp_p
     assert instance.preferences() is None
 
 
-def test_setup_explains_when_no_changes_are_selected(config, registry, tmp_path, monkeypatch):
+def test_setup_explains_when_no_changes_are_selected(config, definitions, registry, tmp_path, monkeypatch):
+    definitions[0]["disabled"] = True
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
     backend = Packages()
     backend.packages = []
     instance = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
-    answers = "n\n" * 6 + "y\nn\ny\nn\ny\n"
+    answers = "\n" * len(PREFERENCES) + "y\nn\ny\n"
     result = CliRunner().invoke(cli.main, ["setup"], input=answers)
     assert result.exit_code == 0, result.output
     assert "No changes are selected" in result.output
@@ -176,16 +249,16 @@ def test_setup_explains_windows_update_choice_and_preserves_its_meaning(
     service = TweaksService(state_dir=tmp_path / "state", registry=registry)
     service.save_preferences(service.profile({"use_windows_update": previous}))
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
-    answers = "\n" * 4 + answer + "\n" + "\n" * 2 + "n\nn\ny\n"
+    answers = "\n" * 4 + answer + "\n" + "\n" * 2 + "n\ny\n"
     result = CliRunner().invoke(cli.main, ["setup"], input=answers)
     assert result.exit_code == 0, result.output
     question = "Should Windows download updates automatically but notify you before installing them?"
     assert f"{question} {'No' if expected else 'Yes'}" in result.output
-    assert "Windows Update registry tweaks available for review" in result.output
-    assert "This answer does not select or apply a change" in result.output
+    assert "selects this tool's Windows Update registry tweaks" in result.output
+    assert "No changes are applied during setup" in result.output
     choices = service.preferences()
     assert choices["preferences"]["use_windows_update"] is expected
-    assert choices["selected_tweak_ids"] == []
+    assert ("perf_update_autodownload" in choices["selected_tweak_ids"]) is not expected
     update = next(item for item in service.list_tweaks()["tweaks"] if item["id"] == "perf_update_autodownload")
     assert ("use_windows_update" in update["protected_by"]) is expected
     assert not registry.writes
@@ -232,7 +305,7 @@ def test_setup_selects_only_installed_recommendations_after_consent(config, regi
     backend.packages.append({"name": "king.com.CandyCrushSaga"})
     instance = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
-    answers = "\n" * len(PREFERENCES) + "n\ny\ny\nn\ny\n"
+    answers = "\n" * len(PREFERENCES) + "y\ny\nn\ny\n"
     result = CliRunner().invoke(cli.main, ["setup"], input=answers)
     assert result.exit_code == 0, result.output
     assert "king.com.CandyCrushSaga" in result.output
@@ -348,7 +421,7 @@ def test_setup_can_clear_previous_choices_without_querying_windows(tmp_path, mon
     service.save_preferences(service.profile({"use_office_365": False},
                                              selected_appx_names=["Microsoft.MicrosoftOfficeHub"]))
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
-    answers = "y\n" + "\n" * (len(PREFERENCES) - 1) + "y\nn\nn\ny\n"
+    answers = "y\n" + "\n" * (len(PREFERENCES) - 1) + "y\nn\ny\n"
     result = CliRunner().invoke(cli.main, ["setup"], input=answers)
     assert result.exit_code == 0, result.output
     assert service.preferences()["preferences"]["use_office_365"] is True
