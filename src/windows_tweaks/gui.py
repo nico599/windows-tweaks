@@ -143,6 +143,8 @@ class WindowsTweaksApp:
         self._setup_tweaks = []
         self._row_data: dict[str, dict] = {}
         self._operation_done: Callable[[dict], None] | None = None
+        self._operation_done_on_close = False
+        self._closing = False
         root.title("Windows Tweaks")
         root.geometry("1000x660")
         root.minsize(720, 480)
@@ -157,7 +159,8 @@ class WindowsTweaksApp:
 
         self.menu = tk.Menu(root)
         file_menu = tk.Menu(self.menu, tearoff=False)
-        file_menu.add_command(label="Exit", command=root.destroy)
+        file_menu.add_command(label="Exit", command=self._request_close)
+        root.protocol("WM_DELETE_WINDOW", self._request_close)
         self.menu.add_cascade(label="File", menu=file_menu)
         view_menu = tk.Menu(self.menu, tearoff=False)
         for name in PAGES:
@@ -223,19 +226,9 @@ class WindowsTweaksApp:
         self.horizontal = ttk.Scrollbar(self.results, orient="horizontal", command=self.table.xview)
         self.horizontal.grid(row=2, column=0, sticky="ew")
         self.table.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
-        self.legend = ttk.Frame(self.results)
-        self.legend.grid(row=3, column=0, sticky="w", pady=(8, 0))
-        self.legend_labels = {}
-        for index, (tag, text) in enumerate((
-            ("failed", "Failed"), ("protected", "Protected"),
-            ("attention", "Differs / pending / incomplete"), ("good", "Already set / backup present"),
-        )):
-            label = ttk.Label(self.legend, text=text)
-            label.grid(row=index // 2, column=index % 2, sticky="w", padx=(0, 20))
-            self.legend_labels[tag] = label
         self.details = tk.StringVar(root)
         self.details_label = ttk.Label(self.results, textvariable=self.details, justify="left")
-        self.details_label.grid(row=4, column=0, sticky="w", pady=(8, 0))
+        self.details_label.grid(row=3, column=0, sticky="w", pady=(8, 0))
         self.table.bind("<<TreeviewSelect>>", self._show_details)
         self.table.bind("<Button-3>", self._show_context_menu)
         self.table.bind("<Control-a>", self._select_all_rows)
@@ -316,7 +309,6 @@ class WindowsTweaksApp:
         label_background = style.lookup("TLabel", "background") or fallback
         for tag, colors in STATUS_COLORS.items():
             self.table.tag_configure(tag, foreground=_readable_color(self.root, table_background, colors))
-            self.legend_labels[tag].configure(foreground=_readable_color(self.root, label_background, colors))
         self.error_label.configure(foreground=_readable_color(self.root, label_background, STATUS_COLORS["failed"]))
 
     def _resize_content(self, event: tk.Event) -> None:
@@ -325,7 +317,16 @@ class WindowsTweaksApp:
         self.message.configure(wraplength=wraplength)
         self.details_label.configure(wraplength=wraplength)
 
+    def _request_close(self) -> None:
+        if self._worker is None:
+            self.root.destroy()
+            return
+        self._closing = True
+        self.status.set("Finishing the current operation before closing...")
+
     def show_page(self, name: str) -> None:
+        if self._closing:
+            return
         description = PAGES[name]
         self.page.set(name)
         self.title.configure(text=name)
@@ -363,7 +364,6 @@ class WindowsTweaksApp:
             self.table.grid()
             self.vertical.grid()
             self.horizontal.grid()
-            self.legend.grid()
             self.details_label.grid()
             self.table_actions.grid()
             self._configure_table(name)
@@ -373,7 +373,6 @@ class WindowsTweaksApp:
             self.table.grid_remove()
             self.vertical.grid_remove()
             self.horizontal.grid_remove()
-            self.legend.grid_remove()
             self.details_label.grid_remove()
             self.table_actions.grid_remove()
             self.setup.grid()
@@ -464,13 +463,15 @@ class WindowsTweaksApp:
         return rows
 
     def _start_operation(self, label: str, operation: Callable[[], dict],
-                         done: Callable[[dict], None] | None = None) -> None:
+                         done: Callable[[dict], None] | None = None, *,
+                         done_on_close: bool = False) -> None:
         if self._worker is not None:
             self.status.set("Wait for the current operation to finish.")
             return
         self.error.set("")
         self.status.set(label)
         self._operation_done = done
+        self._operation_done_on_close = done_on_close
 
         def run() -> None:
             try:
@@ -564,7 +565,7 @@ class WindowsTweaksApp:
             return
         self._start_operation("Applying selected changes...",
                               lambda: self.service.apply(tweaks, expected=preview, appx_names=apps),
-                              self._show_apply_result)
+                              self._show_apply_result, done_on_close=True)
 
     def _confirm_preview(self, text: str) -> bool:
         return self._text_dialog("Review selected changes", text, confirm=True)
@@ -636,9 +637,12 @@ class WindowsTweaksApp:
         except OSError as exc:
             messagebox.showerror("Administrator required", str(exc), parent=self.root)
             return
+
+        def show_restored(result: dict) -> None:
+            messagebox.showinfo("Restore complete", result["backup_path"], parent=self.root)
+
         self._start_operation("Restoring backup...", lambda: self.service.restore(Path(backup["path"])),
-                              lambda result: messagebox.showinfo("Restore complete", result["backup_path"],
-                                                                 parent=self.root))
+                              show_restored, done_on_close=True)
 
     def _setup_preferences(self) -> dict[str, bool]:
         preferences = {}
@@ -891,6 +895,9 @@ class WindowsTweaksApp:
         self.root.after(50, self._poll_results)
 
     def _poll_results(self) -> None:
+        if self._closing and self._worker is not None and self._worker.is_alive():
+            self.root.after(50, self._poll_results)
+            return
         try:
             page, data, error = self._results.get_nowait()
         except queue.Empty:
@@ -903,6 +910,9 @@ class WindowsTweaksApp:
         self.refresh.state(["!disabled"])
         if page == "Operation":
             done, self._operation_done = self._operation_done, None
+            if self._closing and not self._operation_done_on_close:
+                done = None
+            self._operation_done_on_close = False
             if error is not None:
                 self.status.set("Operation failed.")
                 self.error.set(error)
@@ -915,6 +925,9 @@ class WindowsTweaksApp:
                 self.status.set("Operation complete.")
                 if done is not None:
                     done(data)
+            if self._closing:
+                self.root.destroy()
+                return
             if self._worker is None:
                 if self.page.get() in TABLES:
                     self.refresh_page()
@@ -941,6 +954,11 @@ class WindowsTweaksApp:
             elif self.page.get() == "Setup":
                 self._display_setup(data)
                 self._error_page = None
+            if self._closing:
+                if error is not None:
+                    messagebox.showerror("Setup failed", error, parent=self.root)
+                self.root.destroy()
+                return
             if self._setup_pending:
                 self._setup_pending = False
                 if self.page.get() == "Setup":
@@ -960,6 +978,11 @@ class WindowsTweaksApp:
             self._display_results(page, data)
         else:
             self.status.set(f"{page} read complete.")
+        if self._closing:
+            if error is not None:
+                messagebox.showerror(f"{page} failed", error, parent=self.root)
+            self.root.destroy()
+            return
         if page != self.page.get() and self.page.get() in TABLES:
             self.refresh_page()
         elif self._setup_pending:

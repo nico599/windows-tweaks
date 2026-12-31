@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import threading
 import time
 
@@ -78,6 +80,97 @@ def test_menu_navigation_and_exit(app):
     assert closed == [True]
 
 
+def test_window_close_waits_for_read_without_continuing_preview(app):
+    started = threading.Event()
+    release = threading.Event()
+    closed = []
+    callbacks = []
+    app.root.bind("<Destroy>", lambda event: closed.append(True) if event.widget is app.root else None, add="+")
+
+    def read():
+        started.set()
+        assert release.wait(3)
+        return {"result": "preview"}
+
+    app._start_operation("Reading...", read, callbacks.append)
+    assert started.wait(1)
+    app.root.tk.call(app.root.protocol("WM_DELETE_WINDOW"))
+    app.root.update()
+    assert not closed
+    assert "before closing" in app.status.get()
+    release.set()
+    deadline = time.monotonic() + 3
+    while not closed and time.monotonic() < deadline:
+        app.root.update()
+        time.sleep(0.01)
+    assert closed == [True]
+    assert callbacks == []
+
+
+def test_exit_waits_for_mutation_and_reports_result(app):
+    started = threading.Event()
+    release = threading.Event()
+    closed = []
+    results = []
+    app.root.bind("<Destroy>", lambda event: closed.append(True) if event.widget is app.root else None, add="+")
+
+    def mutate():
+        started.set()
+        assert release.wait(3)
+        return {"result": "complete"}
+
+    app._start_operation("Applying...", mutate, results.append, done_on_close=True)
+    assert started.wait(1)
+    app.root.nametowidget(app.menu.entrycget("File", "menu")).invoke("Exit")
+    app.root.update()
+    assert not closed
+    release.set()
+    deadline = time.monotonic() + 3
+    while not closed and time.monotonic() < deadline:
+        app.root.update()
+        time.sleep(0.01)
+    assert closed == [True]
+    assert results == [{"result": "complete"}]
+
+
+def test_gui_process_waits_for_read_child_before_exiting(app, tmp_path):
+    started = tmp_path / "started"
+    finished = tmp_path / "finished"
+    code = """
+import subprocess
+import sys
+import tkinter as tk
+from pathlib import Path
+from windows_tweaks.gui import WindowsTweaksApp
+
+class Service:
+    def query(self, **kwargs):
+        Path(sys.argv[1]).touch()
+        subprocess.run(
+            [sys.executable, "-c",
+             "import sys, time; from pathlib import Path; time.sleep(0.5); Path(sys.argv[1]).touch()",
+             sys.argv[2]],
+            capture_output=True, check=True,
+        )
+        return {"registry": {"results": [], "summary": {"failed": 0, "disabled_tweaks_skipped": 0}}}
+
+root = tk.Tk()
+app = WindowsTweaksApp(root, Service())
+root.after(10, lambda: app.show_page("Registry"))
+def close_when_started():
+    if Path(sys.argv[1]).exists():
+        app._request_close()
+    else:
+        root.after(10, close_when_started)
+root.after(10, close_when_started)
+root.mainloop()
+"""
+    result = subprocess.run([sys.executable, "-c", code, str(started), str(finished)],
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert finished.exists(), "GUI exited while its read subprocess was still running"
+
+
 def test_read_only_service_views_and_refresh(app, registry):
     app.show_page("Registry")
     wait_for_read(app)
@@ -144,6 +237,10 @@ def test_registry_item_errors_are_visible(app, registry):
 def test_registry_status_colors_preserve_text_and_prioritize_failures(app):
     app.show_page("Registry")
     wait_for_read(app)
+    labels = [child.cget("text") for frame in app.results.winfo_children()
+              for child in frame.winfo_children() if isinstance(child, ttk.Label)]
+    assert "Differs / pending / incomplete" not in labels
+    assert "Already set / backup present" not in labels
     app._configure_table("Registry")
     statuses = [("failed", ["use_onedrive"]), ("differs", ["use_onedrive"]),
                 ("differs", []), ("already_set", []), ("skipped", [])]

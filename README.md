@@ -112,11 +112,14 @@ The Apps view does not check manifests, and listing apps for all users may
 require elevation. Failures are shown in the sidebar or operation result.
 Batch processing remains a placeholder.
 
+When you close the GUI during an operation, it remains open until the operation
+finishes so that reads and changes are not left running in the background.
+Each AppX PowerShell command can take up to two minutes.
+
 Table colors highlight failures, protections, differences or pending changes,
-and already-set values or present backup files. The legend explains each color;
-failure takes precedence over protection, which takes precedence over other
-statuses. Colors do not imply that a change is selected or safe, and the text
-columns remain authoritative.
+and already-set values or present backup files. Failure takes precedence over
+protection, which takes precedence over other statuses. Colors do not imply
+that a change is selected or safe, and the text columns remain authoritative.
 
 After installing the project as described above, start the GUI from the
 checkout in PowerShell:
