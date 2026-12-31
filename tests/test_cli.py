@@ -10,6 +10,21 @@ from windows_tweaks import cli
 from windows_tweaks.service import TweaksService
 
 
+def output_table(output, label="results"):
+    lines = output.splitlines()
+    start = lines.index(f"  {label}:") + 1
+    end = next(index for index in range(start, len(lines)) if lines[index].startswith("    └"))
+    table = lines[start:end + 1]
+    groups, group = [], []
+    for line in table:
+        if line.startswith("    │"):
+            group.append(line.split("│")[1:-1])
+        elif group:
+            groups.append(["".join(row[index].strip() for row in group) for index in range(len(group[0]))])
+            group = []
+    return table, groups
+
+
 @pytest.mark.parametrize("args", [
     ["query"], ["apply"], ["profile"], ["appx", "list"],
     ["backups", "list"], ["backups", "restore", "backup"],
@@ -107,7 +122,7 @@ def test_query_reg_inspects_unselected_and_protected_values(config, definitions,
     service = TweaksService(config, tmp_path / "state", registry=registry)
     service.save_preferences(service.profile(selected_tweak_ids=["test"]))
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
-    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((100, 24)))
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((200, 24)))
     runner = CliRunner()
     result = runner.invoke(cli.main, ["query", "--reg", "--output", "json"])
     assert result.exit_code == 0, result.output
@@ -142,22 +157,22 @@ def test_query_reg_inspects_unselected_and_protected_values(config, definitions,
     assert explicit_text.exit_code == 0 and explicit_text.output == result.output
     result = runner.invoke(cli.main, ["query", "--reg", "--details"])
     assert result.exit_code == 0, result.output
-    assert "HKEY_CURRENT_USER\\Software\\Example" in result.output
-    lines = result.output.splitlines()
-    header = next(line for line in lines if "│ Value " in line)
-    assert [cell.strip() for cell in header.split("│")[1:-1]] == ["Value", "Current", "Configured", "Status"]
-    existing = next(line for line in lines if "│ Existing " in line)
-    assert [cell.strip() for cell in existing.split("│")[1:-1]] == [
-        "Existing", "1 (REG_DWORD)", "1 (REG_DWORD)", "already_set"
+    table, rows = output_table(result.output)
+    assert sum(line.startswith("    ┌") for line in result.output.splitlines()) == 1
+    assert rows[0] == ["Tweak / key", "Value", "Current", "Configured", "Status", "Selected", "Protected"]
+    assert rows[1] == [
+        "testHKEY_CURRENT_USER\\Software\\Example", "Existing",
+        "1 (REG_DWORD)", "1 (REG_DWORD)", "already_set", "yes", "no"
     ]
-    missing = next(line for line in lines if "│ New " in line)
-    assert [cell.strip() for cell in missing.split("│")[1:-1]] == [
-        "New", "(not set)", "new (REG_SZ)", "differs"
+    assert rows[2] == [
+        "testHKEY_CURRENT_USER\\Software\\Example", "New",
+        "(not set)", "new (REG_SZ)", "differs", "yes", "no"
     ]
-    mismatched_type = next(line for line in lines if "│ Enabled " in line)
-    assert [cell.strip() for cell in mismatched_type.split("│")[1:-1]] == [
-        "Enabled", "0 (REG_QWORD)", "0 (REG_DWORD)", "differs"
+    assert rows[3] == [
+        "privacy_onedrive_backupHKEY_CURRENT_USER\\Software\\OneDrive", "Enabled",
+        "0 (REG_QWORD)", "0 (REG_DWORD)", "differs", "no", "use_onedrive"
     ]
+    assert len(rows) == 4 and len({cli._width(line) for line in table}) == 1
     preview = runner.invoke(cli.main, ["query"])
     assert preview.exit_code == 0
     assert "Existing: 1 (REG_DWORD) -> 1 (REG_DWORD) [already_set]" in preview.output
@@ -206,8 +221,9 @@ def test_query_appx_displays_all_package_metadata_and_counts(config, registry, t
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     apps = Apps()
     service = TweaksService(config, tmp_path / "state", registry=registry, appx=apps)
-    service.save_preferences(service.profile(selected_appx_names=["Microsoft.BingNews"]))
+    service.save_preferences(service.profile(selected_appx_names=["Microsoft.BingNews", "Example.Missing"]))
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((200, 24)))
     runner = CliRunner()
     result = runner.invoke(cli.main, ["query", "--appx", "--output", "json"])
     assert result.exit_code == 0, result.output
@@ -229,8 +245,16 @@ def test_query_appx_displays_all_package_metadata_and_counts(config, registry, t
     result = runner.invoke(cli.main, ["query", "--appx", "--details"])
     assert result.exit_code == 0, result.output
     assert apps.manifest_requests[-1] is True
-    assert "family: Bing_family" in result.output and "package_full_name: Store_full" in result.output
-    assert "manifest_display_name: News" in result.output and "Selected" in result.output
+    table, rows = output_table(result.output, "packages")
+    assert sum(line.startswith("    ┌") for line in result.output.splitlines()) == 1
+    assert rows[0] == ["App", "Category", "Selected", "Protected", "Status", "Details"]
+    assert rows[1][:5] == ["Microsoft.BingNews", packages[0]["classification"], "yes", "no", "pending"]
+    assert "family: Bing_family" in rows[1][5] and "manifest_display_name: News" in rows[1][5]
+    assert '"id": "App"' in rows[1][5] and "dependencies: []" in rows[1][5]
+    assert rows[2][:5] == ["Microsoft.WindowsStore", "protected", "no", "system", "-"]
+    assert "package_full_name: Store_full" in rows[2][5]
+    assert rows[3][:5] == ["Example.Missing", "-", "yes", "-", "absent"]
+    assert len(rows) == 4 and len({cli._width(line) for line in table}) == 1
     result = runner.invoke(cli.main, ["query", "--appx", "--output", "yaml"])
     assert result.exit_code == 0, result.output
     assert apps.manifest_requests[-1] is True
@@ -238,11 +262,21 @@ def test_query_appx_displays_all_package_metadata_and_counts(config, registry, t
     result = runner.invoke(cli.main, ["query", "--appx", "--output", "json"])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output) == data
+    for output_format, decode in (("json", json.loads), ("yaml", yaml.safe_load)):
+        result = runner.invoke(cli.main, ["query", "--appx", "--details", "--output", output_format])
+        assert result.exit_code == 0 and decode(result.output) == data
     result = runner.invoke(cli.main, ["query", "--reg", "--appx"])
     assert result.exit_code == 0, result.output
     assert "Tweak" in result.output and "Category" in result.output
     assert "registry:" in result.output and "appx:" in result.output
     assert apps.manifest_requests[-1] is False
+    result = runner.invoke(cli.main, ["query", "--reg", "--appx", "--details"])
+    assert result.exit_code == 0, result.output
+    registry_output, appx_output = result.output.split("\nappx:\n", 1)
+    assert sum(line.startswith("    ┌") for line in registry_output.splitlines()) == 1
+    _, appx_rows = output_table(appx_output, "packages")
+    assert sum(line.startswith("    ┌") for line in appx_output.splitlines()) == 1
+    assert "manifest_display_name: News" in appx_rows[1][5] and apps.manifest_requests[-1] is True
     result = runner.invoke(cli.main, ["query", "--reg", "--appx", "--output", "json"])
     assert result.exit_code == 0, result.output
     combined = json.loads(result.output)
@@ -292,16 +326,13 @@ def test_query_table_wraps_unicode_and_surfaces_errors(config, definitions, regi
 
     details = CliRunner().invoke(cli.main, ["query", "--reg", "--details"])
     assert details.exit_code == 1
-    lines = details.output.splitlines()
-    start = lines.index("      HKEY_CURRENT_USER\\Software\\Example") + 1
-    end = next(index for index in range(start, len(lines)) if lines[index].startswith("      └"))
-    table = lines[start:end + 1]
+    table, rows = output_table(details.output)
     assert all(cli._width(line) <= 64 for line in table)
     assert len({cli._width(line) for line in table}) == 1
-    assert "(unavailable)" in "".join(table)
-    statuses = "".join(line.split("│")[-2].strip() for line in table if line.startswith("      │"))
-    assert "failed:Accessdenied\\x09错误" in statuses.replace(" ", "")
-    assert "skipped" in statuses
+    assert len(rows) == 3
+    assert rows[1][1:4] == ["Existing", "(unavailable)", "(unavailable)"]
+    assert rows[1][4].replace(" ", "") == "failed:Accessdenied\\x09错误"
+    assert rows[2][1:5] == ["New", "(unavailable)", "(unavailable)", "skipped"]
 
 
 def test_registry_details_wrap_default_name_and_long_values(config, definitions, registry, tmp_path, monkeypatch):
@@ -313,17 +344,15 @@ def test_registry_details_wrap_default_name_and_long_values(config, definitions,
     monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((64, 24)))
     result = CliRunner().invoke(cli.main, ["query", "--reg", "--details"])
     assert result.exit_code == 0, result.output
-    lines = result.output.splitlines()
-    start = lines.index("      HKEY_CURRENT_USER\\Software\\Example") + 1
-    end = next(index for index in range(start, len(lines)) if lines[index].startswith("      └"))
-    table = lines[start:end + 1]
+    table, rows = output_table(result.output)
     assert all(cli._width(line) <= 64 for line in table)
     assert len({cli._width(line) for line in table}) == 1
-    rows = [line.split("│")[1:-1] for line in table[3:-1]]
-    assert "".join(row[0].strip() for row in rows) == "(Default)"
-    assert "".join(row[1].strip() for row in rows) == "(not set)"
-    assert "".join(row[2].strip() for row in rows) == "長い値" * 20 + "\\x09end (REG_SZ)"
-    assert "".join(row[3].strip() for row in rows) == "differs"
+    assert len(rows) == 2
+    assert rows[1][0] == "testHKEY_CURRENT_USER\\Software\\Example"
+    assert rows[1][1] == "(Default)"
+    assert rows[1][2].replace(" ", "") == "(notset)"
+    assert rows[1][3].replace(" ", "") == "長い値" * 20 + "\\x09end(REG_SZ)"
+    assert rows[1][4:] == ["differs", "no", "no"]
 
 
 def test_query_appx_reports_manifest_failures(config, registry, tmp_path, monkeypatch):
@@ -336,15 +365,59 @@ def test_query_appx_reports_manifest_failures(config, registry, tmp_path, monkey
     service = TweaksService(config, tmp_path / "state", registry=registry, appx=Apps())
     service.save_preferences(service.profile())
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((64, 24)))
     result = CliRunner().invoke(cli.main, ["query", "--appx", "--output", "json"])
     assert result.exit_code == 1
     data = json.loads(result.output)["appx"]
     assert data["packages"][0]["manifest_error"] == "Access denied"
     assert data["summary"]["packages_found"] == 1 and data["summary"]["manifest_errors"] == 1
     result = CliRunner().invoke(cli.main, ["query", "--appx", "--details"])
-    assert result.exit_code == 1 and "Access denied" in result.output
+    assert result.exit_code == 1
+    table, rows = output_table(result.output, "packages")
+    assert all(cli._width(line) <= 64 for line in table)
+    assert len({cli._width(line) for line in table}) == 1
+    assert "manifest_error:Accessdenied" in rows[1][5].replace(" ", "")
     result = CliRunner().invoke(cli.main, ["query", "--appx", "--output", "yaml"])
     assert result.exit_code == 1 and yaml.safe_load(result.output)["appx"] == data
+
+
+def test_appx_detail_table_preserves_protected_selection_failure(config, registry, tmp_path, monkeypatch):
+    class Apps:
+        def list(self, *, include_manifest=False):
+            return [{"name": "Example.App", "version": "1"}, {"name": "example.app", "version": "2"}]
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=Apps())
+    service.save_preferences(service.profile(selected_appx_names=["Example.App"]))
+    monkeypatch.setattr(service, "_appx_protection", lambda: ["example.app"])
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda fallback: os.terminal_size((200, 24)))
+    result = CliRunner().invoke(cli.main, ["query", "--appx", "--details"])
+    assert result.exit_code == 1
+    _, rows = output_table(result.output, "packages")
+    assert len(rows) == 3
+    for row in rows[1:]:
+        assert row[1:5] == ["protected", "yes", "system", "failed: Package is protected"]
+    assert "version: 1" in rows[1][5] and "version: 2" in rows[2][5]
+
+
+@pytest.mark.parametrize("selected", [[], ["Example.Missing"]])
+def test_appx_detail_output_without_installed_packages(config, registry, tmp_path, monkeypatch, selected):
+    class Apps:
+        def list(self, *, include_manifest=False):
+            return []
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=Apps())
+    service.save_preferences(service.profile(selected_appx_names=selected))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    result = CliRunner().invoke(cli.main, ["query", "--appx", "--details"])
+    assert result.exit_code == 0, result.output
+    if selected:
+        _, rows = output_table(result.output, "packages")
+        assert rows[1][:5] == ["Example.Missing", "-", "yes", "-", "absent"]
+    else:
+        assert "packages: (none)" in result.output
 
 
 @pytest.mark.parametrize(("output_format", "decode"), [("json", json.loads), ("yaml", yaml.safe_load)])

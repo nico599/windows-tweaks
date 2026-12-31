@@ -128,7 +128,7 @@ def _table(items: list[dict], indent: str) -> None:
     _render_table([label for _, label in columns], rows, indent)
 
 
-def _render_table(headers: list[str], rows: list[list[str]], indent: str) -> None:
+def _render_table(headers: list[str], rows: list[list[str]], indent: str, *, separate_rows: bool = False) -> None:
     rows = [["".join(f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" and char != "\n" else char
                      for char in cell) for cell in row] for row in rows]
     terminal_width = shutil.get_terminal_size((100, 24)).columns
@@ -136,7 +136,11 @@ def _render_table(headers: list[str], rows: list[list[str]], indent: str) -> Non
                                        for line in value.split("\n")))
               for index, header in enumerate(headers)]
     minimums = [_width(header) for header in headers]
-    available = max(sum(minimums), terminal_width - len(indent) - 3 * len(headers) - 1)
+    available = terminal_width - len(indent) - 3 * len(headers) - 1
+    if available < sum(minimums):
+        minimums = [min(width, 2) for width in minimums]
+    widths = [max(width, minimum) for width, minimum in zip(widths, minimums)]
+    available = max(sum(minimums), available)
     while sum(widths) > available:
         index = max(range(len(widths)), key=lambda index: widths[index] - minimums[index])
         widths[index] -= 1
@@ -155,7 +159,9 @@ def _render_table(headers: list[str], rows: list[list[str]], indent: str) -> Non
     click.echo(border("┌", "┬", "┐"))
     print_row(headers)
     click.echo(border("├", "┼", "┤"))
-    for row in rows:
+    for index, row in enumerate(rows):
+        if index and separate_rows:
+            click.echo(border("├", "┼", "┤"))
         print_row(row)
     click.echo(border("└", "┴", "┘"))
 
@@ -168,28 +174,61 @@ def _registry_value_text(detail: dict) -> tuple[str, str]:
     return current, f"{_text(detail['desired'])} ({desired_type})"
 
 
-def _show_registry_details(item: dict, indent: str) -> None:
-    click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
+def _registry_table(items: list[dict], indent: str) -> None:
     rows = []
-    for detail in item["values"]:
-        current, configured = _registry_value_text(detail) if "exists" in detail else ("(unavailable)", "(unavailable)")
-        status = detail["status"]
-        if "error" in detail:
-            status += f": {detail['error']}"
-        rows.append([detail["name"] or "(Default)", current, configured, status])
-    if rows:
-        _render_table(["Value", "Current", "Configured", "Status"], rows, indent + "    ")
+    for item in items:
+        key = f"{item['id']}\n{item['hive']}\\{item['subkey']}"
+        selected = "yes" if item["selected_for_apply"] else "no"
+        protected = ", ".join(item["protected_by"]) or "no"
+        for detail in item["values"]:
+            current, configured = _registry_value_text(detail) if "exists" in detail else ("(unavailable)", "(unavailable)")
+            status = detail["status"]
+            if "error" in detail:
+                status += f": {detail['error']}"
+            rows.append([key, detail["name"] or "(Default)", current, configured, status, selected, protected])
+    _render_table(["Tweak / key", "Value", "Current", "Configured", "Status", "Selected", "Protected"],
+                  rows, indent, separate_rows=True)
+
+
+_APPX_DETAIL_FIELDS = ("family", "package_full_name", "publisher", "publisher_id", "version",
+                       "architecture", "install_location", "package_status", "is_framework",
+                       "is_resource_package", "is_bundle", "is_development_mode", "is_partially_staged",
+                       "manifest_display_name", "manifest_description", "manifest_logo",
+                       "applications", "dependencies", "manifest_error")
+
+
+def _appx_table(packages: list[dict], results: list[dict], indent: str) -> None:
+    results_by_name = {item["name"].casefold(): item for item in results}
+    installed = {item["name"].casefold() for item in packages}
+    rows = []
+    for package in packages:
+        result = results_by_name.get(package["name"].casefold())
+        status = result["status"] if result else "-"
+        if result and "error" in result:
+            status += f": {result['error']}"
+        details = []
+        for field in ("description", *_APPX_DETAIL_FIELDS):
+            if field in package and (field != "manifest_error" or package[field]):
+                text = _text(package[field]) if package[field] is not None else "(not reported)"
+                details.append(f"{field}: {text}")
+        rows.append([package["name"], package["classification"],
+                     "yes" if package["selected_for_removal"] else "no",
+                     package["protected_by"] or "no", status, "\n".join(details)])
+    for result in results:
+        if result["name"].casefold() not in installed:
+            status = result["status"]
+            if "error" in result:
+                status += f": {result['error']}"
+            rows.append([result["name"], "-", "yes", "-", status, "(not installed)"])
+    _render_table(["App", "Category", "Selected", "Protected", "Status", "Details"],
+                  rows, indent, separate_rows=True)
 
 
 def _show_item_details(item: dict, key: str, indent: str) -> None:
     if "hive" in item and "subkey" in item:
         click.echo(f"{indent}    {item['hive']}\\{item['subkey']}")
     if key == "packages":
-        for field in ("family", "package_full_name", "publisher", "publisher_id", "version",
-                      "architecture", "install_location", "package_status", "is_framework",
-                      "is_resource_package", "is_bundle", "is_development_mode", "is_partially_staged",
-                      "manifest_display_name", "manifest_description", "manifest_logo",
-                      "applications", "dependencies", "manifest_error"):
+        for field in _APPX_DETAIL_FIELDS:
             if field in item and (field != "manifest_error" or item[field]):
                 text = _text(item[field]) if item[field] is not None else "(not reported)"
                 click.echo(f"{indent}    {field}: {text}")
@@ -218,7 +257,16 @@ def _show(data: dict, output_format: str, indent: str = "", *, tables: bool = Fa
             continue
         if isinstance(value, dict):
             click.echo(f"{indent}{key}:")
-            _show(value, "text", indent + "  ", tables=tables, details=details)
+            if key == "appx" and tables and details and "packages" in value:
+                _show({name: data for name, data in value.items() if name not in ("results", "packages")},
+                      "text", indent + "  ")
+                if value["packages"] or value["results"]:
+                    click.echo(f"{indent}  packages:")
+                    _appx_table(value["packages"], value["results"], indent + "    ")
+                else:
+                    click.echo(f"{indent}  packages: (none)")
+            else:
+                _show(value, "text", indent + "  ", tables=tables, details=details)
         elif key == "backup_path" and value is None:
             click.echo(f"{indent}{key}: (none; no registry backup was created)")
         elif not isinstance(value, list):
@@ -228,17 +276,10 @@ def _show(data: dict, output_format: str, indent: str = "", *, tables: bool = Fa
         elif all(isinstance(item, dict) for item in value):
             if tables and key in ("results", "packages"):
                 click.echo(f"{indent}{key}:")
-                _table(value, indent + "  ")
-                if details:
-                    for item in value:
-                        if "hive" in item or key == "packages":
-                            click.echo(f"{indent}  {item.get('id', item.get('name'))}:")
-                            if key == "packages" and "description" in item:
-                                click.echo(f"{indent}    description: {_text(item['description'])}")
-                            if key == "results" and "hive" in item and "subkey" in item:
-                                _show_registry_details(item, indent)
-                            else:
-                                _show_item_details(item, key, indent)
+                if details and key == "results" and all("hive" in item and "subkey" in item for item in value):
+                    _registry_table(value, indent + "  ")
+                else:
+                    _table(value, indent + "  ")
                 continue
             columns = [name for name in ("id", "name", "description", "classification", "selected_for_apply", "protected_by",
                                          "selected_for_removal", "status", "error", "path", "complete")
