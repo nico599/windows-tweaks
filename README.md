@@ -1,17 +1,123 @@
 # Windows Tweaks
 
 Experimental Windows registry and AppX management with a central service for
-the CLI and a future GUI. The previous project, including its uncommitted
+the CLI and an early desktop GUI. The previous project, including its uncommitted
 changes, is preserved in [`v1/`](v1/); the new project does not import it.
 
 ## Install
 
-On Windows 10/11 with Python 3.9 or newer:
+These instructions use PowerShell on Windows 10/11. You need internet access,
+Python 3.9 or newer with pip, and Git. The install is currently from a Git
+checkout; there is no standalone installer yet. Some installers may request
+administrator approval. Running registry changes and restoring backups requires
+an elevated terminal.
+
+### 1. Check WinGet
+
+Open PowerShell and run:
 
 ```powershell
-pip install -e .
+winget --version
+```
+
+If WinGet is not found, install or update
+[App Installer from the Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1),
+then reopen PowerShell and check again. WinGet is included with App Installer
+on supported Windows versions (Windows 10 version 1809 or later).
+
+If App Installer is installed but WinGet is still unavailable, Microsoft
+recommends registering it for the current user:
+
+```powershell
+Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe
+```
+
+Reopen PowerShell and retry `winget --version`. If this fails, or the Store is
+unavailable, see Microsoft's [WinGet installation and troubleshooting guide](https://learn.microsoft.com/en-us/windows/package-manager/winget/).
+You can also install Python and Git directly using the links below.
+
+### 2. Install Python and Git
+
+Check whether they are already installed:
+
+```powershell
+python --version
+git --version
+```
+
+If Python is missing or older than 3.9, install Python 3.13 with WinGet. If Git
+is missing, install Git too:
+
+```powershell
+winget install --id Python.Python.3.13 --exact --source winget
+winget install --id Git.Git --exact --source winget
+```
+
+Reopen PowerShell after installation and run the version checks again. If
+`python` opens the Microsoft Store or is not recognized, check Python's PATH
+and Windows **Manage app execution aliases**; see
+[Microsoft's Python guidance](https://learn.microsoft.com/en-us/windows/dev-environment/python).
+Alternatively, install from [python.org](https://www.python.org/downloads/windows/)
+(enable the option to add Python to PATH) and [git-scm.com](https://git-scm.com/install/windows).
+
+### 3. Get and install Windows Tweaks
+
+This example checks out `dev`, the branch containing this experimental
+version. `main` currently contains the older project. The checkout must remain
+on disk for the editable installation and updater to work.
+
+```powershell
+Set-Location $HOME
+git clone --branch dev https://github.com/nico599/windows-tweaks.git
+Set-Location "$HOME\windows-tweaks"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+$env:Path = "$(Resolve-Path .\.venv\Scripts);$env:Path"
 wintweaks --help
 ```
+
+The virtual environment keeps this project's Python packages separate. The pip
+command installs the project and its dependencies from the checkout and PyPI.
+The PATH change applies only to the current PowerShell window; it does not
+change the system PATH or require a change to the PowerShell execution policy.
+For each new PowerShell window, change to your checkout and run the `$env:Path`
+line again before using `wintweaks`. Use the actual checkout path if it is not
+under your home directory. If `pip` is missing from the environment, run
+`.\.venv\Scripts\python.exe -m ensurepip --upgrade` and retry the install.
+
+For registry changes or backup restoration, open PowerShell **as administrator**
+and change to the existing checkout and run the `$env:Path` line again. If
+elevation uses a different account, ensure that account can access the
+checkout and Python; HKCU changes apply to the account running the elevated
+terminal.
+
+## Desktop GUI preview
+
+The Rust desktop application is an early navigation-only preview. Setup,
+registry, apps, backups and batch processing are placeholders: the GUI is not
+connected to the Python service and cannot inspect or change Windows. Use the
+CLI for those operations.
+
+To build and run the preview on Windows, install
+[Rust and Cargo](https://www.rust-lang.org/tools/install) and the
+[MSVC C++ build tools and Windows SDK](https://rust-lang.github.io/rustup/installation/windows-msvc.html).
+For example, Rustup is available through WinGet:
+
+```powershell
+winget install --id Rustlang.Rustup --exact --source winget
+```
+
+Follow the Rust installer prompts, install the required C++ tools if needed,
+then reopen PowerShell. From the project checkout, run:
+
+```powershell
+cargo run --manifest-path gui\Cargo.toml
+```
+
+The first build downloads Rust dependencies. The GUI is a separate executable;
+it is not included in the Python package and no GUI installer is provided yet.
+Keep the terminal open to see startup errors. Its Windows behavior has not yet
+been verified on a real Windows machine.
 
 ## First-run choices
 
@@ -84,10 +190,13 @@ root of an official Git checkout. Git, pip and network access to the official
 origin are required. The checkout must already be on the branch requested:
 
 ```powershell
-wintweaks update --dry-run --output json
-wintweaks update
-wintweaks update --branch dev --dry-run --output yaml
+wintweaks update --branch dev --dry-run --output json
+wintweaks update --branch dev
 wintweaks update --branch dev --yes --output json
+
+# For a checkout on main:
+wintweaks update --dry-run --output yaml
+wintweaks update
 ```
 
 The default branch is `main`; use `--branch dev` for a checkout on `dev`.
@@ -267,6 +376,8 @@ been verified on a real Windows machine.
 
 ```text
 python -m pytest
+cargo test --manifest-path gui/Cargo.toml
 ```
 
-Tests use mocked Windows APIs; real Windows validation is still required.
+Python tests use mocked Windows APIs; GUI interaction tests run headlessly.
+Real Windows validation is still required.
