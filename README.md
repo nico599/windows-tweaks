@@ -110,9 +110,9 @@ limited to **Keep**, **Mark for removal**, and **Always keep**. Marking an app
 does not remove it; the bottom review action previews only marked apps, and the
 confirmation names the exact removal command, such as **Remove 2 apps**.
 
-Live app details are local and on demand. Sampling performs a one-second CPU
-sample, reports currently identified package processes and memory, and measures
-the package directory size. It does not save process metrics or run continuously.
+App cards intentionally avoid process, CPU, memory, and package-directory
+measurements. The screen stays focused on package identity, publisher, installed
+state, classification, and the Keep / Mark for removal / Always keep decision.
 First-seen and last-seen history are not collected.
 
 Registry tables use human-readable tweak descriptions, while the details card

@@ -209,53 +209,6 @@ class Appx:
         if result.returncode:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
 
-    def live_details(self, name: str) -> dict:
-        quoted = _powershell_quote(name)[1:-1]
-        result = self._run(
-            f"$name='{quoted}'; "
-            "$packages=@(Get-AppxPackage -AllUsers -ErrorAction Stop | Where-Object {$_.Name -ieq $name}); "
-            "if ($packages.Count -eq 0) { [Console]::Error.WriteLine('Package not found'); exit 3 }; "
-            "$p=$packages[0]; $root=[string]$p.InstallLocation; "
-            "$size=0; if ($root -and (Test-Path -LiteralPath $root)) { "
-            "$measured=Get-ChildItem -LiteralPath $root -File -Recurse -Force -ErrorAction SilentlyContinue | "
-            "Measure-Object -Property Length -Sum; $size=[int64]($measured.Sum) }; "
-            "$paths=@(); try { $m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
-            "$paths=@($m.Package.Applications.Application | Where-Object {$null -ne $_.Executable} | "
-            "ForEach-Object {[System.IO.Path]::Combine($root,[string]$_.Executable)}) } catch {}; "
-            "function MatchingProcesses { Get-Process -ErrorAction SilentlyContinue | Where-Object { "
-            "try { $processPath=$_.Path; if ($processPath -and $paths -contains $processPath) { $true } "
-            "elseif ($root -and $processPath -and $processPath.StartsWith($root, "
-            "[System.StringComparison]::OrdinalIgnoreCase)) { $true } else { $false } } catch { $false } } }; "
-            "$before=@(MatchingProcesses); $beforeCpu=@{}; foreach ($item in $before) { "
-            "try { $beforeCpu[[string]$item.Id]=$item.TotalProcessorTime.TotalSeconds } catch {} }; "
-            "Start-Sleep -Milliseconds 1000; $after=@(MatchingProcesses); "
-            "$cpu=0.0; foreach ($item in $after) { "
-            "if ($beforeCpu.ContainsKey([string]$item.Id)) { try { "
-            "$cpu += $item.TotalProcessorTime.TotalSeconds - $beforeCpu[[string]$item.Id] "
-            "} catch {} } }; "
-            "$memory=@($after | ForEach-Object {[int64]$_.WorkingSet64} | Measure-Object -Sum).Sum; "
-            "[ordered]@{ running=([bool]($after.Count)); process_count=[int]$after.Count; "
-            "memory_bytes=[int64]($memory); cpu_percent=[double](($cpu / 1.0) / "
-            "[Environment]::ProcessorCount * 100); package_bytes=[int64]$size; "
-            "sampled_at=[DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress"
-        )
-        if result.returncode:
-            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
-        try:
-            data = json.loads(result.stdout)
-        except json.JSONDecodeError as exc:
-            raise ValueError("PowerShell returned invalid live AppX data") from exc
-        required = {
-            "running": bool, "process_count": int, "memory_bytes": int,
-            "cpu_percent": (int, float), "package_bytes": int,
-        }
-        if not isinstance(data, dict) or any(
-            not isinstance(data.get(key), kinds) for key, kinds in required.items()
-        ) or not isinstance(data.get("sampled_at"), str):
-            raise ValueError("PowerShell returned malformed live AppX data")
-        return data
-
-
 class Maintenance:
     def list_services(self) -> list[dict]:
         result = _run_powershell(
@@ -285,16 +238,34 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
         data = _powershell_json(result, empty="service inventory")
         if isinstance(data, dict):
             data = [data]
-        required = ("name", "display_name", "description", "state", "start_mode",
-                    "delayed_auto", "dependencies", "service_type")
-        if not isinstance(data, list) or not all(
-            isinstance(item, dict)
-            and all(key in item for key in required)
-            and isinstance(item["dependencies"], list)
-            for item in data
-        ):
+        if not isinstance(data, list):
             raise ValueError("PowerShell returned malformed service inventory")
-        return data
+        services = []
+        for index, item in enumerate(data):
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
+                raise ValueError(
+                    f"PowerShell returned malformed service inventory item {index + 1}"
+                )
+            dependencies = item.get("dependencies")
+            if dependencies is None:
+                dependencies = []
+            elif isinstance(dependencies, str):
+                dependencies = [dependencies]
+            elif not isinstance(dependencies, list):
+                raise ValueError(
+                    f"PowerShell returned malformed service dependencies for {item['name']}"
+                )
+            services.append({
+                **item,
+                "display_name": str(item.get("display_name") or item["name"]),
+                "description": str(item.get("description") or ""),
+                "state": str(item.get("state") or "Unknown"),
+                "start_mode": str(item.get("start_mode") or "Unknown"),
+                "delayed_auto": bool(item.get("delayed_auto", False)),
+                "dependencies": [str(value) for value in dependencies],
+                "service_type": str(item.get("service_type") or ""),
+            })
+        return services
 
     def list_startup(self) -> list[dict]:
         result = _run_powershell(
@@ -334,6 +305,7 @@ foreach ($startup in @(
 )) {
   if (-not (Test-Path -LiteralPath $startup.path)) { continue }
   Get-ChildItem -LiteralPath $startup.path -File -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ine 'desktop.ini' } |
     ForEach-Object {
       $exists=$true; $command=$_.FullName
       if ($_.Extension -ieq '.lnk') {
@@ -373,12 +345,30 @@ $items | ConvertTo-Json -Depth 4 -Compress
         data = _powershell_json(result, empty="startup inventory")
         if isinstance(data, dict):
             data = [data]
-        required = ("id", "provider", "name", "command", "source", "enabled", "can_toggle")
-        if not isinstance(data, list) or not all(
-            isinstance(item, dict) and all(key in item for key in required) for item in data
-        ):
+        if not isinstance(data, list):
             raise ValueError("PowerShell returned malformed startup inventory")
-        return data
+        items = []
+        for index, item in enumerate(data):
+            if not isinstance(item, dict):
+                raise ValueError(
+                    f"PowerShell returned malformed startup inventory item {index + 1}"
+                )
+            identifier = item.get("id")
+            name = item.get("name")
+            if not isinstance(identifier, str) or not identifier or not isinstance(name, str) or not name:
+                raise ValueError(
+                    f"PowerShell returned incomplete startup inventory item {index + 1}"
+                )
+            provider = str(item.get("provider") or "unknown")
+            items.append({
+                **item,
+                "provider": provider,
+                "command": str(item.get("command") or ""),
+                "source": str(item.get("source") or provider),
+                "enabled": bool(item.get("enabled", False)),
+                "can_toggle": bool(item.get("can_toggle", False)),
+            })
+        return items
 
     def set_startup_task(self, item: dict, enabled: bool) -> None:
         if item.get("provider") != "task":
@@ -437,12 +427,34 @@ $items | ConvertTo-Json -Depth 4 -Compress
         data = _powershell_json(result, empty="cleanup inventory")
         if isinstance(data, dict):
             data = [data]
-        required = ("id", "name", "description", "item_count", "size_bytes", "reversible", "supported")
-        if not isinstance(data, list) or not all(
-            isinstance(item, dict) and all(key in item for key in required) for item in data
-        ):
+        if not isinstance(data, list):
             raise ValueError("PowerShell returned malformed cleanup inventory")
-        return data
+        items = []
+        for index, item in enumerate(data):
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"]:
+                raise ValueError(
+                    f"PowerShell returned malformed cleanup inventory item {index + 1}"
+                )
+            item_count = item.get("item_count")
+            size_bytes = item.get("size_bytes")
+            if item_count is not None and not isinstance(item_count, (int, float)):
+                raise ValueError(
+                    f"PowerShell returned malformed cleanup count for {item['id']}"
+                )
+            if size_bytes is not None and not isinstance(size_bytes, (int, float)):
+                raise ValueError(
+                    f"PowerShell returned malformed cleanup size for {item['id']}"
+                )
+            items.append({
+                **item,
+                "name": str(item.get("name") or item["id"]),
+                "description": str(item.get("description") or ""),
+                "item_count": int(item_count) if item_count is not None else None,
+                "size_bytes": int(size_bytes) if size_bytes is not None else None,
+                "reversible": bool(item.get("reversible", False)),
+                "supported": bool(item.get("supported", True)),
+            })
+        return items
 
     def clean(self, category_ids: list[str], days: int = 7) -> list[dict]:
         supported = {"old-user-temp", "old-windows-temp", "old-crash-dumps",

@@ -31,22 +31,6 @@ def test_gui_elevation_reports_cancelled_uac(monkeypatch):
         windows.relaunch_gui_as_admin()
 
 
-def test_appx_live_details_are_parsed_as_local_measurements(monkeypatch):
-    appx = windows.Appx()
-    data = {
-        "running": True,
-        "process_count": 2,
-        "memory_bytes": 84 * 1024 ** 2,
-        "cpu_percent": 1.25,
-        "package_bytes": 128 * 1024 ** 2,
-        "sampled_at": "2026-12-31T00:00:00Z",
-    }
-    monkeypatch.setattr(appx, "_run", lambda script: SimpleNamespace(
-        returncode=0, stdout=json.dumps(data), stderr=""
-    ))
-    assert appx.live_details("Contoso.App") == data
-
-
 def test_maintenance_startup_inventory_is_parsed(monkeypatch):
     data = [{
         "id": "registry:HKCU:Missing", "provider": "registry", "name": "Missing",
@@ -90,6 +74,36 @@ def test_service_inventory_excludes_paths_but_keeps_identity(monkeypatch):
     services = windows.Maintenance().list_services()
     assert services == data
     assert "path" not in services[0]
+
+
+@pytest.mark.parametrize("dependencies", [None, "RPCSS", ["RPCSS"]])
+def test_service_inventory_normalizes_single_or_null_dependencies(monkeypatch, dependencies):
+    data = [{
+        "name": "WSearch", "display_name": None, "description": None,
+        "state": "Running", "start_mode": "Auto", "delayed_auto": 1,
+        "dependencies": dependencies, "service_type": None,
+    }]
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0, stdout=json.dumps([data[0]]), stderr=""
+    ))
+    item = windows.Maintenance().list_services()[0]
+    assert item["display_name"] == "WSearch"
+    assert item["dependencies"] == ([] if dependencies is None else ["RPCSS"])
+    assert item["delayed_auto"] is True
+
+
+def test_cleanup_inventory_accepts_windows_null_size_values(monkeypatch):
+    data = [{
+        "id": "delivery-optimization", "name": None, "description": None,
+        "item_count": None, "size_bytes": None, "reversible": 0, "supported": 1,
+    }]
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0, stdout=json.dumps(data), stderr=""
+    ))
+    item = windows.Maintenance().list_cleanup()[0]
+    assert item["item_count"] is None
+    assert item["name"] == "delivery-optimization"
+    assert item["supported"] is True
 
 
 def test_registry_read_write_and_missing_value(monkeypatch):

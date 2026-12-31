@@ -1227,11 +1227,6 @@ class TweaksService:
                                 "selected_for_removal": name.casefold() in selected})
         return {"packages_found": len(results), "packages": results}
 
-    def inspect_appx_live(self, name: str) -> dict:
-        if not isinstance(name, str) or not name:
-            raise ValueError("Provide an exact AppX package name")
-        return self.appx.live_details(name)
-
     def _disabled_startup_path(self) -> Path:
         return self.state_dir / "disabled-startup.json"
 

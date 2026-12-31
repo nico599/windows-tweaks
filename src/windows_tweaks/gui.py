@@ -584,8 +584,6 @@ class WindowsTweaksApp:
         style.configure("Drawer.TFrame", background=THEME["surface"])
         style.configure("Card.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
         style.configure("AppCard.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
-        style.configure("AppLive.TFrame", background=THEME["idle_container"])
-        style.configure("AppSelected.TFrame", background=THEME["danger_soft"])
         style.configure("Preference.TFrame", background=THEME["surface_variant"])
         style.configure("Feedback.TFrame", background=THEME["surface_variant"])
         style.configure("ActionBar.TFrame", background=THEME["primary_container"])
@@ -638,14 +636,6 @@ class WindowsTweaksApp:
             font=self.body_font
         )
         style.configure(
-            "AppLive.TLabel", background=THEME["idle_container"], foreground=THEME["idle_text"],
-            font=self.caption_font
-        )
-        style.configure(
-            "Running.TLabel", background=THEME["live_container"], foreground=THEME["live_text"],
-            font=self.body_bold_font, padding=(9, 3)
-        )
-        style.configure(
             "NotRunning.TLabel", background=THEME["surface_variant"], foreground=THEME["muted"],
             font=self.body_bold_font, padding=(9, 3)
         )
@@ -691,8 +681,8 @@ class WindowsTweaksApp:
         )
         style.map(
             "Primary.TButton",
-            background=[("active", "#0849af"), ("disabled", "#a8b4c8")],
-            foreground=[("disabled", "#eef1f5")],
+            background=[("disabled", THEME["surface_high"]), ("active", "#0849af")],
+            foreground=[("disabled", THEME["muted"]), ("!disabled", THEME["primary_text"])],
         )
         style.configure(
             "Secondary.TButton", background=THEME["surface"], foreground=THEME["primary"],
@@ -1208,25 +1198,6 @@ class WindowsTweaksApp:
             amount /= 1024
         return f"{value} B"
 
-    @staticmethod
-    def _meter(value: float, maximum: float) -> str:
-        filled = min(5, max(0, round((value / maximum) * 5))) if maximum > 0 else 0
-        return "▰" * filled + "▱" * (5 - filled)
-
-    def _show_app_card(self, package: dict, row: str) -> None:
-        self.table.selection_set(row)
-        self._show_details(tk.Event())
-        if not package.get("live"):
-            self._start_operation(
-                "Measuring package size and visible process activity...",
-                lambda: self.service.inspect_appx_live(package["name"]),
-                lambda live: self._display_app_live(package, live),
-            )
-
-    def _display_app_live(self, package: dict, live: dict) -> None:
-        package["live"] = live
-        self._build_app_cards()
-
     def _change_app_decision(self, package: dict, action: str) -> None:
         package_name = package["name"]
         self._start_operation(
@@ -1254,7 +1225,7 @@ class WindowsTweaksApp:
             )
             self.table_primary.state(["!disabled"])
         else:
-            self.selection_count.set("Live metrics are local and sampled on demand")
+            self.selection_count.set("Mark apps for removal, protection, or keep")
             self.table_primary.state(["disabled"])
         for index, package in enumerate(apps):
             selected = bool(package.get("selected_for_removal"))
@@ -1288,42 +1259,8 @@ class WindowsTweaksApp:
                 card, text=description, style="AppMuted.TLabel", wraplength=640, justify="left"
             ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 12))
 
-            live = package.get("live")
-            live_panel = ttk.Frame(card, style="AppLive.TFrame", padding=(12, 9))
-            live_panel.grid(row=3, column=0, columnspan=2, sticky="ew")
-            if live:
-                running = bool(live["running"])
-                running_text = "● Running" if running else "○ No visible process"
-                running_style = "Running.TLabel" if running else "NotRunning.TLabel"
-                ttk.Label(live_panel, text=running_text, style=running_style).grid(
-                    row=0, column=0, sticky="w", padx=(0, 12)
-                )
-                memory = self._format_bytes(live["memory_bytes"])
-                size = self._format_bytes(live["package_bytes"])
-                cpu_meter = self._meter(live["cpu_percent"], 25)
-                memory_meter = self._meter(live["memory_bytes"], 1024 ** 3)
-                metrics = (
-                    f"CPU {live['cpu_percent']:.1f}% {cpu_meter} · "
-                    f"Memory {memory} {memory_meter} · "
-                    f"Processes {live['process_count']} · Package {size}"
-                )
-                ttk.Label(live_panel, text=metrics, style="AppLive.TLabel").grid(
-                    row=0, column=1, sticky="w"
-                )
-            else:
-                ttk.Label(
-                    live_panel, text="○ Live details not sampled · Installed",
-                    style="AppLive.TLabel"
-                ).grid(row=0, column=0, sticky="w")
-                ttk.Button(
-                    live_panel, text="↻ Sample live details",
-                    command=lambda package=package, row=self._package_row(package): self._show_app_card(package, row),
-                    style="Secondary.TButton",
-                ).grid(row=0, column=1, sticky="e", padx=(16, 0))
-            live_panel.columnconfigure(1, weight=1)
-
             actions = ttk.Frame(card, style="AppCard.TFrame")
-            actions.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
+            actions.grid(row=3, column=0, columnspan=2, sticky="e", pady=(2, 0))
             if protected:
                 if package.get("protected_by") == "user":
                     ttk.Button(
@@ -1353,12 +1290,6 @@ class WindowsTweaksApp:
                     command=lambda package=package: self._change_app_decision(package, "protect"),
                     style="Secondary.TButton",
                 ).pack(side="right", padx=(0, 8))
-
-    def _package_row(self, package: dict) -> str:
-        return next(
-            row for row in self.table.get_children()
-            if self._row_data.get(row, {}).get("name") == package.get("name")
-        )
 
     def _selected_rows(self) -> list[dict]:
         rows = [self._row_data[row] for row in self.table.selection() if row in self._row_data]
@@ -2112,7 +2043,7 @@ class WindowsTweaksApp:
                     rows.append(((item["name"], "-", "-", "yes", "-", status),
                                  {"is_result_only": True, **item},
                                  _status_tag(item["status"])))
-            notice = " Select an app and use live sampling for current process activity."
+            notice = " Choose Keep, Mark for removal, or Always keep for each installed app."
         elif page == "Maintenance":
             for item in data["services"]["items"]:
                 state = item["state"]

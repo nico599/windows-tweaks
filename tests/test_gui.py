@@ -8,7 +8,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk
 
-from windows_tweaks.gui import RegistryValueDialog, WindowsTweaksApp
+from windows_tweaks.gui import RegistryValueDialog, THEME, WindowsTweaksApp
 from windows_tweaks.service import TweaksService
 
 
@@ -23,14 +23,6 @@ class FakeAppx:
                 "dependencies": [],
             })
         return [package]
-
-    def live_details(self, name):
-        return {
-            "running": True, "process_count": 1, "memory_bytes": 84 * 1024 ** 2,
-            "cpu_percent": 1.2, "package_bytes": 128 * 1024 ** 2,
-            "sampled_at": "2026-12-31T00:00:00Z",
-        }
-
 
 @pytest.fixture
 def app(config, registry, tmp_path):
@@ -80,6 +72,10 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert app.section.cget("text") == "Your workspace"
     assert app.overview_setup_value.cget("text") == "Choices saved"
     assert int(app.vertical.cget("width")) == 8
+    style = ttk.Style(app.root)
+    assert style.lookup("Primary.TButton", "foreground", ("disabled",)) == (
+        THEME["muted"]
+    )
 
 
 def test_gui_update_notice_is_non_blocking(app, monkeypatch):
@@ -237,16 +233,14 @@ def test_read_only_service_views_and_refresh(app, registry):
     wait_for_read(app)
     rows = [app.table.item(item, "values") for item in app.table.get_children()]
     assert rows == [("Contoso.App", "1.0", "other", "yes", "no", "pending")]
-    assert "live sampling" in app.status.get()
+    assert "Choose Keep, Mark for removal, or Always keep" in app.status.get()
     assert len(app.app_card_body.winfo_children()) == 1
-    package = next(iter(app._row_data.values()))
-    app._display_app_live(package, app.service.inspect_appx_live(package["name"]))
-    assert package["live"]["running"]
-    labels = [label.cget("text") for card in app.app_card_body.winfo_children()
-              for frame in card.winfo_children()
-              if isinstance(frame, ttk.Frame)
-              for label in frame.winfo_children() if isinstance(label, ttk.Label)]
-    assert any("CPU 1.2%" in label and "84 MB" in label for label in labels)
+    assert all(
+        "Live" not in child.cget("text") and "CPU" not in child.cget("text")
+        for card in app.app_card_body.winfo_children()
+        for child in card.winfo_children()
+        if isinstance(child, ttk.Label)
+    )
 
     directory = app.service.state_dir / "backups" / "example"
     directory.mkdir(parents=True)
