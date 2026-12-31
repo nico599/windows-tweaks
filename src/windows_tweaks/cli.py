@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import json
 import ntpath
 import os
@@ -19,6 +18,7 @@ import yaml
 from . import update as updater
 from .formatting import registry_value_text as _registry_value_text, text as _text
 from .service import PREFERENCE_QUESTIONS, PREFERENCES, TweaksService
+from .windows import require_admin
 
 
 def _version() -> str:
@@ -310,13 +310,10 @@ def _finish(data: dict, output_format: str, *, tables: bool = False, details: bo
 
 
 def _require_admin() -> None:
-    if os.name == "nt":
-        try:
-            is_admin = ctypes.windll.shell32.IsUserAnAdmin()
-        except (AttributeError, OSError) as exc:
-            raise click.ClickException(f"Cannot check administrator privileges: {exc}") from exc
-        if not is_admin:
-            raise click.ClickException("Run in an elevated terminal; HKCU refers to that terminal's account.")
+    try:
+        require_admin()
+    except OSError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _confirm(yes: bool, output_format: str, message: str, flag: str = "--yes") -> None:
@@ -390,7 +387,7 @@ def _setup_interactive(service: TweaksService) -> dict:
                 if chosen:
                     selected_apps.append(name)
 
-    choices = _call(lambda: service.profile(preferences, selected_tweaks, selected_apps))
+    choices = {**(previous or {}), **_call(lambda: service.profile(preferences, selected_tweaks, selected_apps))}
     click.echo("\nReview your choices:")
     for key, question in PREFERENCE_QUESTIONS.items():
         answer = not preferences[key] if key == "use_windows_update" else preferences[key]
@@ -551,12 +548,19 @@ def query(config: Path | None, profile: Path | None, output_format: str, all_reg
 @_config_options
 @click.option("--dry-run", is_flag=True, help="Query without writing or creating a backup.")
 @click.option("--execute", "--yes", "--y", "yes", is_flag=True, help="Confirm without prompting.")
-def apply(config: Path | None, profile: Path | None, output_format: str, dry_run: bool, yes: bool) -> None:
+@click.option("--tweak", "tweak_ids", multiple=True, help="Apply only this tweak ID; repeat for more.")
+@click.option("--app", "app_names", multiple=True, help="Remove only this exact AppX name; repeat for more.")
+def apply(config: Path | None, profile: Path | None, output_format: str, dry_run: bool, yes: bool,
+          tweak_ids: tuple[str, ...], app_names: tuple[str, ...]) -> None:
     """Apply selected registry and AppX changes."""
     _banner(output_format)
     service = TweaksService(config)
-    selected = _call(lambda: _selection(profile))
-    preview = _call(lambda: service.query(selected))
+    if profile is not None and (tweak_ids or app_names):
+        raise click.UsageError("--profile cannot be combined with --tweak or --app")
+    scoped = bool(tweak_ids or app_names)
+    selected = list(tweak_ids) if scoped else _call(lambda: _selection(profile))
+    apps = list(app_names) if scoped else None
+    preview = _call(lambda: service.query(selected, appx_names=apps)) if scoped else _call(lambda: service.query(selected))
     if dry_run:
         _finish({**preview, "dry_run": True}, output_format, tables=True, details=True)
         return
@@ -584,7 +588,9 @@ def apply(config: Path | None, profile: Path | None, output_format: str, dry_run
         message = "Apply these changes? AppX removal affects all users and is not backed up"
     _confirm(yes, output_format, message, "--execute (or --yes/--y)")
     _require_admin()
-    _finish(_call(lambda: service.apply(selected, expected=preview)), output_format, tables=True, details=True)
+    result = (_call(lambda: service.apply(selected, expected=preview, appx_names=apps)) if scoped else
+              _call(lambda: service.apply(selected, expected=preview)))
+    _finish(result, output_format, tables=True, details=True)
 
 
 @main.command("profile")
@@ -639,6 +645,50 @@ def appx() -> None:
 def list_appx(category: str, output_format: str) -> None:
     _banner(output_format)
     _show(_call(lambda: TweaksService().list_appx(category)), output_format)
+
+
+@main.group()
+def decisions() -> None:
+    """Save selections and personal classifications without changing Windows."""
+
+
+@decisions.command("registry")
+@click.argument("action", type=click.Choice(("select", "deselect")))
+@click.argument("tweak_ids", nargs=-1, required=True)
+@click.option("--config", type=click.Path(path_type=Path, dir_okay=False), help="Use a custom tweak YAML file.")
+@_output_option
+def decide_registry(action: str, tweak_ids: tuple[str, ...], config: Path | None, output_format: str) -> None:
+    """Select or deselect one or more registry tweaks."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService(config).select_registry(list(tweak_ids), action == "select")), output_format)
+
+
+@decisions.command("value")
+@click.argument("tweak_id")
+@click.argument("name")
+@click.option("--value", "value_json", help="New value as JSON, e.g. 1 or '\"text\"'.")
+@click.option("--reset", is_flag=True, help="Discard the override and use the configured value.")
+@click.option("--config", type=click.Path(path_type=Path, dir_okay=False), help="Use a custom tweak YAML file.")
+@_output_option
+def decide_value(tweak_id: str, name: str, value_json: str | None, reset: bool,
+                 config: Path | None, output_format: str) -> None:
+    """Set or reset one registry value override, without applying it."""
+    if (value_json is None) == (not reset):
+        raise click.UsageError("Provide either --value or --reset")
+    _banner(output_format)
+    value = _call(lambda: json.loads(value_json)) if value_json is not None else None
+    _show(_call(lambda: TweaksService(config).set_registry_value(tweak_id, name, value, reset=reset)), output_format)
+
+
+@decisions.command("appx")
+@click.argument("action", type=click.Choice(("select", "deselect", "protect", "unprotect",
+                                             "recommend", "unrecommend")))
+@click.argument("names", nargs=-1, required=True)
+@_output_option
+def decide_appx(action: str, names: tuple[str, ...], output_format: str) -> None:
+    """Change decisions for one or more exact AppX package names."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().decide_appx(list(names), action)), output_format)
 
 
 if __name__ == "__main__":

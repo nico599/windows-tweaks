@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import os
 import subprocess
 from typing import Any
+
+
+def require_admin() -> None:
+    if os.name == "nt":
+        try:
+            is_admin = ctypes.windll.shell32.IsUserAnAdmin()
+        except (AttributeError, OSError) as exc:
+            raise OSError(f"Cannot check administrator privileges: {exc}") from exc
+        if not is_admin:
+            raise OSError("Run as administrator; HKCU refers to that administrator's account.")
 
 
 class Registry:

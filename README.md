@@ -93,14 +93,30 @@ terminal.
 
 ## Desktop GUI preview
 
-The Python desktop application is an early preview. Registry, Apps and Backups
-provide read-only tables backed by the same service as the CLI; Refresh reloads
-the current view and selecting a row shows its full details. Registry and Apps
-require saved setup choices. The Apps view does not check manifests, and
-listing apps for all users may require elevation.
-Failures are shown in the sidebar and registry item failures appear in the
-table. No GUI operation applies changes or restores backups. Setup and batch
-processing remain placeholders; use the CLI for setup and changes.
+The Python desktop application is an early preview backed by the same service
+as the CLI. Setup saves preferences without making system changes; saving it
+selects all unprotected registry defaults, replacing earlier registry selections.
+Registry and Apps require saved setup choices.
+
+Select one or more table rows and use right-click or **Actions** to save
+selections, edit registry values, classify apps, or preview and apply only
+those rows. Selecting a registry row applies its whole tweak, which may contain
+multiple values. Known registry options include their source; otherwise the
+editor accepts an advanced JSON value without claiming to know its meaning.
+Backups can be restored in full. Applying or restoring requires administrator
+privileges; HKCU refers to the account running the GUI. A registry apply creates
+a backup, but restoring a backup does not create another backup. AppX removal
+affects all users and does not back up apps or their data.
+
+The Apps view does not check manifests, and listing apps for all users may
+require elevation. Failures are shown in the sidebar or operation result.
+Batch processing remains a placeholder.
+
+Table colors highlight failures, protections, differences or pending changes,
+and already-set values or present backup files. The legend explains each color;
+failure takes precedence over protection, which takes precedence over other
+statuses. Colors do not imply that a change is selected or safe, and the text
+columns remain authoritative.
 
 After installing the project as described above, start the GUI from the
 checkout in PowerShell:
@@ -239,6 +255,8 @@ wintweaks apply --dry-run --output json
 wintweaks apply --dry-run --output yaml
 wintweaks apply
 wintweaks apply --execute --output json
+wintweaks apply --tweak privacy_widgets --dry-run
+wintweaks apply --app Microsoft.BingNews --dry-run
 wintweaks profile --file profile.json
 
 # Inspect and restore a backup.
@@ -280,6 +298,9 @@ output require one of these flags when there are changes to apply. Backup
 restoration similarly requires `--yes` with machine-readable output.
 The structured result has separate `registry` and `appx` sections. If the preview
 changes before apply, the operation stops and must be reviewed again.
+Repeated `--tweak ID` and `--app NAME` options apply only the supplied items,
+not the other saved selections. They can be combined with each other, but not
+with `--profile`. App names must be exact.
 
 Run apply and restore in an elevated terminal. HKCU belongs to the account
 running that terminal; if elevation uses another administrator account, its
@@ -332,7 +353,8 @@ saved keep preferences and the bundled/local system-protection patterns take
 precedence over recommendations. Protection lists cannot identify every app
 you may need, so review each app before selecting it.
 
-`apply` removes only exact package names selected during setup, for all users.
+`apply` removes exact package names selected during setup or explicitly supplied
+with `--app`, for all users.
 AppX listing queries all users and may also require elevation. Removal does not
 remove provisioning for future users. On rerun, absent selected apps are
 reported as absent; new matches require selection in setup.
@@ -340,6 +362,38 @@ reported as absent; new matches require selection in setup.
 **AppX packages and their data are not backed up.** Some removed apps can be
 reinstalled from Microsoft Store or a trusted signed package, but availability,
 registrations and app data are not guaranteed.
+
+## Individual and bulk decisions
+
+These commands save choices only; they do not change the registry or remove
+apps. Pass multiple IDs or exact package names for bulk decisions. Add
+`--output json` or `--output yaml` for structured results.
+
+```powershell
+wintweaks decisions registry deselect privacy_widgets privacy_copilot
+wintweaks decisions registry select privacy_widgets
+wintweaks decisions value perf_update_autodownload AUOptions --value 2
+wintweaks decisions value perf_update_autodownload AUOptions --reset
+wintweaks decisions appx protect Microsoft.BingNews
+wintweaks decisions appx unprotect Microsoft.BingNews
+wintweaks decisions appx recommend Microsoft.BingNews
+wintweaks decisions appx unrecommend Microsoft.BingNews
+wintweaks decisions appx select Microsoft.BingNews
+wintweaks decisions appx deselect Microsoft.BingNews
+```
+
+The `value` option takes JSON matching the configured registry type; strings
+must be JSON-quoted. Inspect `query --reg --output json` for value names,
+documented options and sources. Metadata is currently available for AUOptions;
+other values may not have documented choices. Overrides are per tweak and value;
+reset returns to the shipped or custom configuration, not necessarily Windows'
+default. Existing keep preferences still prevent protected changes.
+
+Personal AppX protection and safe-to-remove recommendations are stored in the
+saved choices, separately from the shipped catalogue. Recommendations never
+select or remove an app. Protecting an app also clears its personal recommendation
+and removal selection. Removing a personal classification does not override
+bundled recommendations, built-in protection, or keep preferences.
 
 ## Service API
 
@@ -351,6 +405,8 @@ choices = service.profile({"use_onedrive": True}, selected_tweak_ids=["privacy_t
 service.save_preferences(choices)  # Saves choices; does not change Windows.
 preview = service.apply(dry_run=True)
 packages = service.list_appx(category="recommended")
+service.decide_appx(["Microsoft.BingNews"], "protect")
+service.select_registry(["privacy_widgets"], False)
 ```
 
 Methods return JSON-compatible dictionaries; operational errors raise

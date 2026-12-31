@@ -31,6 +31,118 @@ class Packages:
         self.removed.append(name)
 
 
+def test_appx_decisions_are_persistent_exclusive_and_do_not_remove(config, registry, tmp_path, appx_patterns):
+    backend = Packages()
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    service.save_preferences(service.profile())
+    service.decide_appx(["Microsoft.BingNews"], "recommend")
+    item = next(item for item in service.list_appx()["packages"] if item["name"] == "Microsoft.BingNews")
+    assert item["classification"] == "recommended" and item["recommendation_sources"] == ["user"]
+    assert not item["selected_for_removal"]
+    service.decide_appx(["Microsoft.BingNews"], "select")
+    choices = service.decide_appx(["microsoft.bingnews"], "protect")
+    assert choices["selected_appx_names"] == [] and choices["appx_safe_to_remove_names"] == []
+    assert choices["appx_protected_names"] == ["microsoft.bingnews"]
+    with pytest.raises(ValueError, match="protected"):
+        service.decide_appx(["Microsoft.BingNews", "Microsoft.Todos"], "select")
+    assert service.preferences() == choices and not backend.removed
+    with pytest.raises(ValueError, match="protected"):
+        service.apply([], appx_names=["Microsoft.BingNews"])
+    assert not backend.removed
+    with pytest.raises(ValueError, match="protected"):
+        service.decide_appx(["Microsoft.WindowsStore"], "recommend")
+    with pytest.raises(ValueError, match="exact"):
+        service.decide_appx(["Microsoft.*"], "protect")
+    service.decide_appx(["MICROSOFT.BINGNEWS"], "unprotect")
+    assert next(item for item in service.list_appx()["packages"]
+                if item["name"] == "Microsoft.BingNews")["classification"] == "candidate"
+
+
+def test_registry_decisions_validate_preview_apply_and_restore(config, registry, tmp_path):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile())
+    service.select_registry(["test"], True)
+    service.set_registry_value("test", "Existing", 7)
+    assert service.query()["registry"]["results"][0]["values"][0]["desired"] == 7
+    assert not registry.writes
+    with pytest.raises(ValueError, match="invalid data"):
+        service.set_registry_value("test", "Existing", "not a number")
+    with pytest.raises(ValueError, match="Unknown"):
+        service.set_registry_value("test", "unknown", 1)
+    result = service.apply()
+    assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] == (7, 4)
+    service.restore(Path(result["registry"]["backup_path"]))
+    assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] == (b"\x00\xff", 3)
+    service.set_registry_value("test", "Existing", reset=True)
+    assert service.query()["registry"]["results"][0]["values"][0]["desired"] == 1
+    service.select_registry(["test"], False)
+    assert service.query()["registry"]["results"] == []
+
+
+def test_registry_inspection_exposes_sourced_choices_and_overrides(registry, tmp_path):
+    service = TweaksService(state_dir=tmp_path, registry=registry)
+    service.save_preferences(service.profile({"use_windows_update": False}))
+    item = next(item for item in service.query(all_registry=True)["registry"]["results"]
+                if item["id"] == "perf_update_autodownload")
+    value = item["values"][0]
+    assert value["source"].startswith("https://learn.microsoft.com/")
+    assert {option["value"] for option in value["options"]} == {2, 3, 4}
+    service.set_registry_value("perf_update_autodownload", "AUOptions", 2)
+    value = next(item for item in service.query(all_registry=True)["registry"]["results"]
+                 if item["id"] == "perf_update_autodownload")["values"][0]
+    assert value["desired"] == 2 and not registry.writes
+
+
+def test_rerunning_cli_setup_preserves_personal_decisions(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry, appx=Packages())
+    service.save_preferences(service.profile())
+    service.set_registry_value("test", "Existing", 8)
+    service.decide_appx(["Microsoft.BingNews"], "protect")
+    service.decide_appx(["Microsoft.Todos"], "recommend")
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    result = CliRunner().invoke(cli.main, ["setup"], input="\n" * len(PREFERENCES) + "n\ny\n")
+    assert result.exit_code == 0, result.output
+    choices = service.preferences()
+    assert choices["registry_overrides"] == [{"tweak_id": "test", "name": "Existing", "value": 8}]
+    assert choices["appx_protected_names"] == ["Microsoft.BingNews"]
+    assert choices["appx_safe_to_remove_names"] == ["Microsoft.Todos"]
+    assert not registry.writes
+
+
+def test_decision_cli_supports_bulk_and_json(config, registry, tmp_path, monkeypatch):
+    instance = TweaksService(config, tmp_path / "state", registry=registry, appx=Packages())
+    instance.save_preferences(instance.profile())
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
+    runner = CliRunner()
+    result = runner.invoke(cli.main, ["decisions", "registry", "select", "test", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["selected_tweak_ids"] == ["test"]
+    result = runner.invoke(cli.main, ["decisions", "value", "test", "Existing", "--value", "8", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["registry_overrides"][0]["value"] == 8
+    result = runner.invoke(cli.main, ["decisions", "appx", "protect", "Microsoft.BingNews", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["appx_protected_names"] == ["Microsoft.BingNews"]
+    assert not registry.writes
+
+
+def test_scoped_apply_only_changes_requested_items(config, registry, tmp_path, monkeypatch):
+    backend = Packages()
+    instance = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)
+    instance.save_preferences(instance.profile(selected_tweak_ids=["test"], selected_appx_names=["Microsoft.BingNews"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: instance)
+    runner = CliRunner()
+    preview = runner.invoke(cli.main, ["apply", "--app", "Microsoft.Todos", "--dry-run", "--output", "json"])
+    assert preview.exit_code == 0, preview.output
+    data = json.loads(preview.output)
+    assert data["registry"]["results"] == []
+    assert [item["name"] for item in data["appx"]["results"]] == ["Microsoft.Todos"]
+    result = runner.invoke(cli.main, ["apply", "--app", "Microsoft.Todos", "--yes", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert backend.removed == ["Microsoft.Todos"] and not registry.writes
+    assert instance.preferences()["selected_appx_names"] == ["Microsoft.BingNews"]
+
+
 def test_unconfigured_mutations_fail_before_writes(config, registry, tmp_path):
     packages = Packages()
     service = TweaksService(config, tmp_path, registry=registry, appx=packages)

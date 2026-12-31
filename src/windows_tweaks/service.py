@@ -238,19 +238,52 @@ class TweaksService:
             raise ValueError("Selected AppX names must be a list of exact names")
         if len({item.casefold() for item in apps}) != len(apps):
             raise ValueError("Selected AppX names contain duplicates")
+        extra_lists = {}
+        for key in ("appx_protected_names", "appx_safe_to_remove_names"):
+            names = choices.get(key, [])
+            if (not isinstance(names, list) or not all(
+                isinstance(name, str) and name and name.strip() == name
+                and not any(character in name for character in "*?[]") for name in names
+            ) or len({name.casefold() for name in names}) != len(names)):
+                raise ValueError(f"{key} must contain unique exact AppX names")
+            extra_lists[key] = list(names)
+        protected_names = {name.casefold() for name in extra_lists["appx_protected_names"]}
+        safe_names = {name.casefold() for name in extra_lists["appx_safe_to_remove_names"]}
+        if protected_names & safe_names:
+            raise ValueError("An AppX package cannot be both protected and safe to remove")
+        overrides = choices.get("registry_overrides", [])
+        if not isinstance(overrides, list) or not all(
+            isinstance(item, dict) and set(item) == {"tweak_id", "name", "value"}
+            and isinstance(item["tweak_id"], str) and item["tweak_id"]
+            and isinstance(item["name"], str) for item in overrides
+        ):
+            raise ValueError("Invalid registry overrides")
+        override_keys = [(item["tweak_id"], item["name"].casefold()) for item in overrides]
+        if len(set(override_keys)) != len(override_keys):
+            raise ValueError("Duplicate registry overrides")
         if validate_selections:
-            tweaks, disabled = self._selected(tweak_ids)
+            if overrides:
+                available, _ = self._selected(None, overrides)
+                known = {(item["id"], value["name"].casefold())
+                         for item in available for value in item["values"]}
+                if set(override_keys) - known:
+                    raise ValueError("Registry override refers to an unknown or disabled value")
+            tweaks, disabled = self._selected(tweak_ids, overrides)
             if disabled:
                 raise ValueError(f"Disabled tweaks cannot be selected: {', '.join(disabled)}")
             self._check_tweak_preferences(tweaks, prefs)
         if apps and validate_selections:
             patterns = self._appx_protection()
             for name in apps:
-                if (_user_protected_app(name, prefs)
+                if (name.casefold() in protected_names or _user_protected_app(name, prefs)
                     or any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)):
                     raise ValueError(f"AppX package is protected by your preferences or system policy: {name}")
-        return {"version": 1, "preferences": prefs,
-                "selected_tweak_ids": list(tweak_ids), "selected_appx_names": list(apps)}
+        result = {"version": 1, "preferences": prefs,
+                  "selected_tweak_ids": list(tweak_ids), "selected_appx_names": list(apps)}
+        for key, value in {**extra_lists, "registry_overrides": overrides}.items():
+            if key in choices:
+                result[key] = value
+        return result
 
     def _check_tweak_preferences(self, tweaks: list[dict], preferences: dict[str, bool]) -> None:
         for tweak in tweaks:
@@ -295,7 +328,7 @@ class TweaksService:
         choices = self.preferences() if preferences is None else None
         prefs = self._preferences(preferences if preferences is not None else
                                   choices["preferences"] if choices else None)
-        tweaks, disabled = self._selected(None)
+        tweaks, disabled = self._selected(None, choices.get("registry_overrides") if choices else None)
         return {"tweaks": [
             {"id": tweak["id"], "description": tweak["description"], "category": tweak["category"],
              "hive": tweak["hive"], "subkey": tweak["subkey"],
@@ -304,7 +337,7 @@ class TweaksService:
             for tweak in tweaks
         ], "skipped_disabled": disabled}
 
-    def _selected(self, selected_ids: list[str] | None) -> tuple[list[dict], list[str]]:
+    def _selected(self, selected_ids: list[str] | None, overrides: list[dict] | None = None) -> tuple[list[dict], list[str]]:
         definitions = _yaml(self.config_path).get("tweaks")
         if not isinstance(definitions, list):
             raise ValueError("Configuration tweaks must be a list")
@@ -314,6 +347,8 @@ class TweaksService:
             raise ValueError("Selected tweak IDs must be a list of strings")
         known, active, disabled, writes = set(), [], [], {}
         selected = set(selected_ids) if selected_ids is not None else None
+        override_values = {(item["tweak_id"], item["name"].casefold()): _decode(item["value"])
+                           for item in overrides or []}
         for item in definitions:
             if not isinstance(item, dict):
                 raise ValueError("Each tweak must be a mapping")
@@ -337,8 +372,22 @@ class TweaksService:
             values = item.get("values")
             if not isinstance(values, list) or not values:
                 raise ValueError(f"Tweak {tweak_id} has no registry values")
+            values = [{**value, "value": override_values.get((tweak_id, value["name"].casefold()), value["value"])}
+                      if isinstance(value, dict) and isinstance(value.get("name"), str) and "value" in value
+                      else value for value in values]
+            item = {**item, "values": values}
             for value in values:
                 _validate_value(tweak_id, value)
+                options = value.get("options", [])
+                if (not isinstance(options, list) or not all(
+                    isinstance(option, dict) and set(option) == {"value", "label"}
+                    and isinstance(option["label"], str) and option["label"] for option in options
+                )):
+                    raise ValueError(f"Tweak {tweak_id}, value {value['name']}: invalid documented options")
+                for option in options:
+                    _validate_value(tweak_id, {**value, "value": option["value"]})
+                if "source" in value and (not isinstance(value["source"], str) or not value["source"]):
+                    raise ValueError(f"Tweak {tweak_id}, value {value['name']}: invalid source")
                 key = (item["hive"], item["subkey"].casefold(), value["name"].casefold())
                 desired = (value.get("type", "REG_SZ"), value["value"])
                 if key in writes and writes[key][1] != desired:
@@ -351,15 +400,17 @@ class TweaksService:
 
     def query(self, selected_ids: list[str] | None = None, *,
               all_registry: bool = False, all_appx: bool = False,
-              include_appx_manifest: bool = True) -> dict:
+              include_appx_manifest: bool = True, appx_names: list[str] | None = None) -> dict:
         choices = self._require_preferences()
+        if appx_names is not None:
+            choices = self._choices({**choices, "selected_appx_names": appx_names})
         if all_registry and selected_ids is not None:
             raise ValueError("A registry profile cannot be combined with all-registry inspection")
         if selected_ids is None:
             selected_ids = choices["selected_tweak_ids"]
         inspect_registry = all_registry or not all_appx
         inspect_appx = all_appx or not all_registry
-        tweaks, disabled = self._selected(None if all_registry else selected_ids) if inspect_registry else ([], [])
+        tweaks, disabled = self._selected(None if all_registry else selected_ids, choices.get("registry_overrides")) if inspect_registry else ([], [])
         if not all_registry:
             self._check_tweak_preferences(tweaks, choices["preferences"])
         results = []
@@ -369,7 +420,8 @@ class TweaksService:
             result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
             if all_registry:
                 result.update(selected_for_apply=tweak["id"] in selected_ids,
-                              protected_by=_protected_tweak(tweak, choices["preferences"]))
+                              protected_by=_protected_tweak(tweak, choices["preferences"]),
+                              description=tweak["description"], note=tweak.get("note"))
             try:
                 for value in tweak["values"]:
                     exists, current, kind = self.registry.read(
@@ -377,13 +429,17 @@ class TweaksService:
                     )
                     desired_type = REGISTRY_TYPES[value.get("type", "REG_SZ")]
                     current_encoded, desired_encoded = _encode(current), _encode(value["value"])
-                    values.append({
+                    detail = {
                         "name": value["name"], "exists": exists,
                         "current": current_encoded, "current_type": kind,
                         "desired": desired_encoded, "desired_type": desired_type,
                         "status": "already_set" if exists and current_encoded == desired_encoded
                         and kind == desired_type else differing_status,
-                    })
+                    }
+                    if all_registry:
+                        detail.update(note=value.get("note"), source=value.get("source"),
+                                      options=value.get("options", []))
+                    values.append(detail)
                 status = "already_set" if all(item["status"] == "already_set" for item in values) else differing_status
                 result.update(status=status, values=values)
             except OSError as exc:
@@ -450,8 +506,8 @@ class TweaksService:
         return str(directory)
 
     def apply(self, selected_ids: list[str] | None = None, dry_run: bool = False,
-              expected: dict | None = None) -> dict:
-        plan = self.query(selected_ids)
+              expected: dict | None = None, *, appx_names: list[str] | None = None) -> dict:
+        plan = self.query(selected_ids, appx_names=appx_names)
         if dry_run:
             return {**plan, "dry_run": True}
         if expected is not None and plan != expected:
@@ -468,7 +524,9 @@ class TweaksService:
                 plan["registry"]["results"], plan["registry"]["skipped_disabled"])
             plan["appx"]["summary"] = _appx_summary(plan["appx"]["results"])
             return {**plan, "dry_run": False}
-        tweaks, _ = self._selected([item["id"] for item in plan["registry"]["results"]])
+        preview_values = [{"tweak_id": item["id"], "name": value["name"], "value": value["desired"]}
+                          for item in plan["registry"]["results"] for value in item["values"]]
+        tweaks, _ = self._selected([item["id"] for item in plan["registry"]["results"]], preview_values)
         backup = self._backup(tweaks) if tweaks else None
         results = []
         for tweak in tweaks:
@@ -559,6 +617,76 @@ class TweaksService:
             "selected_appx_names": selected_appx_names if selected_appx_names is not None else [],
         })
 
+    def select_registry(self, tweak_ids: list[str], selected: bool) -> dict:
+        """Save selection decisions without changing the registry."""
+        if not isinstance(selected, bool) or not isinstance(tweak_ids, list) or not tweak_ids:
+            raise ValueError("Provide tweak IDs and a selection decision")
+        self._selected(tweak_ids)
+        choices = self._require_preferences()
+        names = set(tweak_ids)
+        current = [item for item in choices["selected_tweak_ids"] if item not in names]
+        choices["selected_tweak_ids"] = current + (list(dict.fromkeys(tweak_ids)) if selected else [])
+        return self.save_preferences(choices)
+
+    def set_registry_value(self, tweak_id: str, name: str, value: Any = None, *, reset: bool = False) -> dict:
+        """Save a registry value override, or return it to its configured value."""
+        if not isinstance(name, str) or not isinstance(reset, bool):
+            raise ValueError("Invalid registry value decision")
+        tweaks, disabled = self._selected([tweak_id])
+        if disabled or not tweaks:
+            raise ValueError(f"Tweak {tweak_id} is disabled")
+        matches = [item for item in tweaks[0]["values"] if item["name"].casefold() == name.casefold()]
+        if len(matches) != 1:
+            raise ValueError(f"Unknown or ambiguous value {name!r} in tweak {tweak_id}")
+        definition = matches[0]
+        if not reset:
+            _validate_value(tweak_id, {**definition, "value": _decode(value)})
+        choices = self._require_preferences()
+        overrides = [item for item in choices.get("registry_overrides", [])
+                     if (item["tweak_id"], item["name"].casefold()) != (tweak_id, name.casefold())]
+        if not reset:
+            overrides.append({"tweak_id": tweak_id, "name": definition["name"], "value": value})
+        choices["registry_overrides"] = overrides
+        return self.save_preferences(choices)
+
+    def decide_appx(self, names: list[str], action: str) -> dict:
+        """Save exact-name AppX decisions without removing packages."""
+        if action not in ("select", "deselect", "protect", "unprotect", "recommend", "unrecommend"):
+            raise ValueError(f"Unknown AppX decision: {action}")
+        if not isinstance(names, list) or not names or not all(
+            isinstance(name, str) and name and name.strip() == name
+            and not any(character in name for character in "*?[]") for name in names
+        ):
+            raise ValueError("Provide exact AppX names")
+        choices = self._require_preferences()
+        keys = {name.casefold() for name in names}
+        selected = [name for name in choices["selected_appx_names"] if name.casefold() not in keys]
+        protected = [name for name in choices.get("appx_protected_names", []) if name.casefold() not in keys]
+        safe = [name for name in choices.get("appx_safe_to_remove_names", []) if name.casefold() not in keys]
+        unique = list({name.casefold(): name for name in names}.values())
+        if action not in ("select", "deselect", "protect"):
+            selected = choices["selected_appx_names"]
+        if action not in ("protect", "unprotect"):
+            protected = choices.get("appx_protected_names", [])
+        if action not in ("recommend", "unrecommend", "protect"):
+            safe = choices.get("appx_safe_to_remove_names", [])
+        if action in ("select", "recommend"):
+            patterns = self._appx_protection()
+            protected_keys = {name.casefold() for name in protected}
+            for name in unique:
+                if (name.casefold() in protected_keys or _user_protected_app(name, choices["preferences"])
+                    or any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)):
+                    raise ValueError(f"AppX package is protected: {name}")
+        if action == "select":
+            selected += unique
+        elif action == "protect":
+            protected += unique
+        elif action == "recommend":
+            safe += unique
+        choices.update(selected_appx_names=selected, appx_protected_names=protected,
+                       appx_safe_to_remove_names=safe)
+        return self.save_preferences(choices)
+
     def _appx_protection(self) -> list[str]:
         patterns = []
         paths = (_data_file("appx-protected.yaml"),
@@ -604,28 +732,42 @@ class TweaksService:
             raise ValueError(f"Unknown AppX category: {category}")
         patterns = self._appx_protection()
         recommendations, review = self._appx_patterns()
-        choices = self.preferences() if preferences is None else None
+        choices = self.preferences()
         prefs = self._preferences(preferences if preferences is not None else
                                   choices["preferences"] if choices else None)
         selected = {name.casefold() for name in choices["selected_appx_names"]} if choices else set()
+        user_protected = {name.casefold() for name in choices.get("appx_protected_names", [])} if choices else set()
+        user_safe = {name.casefold() for name in choices.get("appx_safe_to_remove_names", [])} if choices else set()
         results = []
         packages = self.appx.list(include_manifest=True) if include_manifest else self.appx.list()
         for package in packages:
             name = package["name"]
             system = any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)
             user = _user_protected_app(name, prefs)
+            protected = name.casefold() in user_protected
             recommendation = next((item for item in recommendations
                                    if fnmatch.fnmatchcase(name.casefold(), item["pattern"].casefold())), None)
             candidate = next((item for item in review
                               if fnmatch.fnmatchcase(name.casefold(), item["pattern"].casefold())), None)
-            classification = ("protected" if system or user else "recommended" if recommendation
+            classification = ("protected" if system or user or protected else
+                              "recommended" if recommendation or name.casefold() in user_safe
                               else "candidate" if candidate else "other")
             if category == "all" or classification == category or (
                 category == "selected" and name.casefold() in selected
             ):
                 results.append({**package, "classification": classification,
                                 "description": (recommendation["description"] if recommendation and not system
-                                                and not user else candidate["description"] if candidate else name),
-                                "protected_by": "system" if system else "preference" if user else None,
+                                                and not user and not protected else candidate["description"] if candidate else name),
+                                "protected_by": "system" if system else "preference" if user else
+                                                "user" if protected else None,
+                                "protection_sources": [
+                                    *(["system"] if system else []),
+                                    *(["preference"] if user else []),
+                                    *(["user"] if protected else []),
+                                ],
+                                "recommendation_sources": ([
+                                    *(["catalogue"] if recommendation else []),
+                                    *(["user"] if name.casefold() in user_safe else []),
+                                ] if classification == "recommended" else []),
                                 "selected_for_removal": name.casefold() in selected})
         return {"packages_found": len(results), "packages": results}

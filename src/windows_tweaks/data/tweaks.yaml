@@ -292,6 +292,14 @@ tweaks:
     value: 3
     type: REG_DWORD
     note: 3 = Automatically download and notify for installation.
+    source: https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings#configuring-automatic-updates-by-editing-the-registry
+    options:
+    - value: 2
+      label: Notify before downloading and installing
+    - value: 3
+      label: Download automatically and notify before installing
+    - value: 4
+      label: Download automatically and install on a schedule (configure the schedule separately)
 - id: privacy_camera_access
   description: Deny camera access unless device is disconnected or covered
   category: privacy
