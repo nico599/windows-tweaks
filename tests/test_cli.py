@@ -56,8 +56,8 @@ def test_update_output_and_confirmation_without_setup(monkeypatch, output_format
         checks.append(branch)
         return {**status, "branch": branch}
 
-    def update(branch, expected):
-        updates.append((branch, expected))
+    def update(branch, expected, *, include_diagnostics=False):
+        updates.append((branch, expected, include_diagnostics))
         return {**expected, "updated": True}
 
     def fail_if_setup_is_read(*args, **kwargs):
@@ -77,7 +77,7 @@ def test_update_output_and_confirmation_without_setup(monkeypatch, output_format
     result = runner.invoke(cli.main, ["update", "--yes", "--output", output_format])
     assert result.exit_code == 0, result.output
     assert parse(result.output)["updated"] is True
-    assert updates == [("main", status)] and checks[-1] == "main"
+    assert updates == [("main", status, False)] and checks[-1] == "main"
 
 
 def test_update_text_confirmation_can_be_declined(monkeypatch):
@@ -88,6 +88,74 @@ def test_update_text_confirmation_can_be_declined(monkeypatch):
     result = CliRunner().invoke(cli.main, ["update"], input="n\n")
     assert result.exit_code != 0 and "Aborted" in result.output
     assert "fast-forward" in result.output
+
+
+def test_update_text_is_concise_and_verbose_diagnostics_are_optional(monkeypatch):
+    status = {"branch": "main", "current_branch": "main", "current_commit": "a" * 40,
+              "remote_commit": "b" * 40, "revisions_differ": True, "worktree_clean": True}
+    monkeypatch.setattr(cli.updater, "check_update", lambda branch: status)
+
+    def update(branch, expected, *, include_diagnostics=False):
+        result = {**expected, "updated": True}
+        if include_diagnostics:
+            result["installer_output"] = {"stdout": "build details", "stderr": ""}
+        return result
+
+    monkeypatch.setattr(cli.updater, "update", update)
+    runner = CliRunner()
+    result = runner.invoke(cli.main, ["update", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "Checking main" in result.output and "Update complete" in result.output
+    assert "installer_output" not in result.output and "build details" not in result.output
+    result = runner.invoke(cli.main, ["update", "--yes", "--verbose"])
+    assert result.exit_code == 0 and "build details" in result.output
+
+
+@pytest.mark.parametrize("launcher", [
+    r"C:\Python\Scripts\wintweaks.exe",
+    r"C:\Python\Scripts\wintweaks",
+    r"C:\Python\Scripts\wintweaks-script.py",
+])
+def test_windows_running_launcher_is_rejected_before_update(monkeypatch, launcher):
+    status = {"branch": "dev", "current_branch": "dev", "current_commit": "a" * 40,
+              "remote_commit": "b" * 40, "revisions_differ": True, "worktree_clean": True}
+    monkeypatch.setattr(cli.updater, "check_update", lambda branch: status)
+    monkeypatch.setattr(cli.updater, "update", lambda *args, **kwargs: pytest.fail("update must not run"))
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.sys, "argv", [launcher])
+    result = CliRunner().invoke(cli.main, ["update", "--branch", "dev", "--yes"])
+    assert result.exit_code != 0 and "No changes were made" in result.output
+    assert "python -m windows_tweaks.cli update --branch dev" in result.output
+
+
+def test_windows_module_update_is_allowed_inside_wintweaks_folder(monkeypatch):
+    status = {"branch": "dev", "current_branch": "dev", "current_commit": "a" * 40,
+              "remote_commit": "b" * 40, "revisions_differ": True, "worktree_clean": True}
+    monkeypatch.setattr(cli.updater, "check_update", lambda branch: status)
+    monkeypatch.setattr(cli.updater, "update",
+                        lambda branch, expected, **kwargs: {**expected, "updated": True})
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.sys, "argv", [r"C:\wintweaks\src\windows_tweaks\cli.py"])
+    result = CliRunner().invoke(cli.main, ["update", "--branch", "dev", "--yes", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["updated"] is True
+
+
+def test_update_failure_shows_diagnostics_only_when_requested(monkeypatch):
+    status = {"branch": "main", "current_branch": "main", "current_commit": "a" * 40,
+              "remote_commit": "b" * 40, "revisions_differ": True, "worktree_clean": True}
+    monkeypatch.setattr(cli.updater, "check_update", lambda branch: status)
+
+    def fail(*args, **kwargs):
+        raise cli.updater.UpdateError("Checkout advanced; install failed", details="long installer output")
+
+    monkeypatch.setattr(cli.updater, "update", fail)
+    runner = CliRunner()
+    result = runner.invoke(cli.main, ["update", "--yes"])
+    assert result.exit_code != 0 and "Checkout advanced; install failed" in result.output
+    assert "long installer output" not in result.output
+    result = runner.invoke(cli.main, ["update", "--yes", "--verbose"])
+    assert result.exit_code != 0 and "long installer output" in result.output
 
 
 def test_banner_and_version_show_environment_without_contaminating_json(config, registry, tmp_path, monkeypatch):

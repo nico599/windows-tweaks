@@ -93,10 +93,14 @@ terminal.
 
 ## Desktop GUI preview
 
-The Python desktop application is an early navigation-only preview. Setup,
-registry, apps, backups and batch processing are placeholders: the GUI is not
-connected to the Python service and cannot inspect or change Windows. Use the
-CLI for those operations.
+The Python desktop application is an early preview. Registry, Apps and Backups
+provide read-only tables backed by the same service as the CLI; Refresh reloads
+the current view and selecting a row shows its full details. Registry and Apps
+require saved setup choices. The Apps view does not check manifests, and
+listing apps for all users may require elevation.
+Failures are shown in the sidebar and registry item failures appear in the
+table. No GUI operation applies changes or restores backups. Setup and batch
+processing remain placeholders; use the CLI for setup and changes.
 
 After installing the project as described above, start the GUI from the
 checkout in PowerShell:
@@ -184,18 +188,25 @@ origin are required. The checkout must already be on the branch requested:
 
 ```powershell
 wintweaks update --branch dev --dry-run --output json
-wintweaks update --branch dev
-wintweaks update --branch dev --yes --output json
+python -m windows_tweaks.cli update --branch dev
+python -m windows_tweaks.cli update --branch dev --yes --output json
 
 # For a checkout on main:
 wintweaks update --dry-run --output yaml
-wintweaks update
+python -m windows_tweaks.cli update
 ```
 
 The default branch is `main`; use `--branch dev` for a checkout on `dev`.
 The updater never switches branches. `--dry-run` checks revisions without
 fetching or changing the checkout. `revisions_differ` means only that the
 commits differ, not necessarily that the remote is newer.
+
+On Windows, run updates through `python -m windows_tweaks.cli` as shown above.
+The `wintweaks.exe` launcher can be locked while running, preventing pip from
+refreshing the installation; the updater refuses to proceed from that launcher
+before changing the checkout. Dry-run still works from either entry point.
+Text output reports progress and results concisely; add `--verbose` for
+installer diagnostics.
 
 An update requires confirmation (or `--yes`, which is required for JSON/YAML
 when changes are pending), a clean checkout with no untracked files, and a

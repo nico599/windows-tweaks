@@ -27,6 +27,10 @@ _COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 class UpdateError(ValueError):
     """An update cannot be checked or completed safely."""
 
+    def __init__(self, message: str, *, details: str = "") -> None:
+        super().__init__(message)
+        self.details = details
+
 
 def _run(args: list[str], *, allowed: tuple[int, ...] = (0,), timeout: int = 120) -> subprocess.CompletedProcess:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "PIP_NO_INPUT": "1"}
@@ -40,9 +44,11 @@ def _run(args: list[str], *, allowed: tuple[int, ...] = (0,), timeout: int = 120
     except OSError as exc:
         raise UpdateError(f"Could not run {args[0]}: {exc}") from exc
     if result.returncode not in allowed:
-        detail = "\n".join(part for part in (result.stderr.strip(), result.stdout.strip()) if part)
-        detail = detail or f"exit code {result.returncode}"
-        raise UpdateError(f"{args[0]} failed: {detail}")
+        details = "\n".join(part for part in (result.stderr.strip(), result.stdout.strip()) if part)
+        lines = result.stderr.strip().splitlines() or result.stdout.strip().splitlines()
+        errors = [line for line in lines if line.lstrip().lower().startswith(("error:", "fatal:"))]
+        summary = "\n".join(errors[-3:]) if errors else (lines[-1] if lines else f"exit code {result.returncode}")
+        raise UpdateError(f"{args[0]} failed: {summary}", details=details)
     return result
 
 
@@ -117,7 +123,7 @@ def validate_update(status: dict) -> None:
         raise UpdateError("Checkout has local changes or untracked files; resolve them before updating.")
 
 
-def update(branch: str, expected: dict) -> dict:
+def update(branch: str, expected: dict, *, include_diagnostics: bool = False) -> dict:
     """Fast-forward the confirmed checkout and refresh its editable installation."""
     status = check_update(branch)
     validate_update(status)
@@ -143,11 +149,19 @@ def update(branch: str, expected: dict) -> dict:
         raise UpdateError("Checkout changed during fetch; resolve local changes before updating.")
     _git(path, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", fetched)
     try:
-        installed = _run([sys.executable, "-m", "pip", "install", "--no-input",
-                          "--disable-pip-version-check", "--editable", str(path)], timeout=600)
+        args = [sys.executable, "-m", "pip", "install", "--no-input", "--disable-pip-version-check"]
+        if not include_diagnostics:
+            args.append("--quiet")
+        installed = _run([*args, "--editable", str(path)], timeout=600)
     except UpdateError as exc:
         raise UpdateError(f"Checkout advanced from {status['current_commit']} to {fetched}, "
                           f"but the editable install refresh failed: {exc}. "
-                          f"Retry with '{sys.executable} -m pip install -e \"{path}\"'.") from exc
-    return {**status, "updated": True,
-            "installer_output": {"stdout": installed.stdout.strip(), "stderr": installed.stderr.strip()}}
+                          f"After the command exits, run 'python -m pip install -e .' "
+                          f"from '{path}' using the same Python environment ({sys.executable}).",
+                          details=exc.details) from exc
+    result = {**status, "updated": True}
+    if installed.stderr.strip():
+        result["warnings"] = installed.stderr.strip()
+    if include_diagnostics:
+        result["installer_output"] = {"stdout": installed.stdout.strip(), "stderr": installed.stderr.strip()}
+    return result

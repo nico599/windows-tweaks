@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ctypes
 import json
+import ntpath
 import os
 import shutil
+import sys
 import unicodedata
 from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
@@ -15,7 +17,8 @@ import click
 import yaml
 
 from . import update as updater
-from .service import PREFERENCE_QUESTIONS, PREFERENCES, REGISTRY_TYPES, TweaksService
+from .formatting import registry_value_text as _registry_value_text, text as _text
+from .service import PREFERENCE_QUESTIONS, PREFERENCES, TweaksService
 
 
 def _version() -> str:
@@ -70,12 +73,6 @@ def _selection(path: Path | None) -> list[str] | None:
     if set(selected) & set(excluded):
         raise ValueError("Profile selects and excludes the same tweak")
     return selected
-
-
-def _text(value: Any) -> str:
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, ensure_ascii=False)
-    return "" if value is None else str(value)
 
 
 def _character_width(char: str) -> int:
@@ -165,14 +162,6 @@ def _render_table(headers: list[str], rows: list[list[str]], indent: str, *, sep
             click.echo(border("├", "┼", "┤"))
         print_row(row)
     click.echo(border("└", "┴", "┘"))
-
-
-def _registry_value_text(detail: dict) -> tuple[str, str]:
-    kinds = {number: name for name, number in REGISTRY_TYPES.items()}
-    current_type = kinds.get(detail["current_type"], str(detail["current_type"]))
-    desired_type = kinds.get(detail["desired_type"], str(detail["desired_type"]))
-    current = f"{_text(detail['current'])} ({current_type})" if detail["exists"] else "(not set)"
-    return current, f"{_text(detail['desired'])} ({desired_type})"
 
 
 def _registry_table(items: list[dict], indent: str) -> None:
@@ -470,23 +459,65 @@ def setup(config: Path | None, input_path: Path | None, output_format: str) -> N
               help="Official branch to check and update.")
 @click.option("--dry-run", is_flag=True, help="Check the remote revision without making changes.")
 @click.option("--yes", is_flag=True, help="Confirm without prompting.")
+@click.option("--verbose", is_flag=True, help="Include installer diagnostic output.")
 @_output_option
-def update_command(branch: str, dry_run: bool, yes: bool, output_format: str) -> None:
+def update_command(branch: str, dry_run: bool, yes: bool, verbose: bool, output_format: str) -> None:
     """Update an editable Git installation from its current branch."""
     _banner(output_format)
+    if output_format == "text":
+        click.echo(f"Checking {branch} for updates...")
     status = _call(lambda: updater.check_update(branch))
     if dry_run:
-        _show({**status, "dry_run": True}, output_format)
+        if output_format == "text":
+            click.echo(f"Current: {status['current_commit'][:12]}  Remote: {status['remote_commit'][:12]}")
+            click.echo("Revisions differ." if status["revisions_differ"] else "Already up to date.")
+            if status["current_branch"] != branch:
+                click.echo(f"Checkout is on {status['current_branch']}, not {branch}; updating will be refused.")
+            if not status["worktree_clean"]:
+                click.echo("Checkout has local changes or untracked files; updating will be refused.")
+        else:
+            _show({**status, "dry_run": True}, output_format)
         return
     _call(lambda: updater.validate_update(status))
     if not status["revisions_differ"]:
-        _show({**status, "updated": False}, output_format)
+        if output_format == "text":
+            click.echo("Already up to date.")
+        else:
+            _show({**status, "updated": False}, output_format)
         return
+    invocation = ntpath.normpath(sys.argv[0])
+    launcher = ntpath.basename(invocation).casefold()
+    if launcher == "__main__.py":
+        launcher = ntpath.basename(ntpath.dirname(invocation)).casefold()
+    if sys.platform == "win32" and launcher in (
+        "wintweaks", "wintweaks.exe", "wintweaks-script.py", "wintweaks-script.pyw"
+    ):
+        raise click.ClickException(
+            "Windows cannot refresh the running wintweaks launcher. No changes were made. "
+            f"Run: python -m windows_tweaks.cli update --branch {branch}"
+        )
     if output_format == "text":
-        _show(status, "text")
-        click.echo("Only a fast-forward is allowed; pip will refresh the editable installation.")
+        click.echo(f"Current: {status['current_commit'][:12]}  Remote: {status['remote_commit'][:12]}")
+        click.echo("Only a fast-forward is allowed; the editable installation will be refreshed.")
     _confirm(yes, output_format, "Update this installation?")
-    _show(_call(lambda: updater.update(branch, expected=status)), output_format)
+    if output_format == "text":
+        click.echo("Updating checkout and refreshing the installation...")
+    try:
+        result = updater.update(branch, expected=status, include_diagnostics=verbose)
+    except updater.UpdateError as exc:
+        if verbose and exc.details:
+            click.echo(f"Installer diagnostics:\n{exc.details}", err=True)
+        raise click.ClickException(str(exc)) from exc
+    except (OSError, ValueError, TypeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if output_format == "text":
+        click.echo("Update complete." if result["updated"] else "Already up to date.")
+        if result.get("warnings"):
+            click.echo(f"Warnings:\n{result['warnings']}", err=True)
+        if verbose and result.get("installer_output"):
+            _show({"installer_output": result["installer_output"]}, "text")
+    else:
+        _show(result, output_format)
 
 
 @main.command()

@@ -101,11 +101,12 @@ def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, mon
     assert not (project / ".git" / "FETCH_HEAD").exists() and not calls
 
     result = updater.update("main", expected=status)
-    assert result["updated"] and result["installer_output"]["stderr"] == "installer warning"
+    assert result["updated"] and result["warnings"] == "installer warning"
+    assert "installer_output" not in result
     assert git("-C", project, "rev-parse", "HEAD") == target
     assert (project / "src" / "windows_tweaks" / "__init__.py").read_text() == "version = 2\n"
     assert calls == [[sys.executable, "-m", "pip", "install", "--no-input",
-                      "--disable-pip-version-check", "--editable", str(project)]]
+                      "--disable-pip-version-check", "--quiet", "--editable", str(project)]]
     assert state.read_text() == "unchanged"
 
 
@@ -239,8 +240,31 @@ def test_install_failure_reports_the_advanced_checkout(checkout, monkeypatch):
     status = updater.check_update()
     with pytest.raises(updater.UpdateError, match="advanced from .*refresh failed") as error:
         updater.update("main", expected=status)
-    assert target in str(error.value) and "pip install -e" in str(error.value)
+    assert target in str(error.value) and "python -m pip install -e ." in str(error.value)
+    assert str(project) in str(error.value) and sys.executable in str(error.value)
     assert git("-C", project, "rev-parse", "HEAD") == target and calls
+
+
+def test_installer_diagnostics_are_opt_in(checkout, monkeypatch):
+    _, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    result = updater.update("main", expected=status, include_diagnostics=True)
+    assert result["installer_output"] == {"stdout": "installed", "stderr": "installer warning"}
+    assert "--quiet" not in calls[0]
+
+
+def test_run_error_summarizes_output_and_preserves_diagnostics(monkeypatch):
+    def failed(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 1, "long build output", "ERROR: access denied\nextra context")
+
+    monkeypatch.setattr(updater.subprocess, "run", failed)
+    with pytest.raises(updater.UpdateError) as error:
+        updater._run(["pip"])
+    assert "access denied" in str(error.value)
+    assert "long build output" not in str(error.value)
+    assert "long build output" in error.value.details and "extra context" in error.value.details
 
 
 @pytest.mark.parametrize("direct", [
