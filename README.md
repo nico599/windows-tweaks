@@ -32,9 +32,9 @@ Microsoft account sign-in and Defender cloud features. Their effects are not
 all verified and protections cannot identify every dependency. Review the
 selected changes with `wintweaks query` before applying them.
 
-Setup is required before any other command, including AppX listing and backup
-restoration. `wintweaks --help` and `wintweaks --version` remain available
-without setup. Existing saved selections do not change automatically.
+Setup is required before other management commands, including AppX listing and
+backup restoration. `wintweaks update`, `--help` and `--version` remain
+available without setup. Existing saved selections do not change automatically.
 Completing interactive setup again replaces the registry selection with the
 current enabled, unprotected defaults; previously selected apps can be kept
 or cleared. Choices are stored in
@@ -74,7 +74,41 @@ defaults. Its shape is:
 ```
 
 Machine-readable output never runs interactive prompts. Setup requires
-`--from` with machine-readable output; other commands require saved choices first.
+`--from` with machine-readable output; management commands require saved
+choices first.
+
+## Updating
+
+The updater supports an editable installation (`pip install -e .`) from the
+root of an official Git checkout. Git, pip and network access to the official
+origin are required. The checkout must already be on the branch requested:
+
+```powershell
+wintweaks update --dry-run --output json
+wintweaks update
+wintweaks update --branch dev --dry-run --output yaml
+wintweaks update --branch dev --yes --output json
+```
+
+The default branch is `main`; use `--branch dev` for a checkout on `dev`.
+The updater never switches branches. `--dry-run` checks revisions without
+fetching or changing the checkout. `revisions_differ` means only that the
+commits differ, not necessarily that the remote is newer.
+
+An update requires confirmation (or `--yes`, which is required for JSON/YAML
+when changes are pending), a clean checkout with no untracked files, and a
+fast-forward to the checked remote commit. Ignored files that would be
+overwritten are protected too. The checkout and remote are rechecked before
+the update. The updater then refreshes the editable installation using pip.
+If Git succeeds but pip fails, the error reports the advanced commit and a
+command to retry the pip install; the checkout is not silently rolled back.
+User preferences and backups are not removed.
+
+Non-editable and frozen installations are not modified: update them through
+their package manager. No package-specific self-updater is provided yet; a
+future packaging system must define its own update mechanism rather than
+overwriting a running installation. Git and pip behavior on Windows has not
+yet been verified on a real Windows machine.
 
 ## Query and apply
 
@@ -213,7 +247,19 @@ with appropriate Windows permissions to make changes. Use `list_tweaks()` and
 `list_appx()` to build a first-run UI, then pass the user's explicit choices
 to `profile()` and `save_preferences()`.
 
-The new project intentionally excludes the previous GPO, updater, diagnostics,
+The updater is also available separately for a future GUI:
+
+```python
+from windows_tweaks.update import check_update, update
+
+status = check_update("main")  # Display the result for review.
+result = update("main", expected=status)  # Only after the user confirms.
+```
+
+These functions return JSON-compatible dictionaries and raise `UpdateError`
+on failure. `update` rechecks the supplied status before making changes.
+
+The new project intentionally excludes the previous GPO, diagnostics,
 legacy aliases, and report-import features. Its Windows behavior has not yet
 been verified on a real Windows machine.
 

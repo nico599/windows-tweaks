@@ -14,6 +14,7 @@ from typing import Any, Callable
 import click
 import yaml
 
+from . import update as updater
 from .service import PREFERENCE_QUESTIONS, PREFERENCES, REGISTRY_TYPES, TweaksService
 
 
@@ -440,7 +441,7 @@ def main(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
         _banner("text")
         click.echo(ctx.get_help())
-    elif ctx.invoked_subcommand != "setup" and _call(lambda: TweaksService().preferences()) is None:
+    elif ctx.invoked_subcommand not in ("setup", "update") and _call(lambda: TweaksService().preferences()) is None:
         raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
 
 
@@ -462,6 +463,30 @@ def setup(config: Path | None, input_path: Path | None, output_format: str) -> N
             choices = json.loads(input_path.read_text(encoding="utf-8"))
             return service.save_preferences(choices)
         _show(_call(save), output_format)
+
+
+@main.command("update")
+@click.option("--branch", type=click.Choice(("main", "dev")), default="main", show_default=True,
+              help="Official branch to check and update.")
+@click.option("--dry-run", is_flag=True, help="Check the remote revision without making changes.")
+@click.option("--yes", is_flag=True, help="Confirm without prompting.")
+@_output_option
+def update_command(branch: str, dry_run: bool, yes: bool, output_format: str) -> None:
+    """Update an editable Git installation from its current branch."""
+    _banner(output_format)
+    status = _call(lambda: updater.check_update(branch))
+    if dry_run:
+        _show({**status, "dry_run": True}, output_format)
+        return
+    _call(lambda: updater.validate_update(status))
+    if not status["revisions_differ"]:
+        _show({**status, "updated": False}, output_format)
+        return
+    if output_format == "text":
+        _show(status, "text")
+        click.echo("Only a fast-forward is allowed; pip will refresh the editable installation.")
+    _confirm(yes, output_format, "Update this installation?")
+    _show(_call(lambda: updater.update(branch, expected=status)), output_format)
 
 
 @main.command()

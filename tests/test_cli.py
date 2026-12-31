@@ -45,6 +45,51 @@ def test_help_and_version_remain_available_before_setup(tmp_path, monkeypatch):
     assert result.exit_code == 0 and "|  |__|  ||    |" in result.output
 
 
+@pytest.mark.parametrize("output_format", ["json", "yaml"])
+def test_update_output_and_confirmation_without_setup(monkeypatch, output_format):
+    status = {"installation": "editable", "branch": "main", "current_branch": "main",
+              "current_commit": "old", "remote_commit": "new",
+              "revisions_differ": True, "worktree_clean": True}
+    checks, updates = [], []
+
+    def check(branch):
+        checks.append(branch)
+        return {**status, "branch": branch}
+
+    def update(branch, expected):
+        updates.append((branch, expected))
+        return {**expected, "updated": True}
+
+    def fail_if_setup_is_read(*args, **kwargs):
+        pytest.fail("update must not read setup preferences")
+
+    monkeypatch.setattr(cli, "TweaksService", fail_if_setup_is_read)
+    monkeypatch.setattr(cli.updater, "check_update", check)
+    monkeypatch.setattr(cli.updater, "update", update)
+    runner = CliRunner()
+    parse = json.loads if output_format == "json" else yaml.safe_load
+    result = runner.invoke(cli.main, ["update", "--dry-run", "--branch", "dev", "--output", output_format])
+    assert result.exit_code == 0, result.output
+    assert parse(result.output)["dry_run"] is True and checks[-1] == "dev"
+    assert not updates
+    result = runner.invoke(cli.main, ["update", "--output", output_format])
+    assert result.exit_code != 0 and "--yes" in result.output and not updates
+    result = runner.invoke(cli.main, ["update", "--yes", "--output", output_format])
+    assert result.exit_code == 0, result.output
+    assert parse(result.output)["updated"] is True
+    assert updates == [("main", status)] and checks[-1] == "main"
+
+
+def test_update_text_confirmation_can_be_declined(monkeypatch):
+    status = {"branch": "main", "current_branch": "main", "current_commit": "old",
+              "remote_commit": "new", "revisions_differ": True, "worktree_clean": True}
+    monkeypatch.setattr(cli.updater, "check_update", lambda branch: status)
+    monkeypatch.setattr(cli.updater, "update", lambda *args, **kwargs: pytest.fail("update was not confirmed"))
+    result = CliRunner().invoke(cli.main, ["update"], input="n\n")
+    assert result.exit_code != 0 and "Aborted" in result.output
+    assert "fast-forward" in result.output
+
+
 def test_banner_and_version_show_environment_without_contaminating_json(config, registry, tmp_path, monkeypatch):
     monkeypatch.setenv("WT_ENV", "testing")
     monkeypatch.setattr(cli, "distribution_version", lambda name: "5.1.2")
