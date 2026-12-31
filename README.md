@@ -120,10 +120,27 @@ contains raw paths and technical values. Selecting a registry row applies its
 whole tweak, which may contain multiple values. Known registry options include
 their source; otherwise the editor accepts an advanced JSON value without
 claiming to know its meaning.
-Backups can be restored in full. Applying or restoring requires administrator
-privileges; HKCU refers to the account running the GUI. A registry apply creates
-a backup, but restoring a backup does not create another backup. AppX removal
+Registry backups can be restored in full. Applying or restoring requires
+administrator privileges; HKCU refers to the account running the GUI. A
+registry apply creates a backup, but restoring a backup does not create another
+backup. AppX removal
 affects all users and does not back up apps or their data.
+
+The **Registry backups** workspace supports restore, portable ZIP export, and
+validated import. Importing copies a backup into the local backup store but does
+not restore registry values. The **Audit log** workspace records successful and
+failed operations, affected identifiers and counts, and backup/cleanup results.
+It deliberately excludes raw registry values, command output, credentials, and
+paths to user application data. The same local log is available with
+`wintweaks audit list`.
+
+Native backups are stored outside the elevated user's profile on Windows at
+`%ProgramData%\Windows Tweaks\backups`. Set `WT_BACKUP_DIR` to override the
+location. The newest 20 complete backups are retained by default; set the
+`WT_BACKUP_LIMIT` environment variable to another positive integer. Expiration
+runs after native backup creation and validated imports. Backup entries show
+creation time, native/imported/legacy origin, value count, completeness, and
+path.
 
 The Apps view does not check manifests, and listing apps for all users may
 require elevation. Failures are shown in the sidebar or operation result.
@@ -159,6 +176,8 @@ setup, decisions, and other read-only operations do not require elevation.
 The Maintenance workspace inventories startup behavior and Windows-owned
 temporary data without removing anything during a read:
 
+- Installed Windows services and their localized descriptions, current state,
+  startup mode, delayed-auto state, and dependencies
 - Registry Run entries for the current and local-machine account
 - Startup-folder shortcuts
 - Scheduled tasks triggered at boot or logon
@@ -181,6 +200,19 @@ review-only evidence; registry keys are not deleted merely because a target file
 is missing. Browser caches, download folders, application data, and generic
 registry keys are deliberately excluded.
 
+The service inventory is informed by the service-review approach used by
+[Black Viper Service Configurations](http://www.blackviper.com/) and
+[Madbomb122's BlackViperScript](https://github.com/madbomb122/BlackViperScript):
+show current versus proposed state, distinguish delayed automatic startup,
+preview minimum changes, preserve backups, and never change service state
+implicitly. Those historical configurations target Windows 10 through the
+April 2018 Update, so their startup recommendations are not imported or
+applied. Before any future recommendation is offered, it must be reviewed
+against the current Windows version, edition, service dependencies, and
+documented purpose. The upstream project notes that the service configurations
+are public domain; Madbomb122's script is MIT licensed with its attribution
+notice preserved in the linked source.
+
 Desktop performance registry tweaks remain available in the Registry workspace
 and through the existing `query --reg`, `decisions registry`, and `apply`
 commands.
@@ -189,10 +221,14 @@ CLI examples:
 
 ```powershell
 wintweaks maintenance startup list
+wintweaks maintenance services list
 wintweaks maintenance startup set disable "registry:HKCU:Example"
 wintweaks maintenance startup set enable "registry:HKCU:Example"
 wintweaks maintenance cleanup list
 wintweaks maintenance cleanup run old-user-temp old-crash-dumps
+wintweaks backups export "BACKUP_PATH" registry-backup.zip
+wintweaks backups import registry-backup.zip
+wintweaks audit list
 ```
 The GUI uses Tkinter, normally included with the python.org Windows installer;
 check it with `python -m tkinter`. If it is missing, modify or reinstall Python

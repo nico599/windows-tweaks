@@ -755,6 +755,27 @@ def test_maintenance_cli_lists_startup_without_setup(monkeypatch):
     assert json.loads(result.output)["summary"]["broken_references"] == 1
 
 
+def test_maintenance_service_inventory_without_setup(monkeypatch):
+    class Service:
+        def list_services(self):
+            return {
+                "items": [{
+                    "name": "WSearch", "display_name": "Windows Search",
+                    "description": "Search indexer", "state": "Running",
+                    "start_mode": "Auto", "delayed_auto": True,
+                    "dependencies": ["RPCSS"], "service_type": "Win32ShareProcess",
+                }],
+                "summary": {"services": 1, "running": 1, "stopped": 0, "automatic": 1},
+            }
+
+    monkeypatch.setattr(cli, "TweaksService", Service)
+    result = CliRunner().invoke(
+        cli.main, ["maintenance", "services", "list", "--output", "json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["items"][0]["name"] == "WSearch"
+
+
 def test_cleanup_run_checks_admin_and_confirms(monkeypatch):
     class Service:
         def list_cleanup(self, days=7):
@@ -782,6 +803,15 @@ def test_cleanup_run_checks_admin_and_confirms(monkeypatch):
     )
     assert applied.exit_code == 0, applied.output
     assert json.loads(applied.output)["results"][0]["deleted"] == 2
+
+
+def test_audit_log_is_available_before_setup(tmp_path, monkeypatch):
+    service = TweaksService(state_dir=tmp_path / "state")
+    service._audit("registry_backup_exported", "complete", changes={"registry_values": 2})
+    monkeypatch.setattr(cli, "TweaksService", lambda: service)
+    result = CliRunner().invoke(cli.main, ["audit", "list", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["entries"][0]["operation"] == "registry_backup_exported"
 
 
 def test_appx_table_includes_description(monkeypatch):

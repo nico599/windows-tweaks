@@ -8,8 +8,11 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import tempfile
+import zipfile
 from datetime import datetime
+from datetime import timezone
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -228,6 +231,12 @@ class TweaksService:
         self._registry = registry
         self._appx = appx
         self._maintenance = maintenance
+        try:
+            self.backup_limit = int(os.environ.get("WT_BACKUP_LIMIT", "20"))
+        except ValueError as exc:
+            raise ValueError("WT_BACKUP_LIMIT must be an integer") from exc
+        if self.backup_limit < 1:
+            raise ValueError("WT_BACKUP_LIMIT must be at least 1")
 
     @property
     def registry(self) -> Registry:
@@ -246,6 +255,53 @@ class TweaksService:
         if self._maintenance is None:
             self._maintenance = Maintenance()
         return self._maintenance
+
+    def _audit(self, operation: str, result: str, *, changes: dict | None = None) -> None:
+        entry = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "operation": operation,
+            "result": result,
+            "changes": changes or {},
+        }
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        with (self.state_dir / "audit.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def _backup_directory(self) -> Path:
+        configured = os.environ.get("WT_BACKUP_DIR")
+        if configured:
+            return Path(configured)
+        if os.name == "nt":
+            program_data = os.environ.get("ProgramData")
+            if program_data:
+                return Path(program_data) / "Windows Tweaks" / "backups"
+            return Path(os.environ.get("SystemDrive", "C:") + r"\ProgramData") / "Windows Tweaks" / "backups"
+        return self.state_dir / "backups"
+
+    def list_audit(self, limit: int = 250) -> dict:
+        if limit < 1:
+            raise ValueError("Audit limit must be positive")
+        path = self.state_dir / "audit.jsonl"
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            return {"entries": []}
+        entries = []
+        for line in lines[-limit:]:
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid audit log in {path}: {exc}") from exc
+            if not (
+                isinstance(entry, dict)
+                and isinstance(entry.get("timestamp"), str)
+                and isinstance(entry.get("operation"), str)
+                and isinstance(entry.get("result"), str)
+                and isinstance(entry.get("changes"), dict)
+            ):
+                raise ValueError(f"Invalid audit log entry in {path}")
+            entries.append(entry)
+        return {"entries": list(reversed(entries))}
 
     def _preferences(self, supplied: dict[str, bool] | None) -> dict[str, bool]:
         if supplied is None:
@@ -354,6 +410,15 @@ class TweaksService:
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
+        self._audit(
+            "preferences_saved",
+            "complete",
+            changes={
+                "selected_tweaks": len(data["selected_tweak_ids"]),
+                "selected_apps": len(data["selected_appx_names"]),
+                "registry_overrides": len(data.get("registry_overrides", [])),
+            },
+        )
         return data
 
     def _require_preferences(self) -> dict:
@@ -529,10 +594,18 @@ class TweaksService:
                 if exists:
                     entry.update({"data": _encode(data), "type": kind})
                 entries.append(entry)
-        snapshot = {"format": "windows-tweaks-registry-1", "values": entries}
+        snapshot = {
+            "format": "windows-tweaks-registry-1",
+            "metadata": {
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "source": "native",
+                "value_count": len(entries),
+            },
+            "values": entries,
+        }
         _snapshot_entries(snapshot)
         payload = json.dumps(snapshot, indent=2)
-        backup_dir = self.state_dir / "backups"
+        backup_dir = self._backup_directory()
         backup_dir.mkdir(parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y-%m-%d_%H-%M-%S_"), dir=backup_dir))
         temporary = directory / "state.json.tmp"
@@ -541,7 +614,54 @@ class TweaksService:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, directory / "state.json")
+        self._prune_backups()
         return str(directory)
+
+    @staticmethod
+    def _backup_metadata(path: Path) -> dict:
+        state = path / "state.json"
+        complete = state.is_file()
+        metadata = {}
+        if complete:
+            try:
+                snapshot = json.loads(state.read_text(encoding="utf-8"))
+                candidate = snapshot.get("metadata", {}) if isinstance(snapshot, dict) else {}
+                if isinstance(candidate, dict):
+                    metadata = candidate
+            except (OSError, json.JSONDecodeError):
+                pass
+        stat = state.stat() if complete else path.stat()
+        created_at = metadata.get("created_at") or datetime.fromtimestamp(
+            stat.st_mtime, timezone.utc
+        ).isoformat()
+        return {
+            "created_at": created_at if isinstance(created_at, str) else str(created_at),
+            "source": metadata.get("source") if metadata.get("source") in ("native", "imported") else "legacy",
+            "value_count": metadata.get("value_count") if isinstance(metadata.get("value_count"), int) else None,
+            "original_created_at": metadata.get("original_created_at"),
+        }
+
+    def _prune_backups(self) -> list[str]:
+        directory = self._backup_directory()
+        if not directory.exists():
+            return []
+        backups = [
+            {"path": path, **self._backup_metadata(path)}
+            for path in directory.iterdir()
+            if path.is_dir() and (path / "state.json").is_file()
+        ]
+        backups.sort(key=lambda item: item["created_at"], reverse=True)
+        removed = []
+        for item in backups[self.backup_limit:]:
+            shutil.rmtree(item["path"])
+            removed.append(str(item["path"]))
+        if removed:
+            self._audit(
+                "registry_backups_expired",
+                "complete",
+                changes={"removed_count": len(removed), "retained_limit": self.backup_limit},
+            )
+        return removed
 
     def apply(self, selected_ids: list[str] | None = None, dry_run: bool = False,
               expected: dict | None = None, *, appx_names: list[str] | None = None) -> dict:
@@ -561,7 +681,16 @@ class TweaksService:
             plan["registry"]["summary"] = _registry_summary(
                 plan["registry"]["results"], plan["registry"]["skipped_disabled"])
             plan["appx"]["summary"] = _appx_summary(plan["appx"]["results"])
-            return {**plan, "dry_run": False}
+            result = {**plan, "dry_run": False}
+            self._audit(
+                "system_changes_preflight_failed",
+                "failed",
+                changes={
+                    "registry_tweaks": len(result["registry"]["results"]),
+                    "apps": len(result["appx"]["results"]),
+                },
+            )
+            return result
         preview_values = [{"tweak_id": item["id"], "name": value["name"], "value": value["desired"]}
                           for item in plan["registry"]["results"] for value in item["values"]]
         tweaks, _ = self._selected([item["id"] for item in plan["registry"]["results"]], preview_values)
@@ -619,16 +748,43 @@ class TweaksService:
                         except OSError as exc:
                             item.update(status="failed", error=str(exc))
         plan["appx"]["summary"] = _appx_summary(plan["appx"]["results"])
-        return {**plan, "dry_run": False}
+        result = {**plan, "dry_run": False}
+        self._audit(
+            "system_changes_applied",
+            "failed" if operation_has_failures(result) else "complete",
+            changes={
+                "registry_tweaks": [item["id"] for item in result["registry"]["results"]],
+                "registry_values": sum(
+                    len(item.get("values", [])) for item in result["registry"]["results"]
+                ),
+                "apps": [
+                    item["name"] for item in result["appx"]["results"]
+                    if item["status"] == "removed"
+                ],
+                "registry_backup_created": bool(result["registry"]["backup_path"]),
+            },
+        )
+        return result
 
     def list_backups(self) -> dict:
-        directory = self.state_dir / "backups"
+        directory = self._backup_directory()
         if not directory.exists():
-            return {"backups": []}
-        return {"backups": [
-            {"path": str(path), "complete": (path / "state.json").is_file()}
-            for path in sorted(directory.iterdir(), reverse=True) if path.is_dir()
-        ]}
+            return {
+                "backups": [],
+                "location": str(directory),
+                "retention_limit": self.backup_limit,
+            }
+        backups = [{
+            "path": str(path),
+            "complete": (path / "state.json").is_file(),
+            **self._backup_metadata(path),
+        } for path in directory.iterdir() if path.is_dir()]
+        backups.sort(key=lambda item: item["created_at"], reverse=True)
+        return {
+            "backups": backups,
+            "location": str(directory),
+            "retention_limit": self.backup_limit,
+        }
 
     def restore(self, backup_path: Path) -> dict:
         path = Path(backup_path)
@@ -642,7 +798,99 @@ class TweaksService:
                     self.registry.delete(item["hive"], item["subkey"], item["name"])
             except (OSError, ValueError, TypeError) as exc:
                 raise OSError(f"Restore stopped after {index} values; restore may be partial: {exc}") from exc
-        return {"scope": "registry", "backup_path": str(path), "restored": True}
+        result = {"scope": "registry", "backup_path": str(path), "restored": True}
+        self._audit(
+            "registry_backup_restored",
+            "complete",
+            changes={"registry_values": len(entries)},
+        )
+        return result
+
+    def export_backup(self, backup_path: Path, output_path: Path) -> dict:
+        source = Path(backup_path) / "state.json"
+        output = Path(output_path)
+        if output.resolve() == source.resolve():
+            raise ValueError("Export path cannot overwrite the registry backup")
+        snapshot = json.loads(source.read_text(encoding="utf-8"))
+        entries = _snapshot_entries(snapshot)
+        metadata = snapshot.setdefault("metadata", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+            snapshot["metadata"] = metadata
+        metadata.setdefault("created_at", self._backup_metadata(Path(backup_path))["created_at"])
+        metadata.setdefault("source", "native")
+        metadata.setdefault("value_count", len(entries))
+        payload = json.dumps(snapshot, indent=2).encode("utf-8")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        temporary = output.with_name(f".{output.name}.tmp")
+        try:
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("state.json", payload)
+            os.replace(temporary, output)
+        finally:
+            temporary.unlink(missing_ok=True)
+        result = {
+            "backup_path": str(Path(backup_path)),
+            "output_path": str(output),
+            "registry_values": len(entries),
+        }
+        self._audit(
+            "registry_backup_exported",
+            "complete",
+            changes={"registry_values": len(entries)},
+        )
+        return result
+
+    def import_backup(self, archive_path: Path) -> dict:
+        archive_path = Path(archive_path)
+        with zipfile.ZipFile(archive_path) as archive:
+            names = [item for item in archive.namelist() if not item.endswith("/")]
+            if names != ["state.json"]:
+                raise ValueError("Backup archive must contain exactly one state.json file")
+            info = archive.getinfo("state.json")
+            if info.file_size > 10 * 1024 * 1024:
+                raise ValueError("Backup archive is too large")
+            data = archive.read("state.json")
+        try:
+            snapshot = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Backup archive contains invalid JSON") from exc
+        entries = _snapshot_entries(snapshot)
+        original = snapshot.get("metadata", {}) if isinstance(snapshot.get("metadata"), dict) else {}
+        snapshot["metadata"] = {
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "source": "imported",
+            "original_created_at": original.get("created_at"),
+            "value_count": len(entries),
+        }
+        data = json.dumps(snapshot, indent=2).encode("utf-8")
+        backup_dir = self._backup_directory()
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        directory = Path(tempfile.mkdtemp(
+            prefix=datetime.now().strftime("%Y-%m-%d_%H-%M-%S_imported_"),
+            dir=backup_dir,
+        ))
+        temporary = directory / "state.json.tmp"
+        try:
+            with temporary.open("xb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, directory / "state.json")
+        finally:
+            temporary.unlink(missing_ok=True)
+        result = {
+            "backup_path": str(directory),
+            "source_path": str(archive_path),
+            "registry_values": len(entries),
+        }
+        self._audit(
+            "registry_backup_imported",
+            "complete",
+            changes={"registry_values": len(entries)},
+        )
+        self._prune_backups()
+        return result
 
     def profile(
         self, preferences: dict[str, bool] | None = None,
@@ -664,7 +912,13 @@ class TweaksService:
         names = set(tweak_ids)
         current = [item for item in choices["selected_tweak_ids"] if item not in names]
         choices["selected_tweak_ids"] = current + (list(dict.fromkeys(tweak_ids)) if selected else [])
-        return self.save_preferences(choices)
+        result = self.save_preferences(choices)
+        self._audit(
+            "registry_selection_changed",
+            "complete",
+            changes={"tweak_ids": list(dict.fromkeys(tweak_ids)), "selected": selected},
+        )
+        return result
 
     def set_registry_value(self, tweak_id: str, name: str, value: Any = None, *, reset: bool = False) -> dict:
         """Save a registry value override, or return it to its configured value."""
@@ -685,7 +939,13 @@ class TweaksService:
         if not reset:
             overrides.append({"tweak_id": tweak_id, "name": definition["name"], "value": value})
         choices["registry_overrides"] = overrides
-        return self.save_preferences(choices)
+        result = self.save_preferences(choices)
+        self._audit(
+            "registry_value_override_changed",
+            "complete",
+            changes={"tweak_id": tweak_id, "value_name": definition["name"], "reset": reset},
+        )
+        return result
 
     def decide_appx(self, names: list[str], action: str) -> dict:
         """Save exact-name AppX decisions without removing packages."""
@@ -723,7 +983,13 @@ class TweaksService:
             safe += unique
         choices.update(selected_appx_names=selected, appx_protected_names=protected,
                        appx_safe_to_remove_names=safe)
-        return self.save_preferences(choices)
+        result = self.save_preferences(choices)
+        self._audit(
+            "appx_decision_changed",
+            "complete",
+            changes={"apps": unique, "action": action},
+        )
+        return result
 
     def _appx_protection(self) -> list[str]:
         patterns = []
@@ -878,6 +1144,20 @@ class TweaksService:
             },
         }
 
+    def list_services(self) -> dict:
+        items = self.maintenance.list_services()
+        return {
+            "items": items,
+            "summary": {
+                "services": len(items),
+                "running": sum(item["state"].casefold() == "running" for item in items),
+                "stopped": sum(item["state"].casefold() == "stopped" for item in items),
+                "automatic": sum(
+                    item["start_mode"].casefold() in ("auto", "automatic") for item in items
+                ),
+            },
+        }
+
     def set_startup(self, item_id: str, enabled: bool) -> dict:
         if not isinstance(enabled, bool):
             raise ValueError("Startup enabled state must be boolean")
@@ -918,7 +1198,9 @@ class TweaksService:
                 self._save_disabled_startup(disabled)
         else:
             raise ValueError("This startup provider cannot be changed")
-        return {"id": item_id, "enabled": enabled}
+        result = {"id": item_id, "enabled": enabled}
+        self._audit("startup_item_changed", "complete", changes=result)
+        return result
 
     def list_cleanup(self, days: int = 7) -> dict:
         items = self.maintenance.list_cleanup(days)
@@ -941,7 +1223,13 @@ class TweaksService:
         unavailable = [item_id for item_id in category_ids if not inventory[item_id]["supported"]]
         if unavailable:
             raise ValueError(f"Cleanup is unavailable: {', '.join(unavailable)}")
-        return {"results": self.maintenance.clean(category_ids, days)}
+        result = {"results": self.maintenance.clean(category_ids, days)}
+        self._audit(
+            "temporary_data_cleaned",
+            "complete",
+            changes={"categories": category_ids, "older_than_days": days},
+        )
+        return result
 
     def apply_maintenance(self, actions: list[dict], days: int = 7) -> dict:
         if not isinstance(actions, list) or not actions:

@@ -7,7 +7,7 @@ import json
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import font, messagebox, simpledialog, ttk
+from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from typing import Callable
 
 from .formatting import registry_value_text
@@ -30,7 +30,8 @@ PAGES = {
     "Registry": "Review human-readable registry changes and their technical values.",
     "Apps": "Decide which installed apps to keep, protect, or remove.",
     "Maintenance": "Review startup entries and safe Windows-owned cleanup categories.",
-    "Backups": "Inspect and restore registry backups.",
+    "Registry backups": "Restore, export, or import portable registry backups.",
+    "Audit log": "Review commands executed and the changes recorded by Windows Tweaks.",
     "Batch processing": "Bulk and batch workflows are not implemented yet.",
     "About": "Learn about the desktop application and its safety model.",
 }
@@ -39,7 +40,7 @@ PAGE_GROUPS = (
     ("HOME", ("Overview",)),
     ("CONFIGURE", ("Setup",)),
     ("REVIEW", ("Registry", "Apps", "Maintenance")),
-    ("RECOVERY", ("Backups",)),
+    ("RECOVERY", ("Registry backups", "Audit log")),
 )
 
 PREFERENCE_LABELS = {
@@ -58,14 +59,17 @@ PREFERENCE_LABELS = {
 TABLES = {
     "Registry": ("Tweak", "Value", "Current", "Configured", "Status", "Selected", "Protected"),
     "Apps": ("App", "Version", "Category", "Selected", "Protected", "Status"),
-    "Backups": ("Path", "Complete"),
-    "Maintenance": ("Kind", "Item", "Source", "State", "Impact"),
+    "Registry backups": ("Created", "Source", "Values", "Complete", "Path"),
+    "Audit log": ("Time", "Operation", "Result", "Changes"),
+    "Maintenance": ("Kind", "Item", "Context", "State", "Impact"),
 }
 TABLE_WIDTHS = {
     "Tweak": 260, "Path": 340, "App": 220, "Value": 140, "Current": 130,
     "Configured": 130, "Status": 120, "Selected": 70, "Protected": 100,
     "Version": 90, "Category": 100, "Complete": 90, "Kind": 90, "Item": 220,
-    "Source": 180, "State": 130, "Impact": 290,
+    "Context": 180, "State": 130, "Impact": 290, "Time": 210,
+    "Operation": 210, "Result": 100, "Changes": 420,
+    "Created": 190, "Source": 90, "Values": 80,
 }
 
 STATUS_COLORS = {
@@ -377,6 +381,16 @@ class WindowsTweaksApp:
         self.actions_button.pack(side="left", padx=(8, 0))
         self.actions_menu = tk.Menu(self.actions_button, tearoff=False)
         self.actions_button.configure(menu=self.actions_menu)
+        self.export_backup_button = ttk.Button(
+            self.table_actions, text="Export selected",
+            command=self._export_selected_backup, style="Secondary.TButton"
+        )
+        self.import_backup_button = ttk.Button(
+            self.table_actions, text="Import backup",
+            command=self._import_backup, style="Secondary.TButton"
+        )
+        self.export_backup_button.pack_forget()
+        self.import_backup_button.pack_forget()
         self.selection_count = tk.StringVar(root, value="Select rows to act on them")
         ttk.Label(self.table_actions, textvariable=self.selection_count,
                   style="Muted.TLabel").pack(side="left", padx=(16, 0))
@@ -685,7 +699,7 @@ class WindowsTweaksApp:
              "Compare current values with the configured changes."),
             ("Apps", "Review installed apps",
              "Keep, protect, or select removable apps for review."),
-            ("Backups", "Recover registry values",
+            ("Registry backups", "Recover registry values",
              "Inspect complete backups and restore when needed."),
         )
         for index, (page, title, text) in enumerate(cards):
@@ -708,7 +722,7 @@ class WindowsTweaksApp:
                 style="Secondary.TButton"
             ).grid(row=3, column=0, sticky="w")
             self.overview_cards.append(card)
-            setattr(self, f"overview_{page.casefold()}_value", value)
+            setattr(self, f"overview_{page.casefold().replace(' ', '_')}_value", value)
 
     def _configure_colors(self, _event: tk.Event | None = None) -> None:
         if _event is not None and _event.widget is not self.root:
@@ -820,12 +834,24 @@ class WindowsTweaksApp:
             elif name == "Maintenance":
                 section = "Maintain startup and temporary data"
                 message = (
-                    "Review each action before running it. Broken references are review-only; "
-                    "generic dead-registry deletion is not offered."
+                    "Service information is read-only. Review startup and cleanup actions before "
+                    "running them; generic dead-registry deletion is not offered."
+                )
+            elif name == "Registry backups":
+                section = "Registry recovery points"
+                message = (
+                    "Only complete registry backups can be restored, exported, or imported. "
+                    "Importing validates an archive but does not apply it."
+                )
+            elif name == "Audit log":
+                section = "Local operation history"
+                message = (
+                    "Review which approved operations ran and what they changed. "
+                    "Raw registry values and command output are not recorded."
                 )
             else:
-                section = "Registry recovery points"
-                message = "Only complete backups can be restored. Restoring overwrites current registry values."
+                section = "Review and inspect"
+                message = "Refresh the view and inspect the selected row."
         elif name == "Setup":
             section = "First-run choices"
             message = (
@@ -854,8 +880,13 @@ class WindowsTweaksApp:
                 self.vertical.grid()
                 self.horizontal.grid()
                 self.details_card.grid()
+            if name == "Audit log":
+                self.details_card.grid_remove()
             self.table_actions.grid()
-            self.table_primary.grid()
+            if name != "Audit log":
+                self.table_primary.grid()
+            else:
+                self.table_primary.grid_remove()
             self._configure_table(name)
             self.refresh_page()
         elif name == "Setup":
@@ -892,12 +923,26 @@ class WindowsTweaksApp:
             self.table.heading(column, text=column)
             self.table.column(column, width=TABLE_WIDTHS[column], minwidth=60, stretch=False)
         self._configure_actions(page)
+        if page == "Registry backups":
+            self.actions_button.pack_forget()
+            self.export_backup_button.pack(side="left", padx=(8, 0))
+            self.import_backup_button.pack(side="left", padx=(8, 0))
+            self.export_backup_button.state(["disabled"])
+        elif page == "Audit log":
+            self.actions_button.pack_forget()
+            self.export_backup_button.pack_forget()
+            self.import_backup_button.pack_forget()
+        else:
+            self.export_backup_button.pack_forget()
+            self.import_backup_button.pack_forget()
+            self.actions_button.pack(side="left", padx=(8, 0), after=self.refresh)
         self.table_primary.configure(
             text={
                 "Registry": "Preview selected changes",
                 "Apps": "Review marked removals",
                 "Maintenance": "Review maintenance actions",
-                "Backups": "Restore selected backup",
+                "Registry backups": "Restore selected registry backup",
+                "Audit log": "Refresh audit log",
             }[page]
         )
         self.table_primary.state(["disabled"])
@@ -925,8 +970,14 @@ class WindowsTweaksApp:
                     ("Review selected actions...", self._preview_selected),
                     ("Open desktop performance tweaks", lambda: self.show_page("Registry")),
                 )
-            else:
-                entries = (("Restore selected backup...", self._restore_selected),)
+            elif page == "Registry backups":
+                entries = (
+                    ("Restore selected registry backup...", self._restore_selected),
+                    ("Export selected registry backup...", self._export_selected_backup),
+                    ("Import registry backup...", self._import_backup),
+                )
+            elif page == "Audit log":
+                entries = ()
             for label, command in entries:
                 menu.add_command(label=label, command=command)
 
@@ -951,17 +1002,19 @@ class WindowsTweaksApp:
         try:
             backups = self.service.list_backups()["backups"]
         except (OSError, ValueError, TypeError) as exc:
-            self.overview_backups_value.configure(text="Backups unavailable")
+            self.overview_registry_backups_value.configure(text="Registry backups unavailable")
             self.error.set(f"Overview: {exc}")
         else:
             complete = sum(bool(backup["complete"]) for backup in backups)
-            self.overview_backups_value.configure(
+            self.overview_registry_backups_value.configure(
                 text=f"{complete} complete" if backups else "No backups yet"
             )
 
     def _primary_table_action(self) -> None:
-        if self.page.get() == "Backups":
+        if self.page.get() == "Registry backups":
             self._restore_selected()
+        elif self.page.get() == "Audit log":
+            self.refresh_page()
         elif self.page.get() == "Maintenance":
             self._preview_maintenance()
         else:
@@ -987,12 +1040,34 @@ class WindowsTweaksApp:
         columns = TABLES.get(self.page.get())
         count = len(selected)
         if count:
-            noun = "backup" if self.page.get() == "Backups" else "row"
+            noun = "backup" if self.page.get() == "Registry backups" else "row"
             self.selection_count.set(f"{count} {noun}{'' if count == 1 else 's'} selected")
-            self.table_primary.state(["!disabled"])
+            if self.page.get() == "Maintenance":
+                selected_data = [self._row_data[row] for row in selected if row in self._row_data]
+                actionable = [
+                    row for row in selected_data
+                    if row.get("kind") != "service"
+                    and (row.get("kind") != "startup" or row.get("can_toggle"))
+                    and (row.get("kind") != "cleanup" or row.get("supported"))
+                ]
+                self.selection_count.set(
+                    f"{len(actionable)} actionable item{'s' if len(actionable) != 1 else ''}; "
+                    f"{count - len(actionable)} information-only"
+                )
+                if actionable:
+                    self.table_primary.state(["!disabled"])
+                else:
+                    self.table_primary.state(["disabled"])
+            else:
+                self.table_primary.state(["!disabled"])
         else:
             self.selection_count.set("Select rows to act on them")
             self.table_primary.state(["disabled"])
+        if self.page.get() == "Registry backups":
+            if selected:
+                self.export_backup_button.state(["!disabled"])
+            else:
+                self.export_backup_button.state(["disabled"])
         if not selected or columns is None:
             self.details.set("")
             return
@@ -1276,6 +1351,12 @@ class WindowsTweaksApp:
         actions = []
         lines = []
         for row in rows:
+            if row["kind"] == "service":
+                self.error.set(
+                    f"{row.get('display_name') or row['name']} is information-only; "
+                    "service startup changes require an explicit compatibility review."
+                )
+                return
             if row["kind"] == "startup":
                 if not row["can_toggle"]:
                     self.error.set(
@@ -1454,6 +1535,70 @@ class WindowsTweaksApp:
 
         self._start_operation("Restoring backup...", lambda: self.service.restore(Path(backup["path"])),
                               show_restored, done_on_close=True)
+
+    def _export_selected_backup(self) -> None:
+        rows = self._selected_rows()
+        if len(rows) != 1:
+            if rows:
+                messagebox.showerror(
+                    "Select one registry backup",
+                    "Select one registry backup to export.",
+                    parent=self.root,
+                )
+            return
+        backup = rows[0]
+        if not backup["complete"]:
+            messagebox.showerror(
+                "Incomplete registry backup",
+                "Only complete registry backups can be exported.",
+                parent=self.root,
+            )
+            return
+        output = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export registry backup",
+            defaultextension=".zip",
+            filetypes=[("Registry backup archive", "*.zip")],
+            initialfile=f"{Path(backup['path']).name}.zip",
+        )
+        if not output:
+            return
+
+        def show_exported(result: dict) -> None:
+            messagebox.showinfo(
+                "Registry backup exported",
+                result["output_path"],
+                parent=self.root,
+            )
+
+        self._start_operation(
+            "Exporting registry backup...",
+            lambda: self.service.export_backup(Path(backup["path"]), Path(output)),
+            show_exported,
+        )
+
+    def _import_backup(self) -> None:
+        archive_path = filedialog.askopenfilename(
+            parent=self.root,
+            title="Import registry backup",
+            filetypes=[("Registry backup archive", "*.zip")],
+        )
+        if not archive_path:
+            return
+
+        def show_imported(result: dict) -> None:
+            messagebox.showinfo(
+                "Registry backup imported",
+                f"Imported {result['registry_values']} registry values.\n\n"
+                "The backup was not restored. Open Registry backups to review it.",
+                parent=self.root,
+            )
+
+        self._start_operation(
+            "Importing registry backup...",
+            lambda: self.service.import_backup(Path(archive_path)),
+            show_imported,
+        )
 
     def _setup_preferences(self) -> dict[str, bool]:
         preferences = {}
@@ -1693,9 +1838,12 @@ class WindowsTweaksApp:
                 elif page == "Maintenance":
                     startup = self.service.list_startup()
                     cleanup = self.service.list_cleanup()
-                    data = {"startup": startup, "cleanup": cleanup}
-                else:
+                    services = self.service.list_services()
+                    data = {"services": services, "startup": startup, "cleanup": cleanup}
+                elif page == "Registry backups":
                     data = self.service.list_backups()
+                else:
+                    data = self.service.list_audit()
             except (OSError, ValueError, TypeError) as exc:
                 self._results.put((page, None, str(exc)))
             else:
@@ -1846,6 +1994,19 @@ class WindowsTweaksApp:
                                  _status_tag(item["status"])))
             notice = " Select an app and use live sampling for current process activity."
         elif page == "Maintenance":
+            for item in data["services"]["items"]:
+                state = item["state"]
+                if item["delayed_auto"]:
+                    state += " · delayed auto"
+                impact = item["description"] or "No local service description was reported."
+                if item["dependencies"]:
+                    impact += f" Depends on: {', '.join(item['dependencies'])}."
+                rows.append((
+                    ("Service", item["display_name"] or item["name"],
+                     item["start_mode"], state, impact),
+                    {"kind": "service", **item},
+                    "good" if item["state"].casefold() == "running" else "",
+                ))
             for item in data["startup"]["items"]:
                 state = "Enabled" if item["enabled"] else "Disabled"
                 if item.get("target_exists") is False:
@@ -1871,14 +2032,39 @@ class WindowsTweaksApp:
                     "attention" if not item["supported"] else "",
                 ))
             notice = (
-                f" {data['startup']['summary']['broken_references']} broken startup references "
+                f" {data['services']['summary'].get('services', len(data['services']['items']))} "
+                "services are information-only; "
+                f"{data['startup']['summary']['broken_references']} broken startup references "
                 "are review-only."
             )
+        elif page == "Audit log":
+            rows = [(
+                (
+                    item["timestamp"],
+                    item["operation"],
+                    item["result"],
+                    json.dumps(item["changes"], ensure_ascii=False, sort_keys=True),
+                ),
+                item,
+                "failed" if item["result"] == "failed" else "good",
+            ) for item in data["entries"]]
+            notice = " Newest entries appear first."
         else:
-            rows = [((item["path"], "yes" if item["complete"] else "no"), item,
-                     _status_tag("complete" if item["complete"] else "incomplete"))
-                    for item in data["backups"]]
-            notice = ""
+            rows = [(
+                (
+                    item["created_at"],
+                    item["source"],
+                    str(item["value_count"]) if item["value_count"] is not None else "-",
+                    "yes" if item["complete"] else "no",
+                    item["path"],
+                ),
+                item,
+                _status_tag("complete" if item["complete"] else "incomplete"),
+            ) for item in data["backups"]]
+            notice = (
+                f" Stored in {data['location']}. "
+                f"The newest {data['retention_limit']} complete registry backups are retained."
+            )
         for values, data, tag in rows:
             row = self.table.insert("", "end", values=values, tags=(tag,) if tag else ())
             self._row_data[row] = data

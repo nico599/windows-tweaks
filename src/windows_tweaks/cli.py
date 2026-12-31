@@ -431,7 +431,7 @@ def main(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
         _banner("text")
         click.echo(ctx.get_help())
-    elif ctx.invoked_subcommand not in ("setup", "update", "maintenance") and _call(
+    elif ctx.invoked_subcommand not in ("setup", "update", "maintenance", "audit") and _call(
         lambda: TweaksService().preferences()
     ) is None:
         raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
@@ -638,6 +638,25 @@ def restore(path: Path, yes: bool, output_format: str) -> None:
     _show(_call(lambda: TweaksService().restore(path)), output_format)
 
 
+@backups.command("export")
+@click.argument("path", type=click.Path(path_type=Path, file_okay=False))
+@click.argument("output_path", type=click.Path(path_type=Path, dir_okay=False))
+@_output_option
+def export_backup(path: Path, output_path: Path, output_format: str) -> None:
+    """Export a complete registry backup as a portable ZIP archive."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().export_backup(path, output_path)), output_format)
+
+
+@backups.command("import")
+@click.argument("archive_path", type=click.Path(path_type=Path, dir_okay=False))
+@_output_option
+def import_backup(archive_path: Path, output_format: str) -> None:
+    """Validate and import a registry backup archive without restoring it."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().import_backup(archive_path)), output_format)
+
+
 @main.group()
 def appx() -> None:
     """Inspect installed AppX packages."""
@@ -660,6 +679,19 @@ def maintenance() -> None:
 @maintenance.group("startup")
 def maintenance_startup() -> None:
     """Inspect and control supported startup items."""
+
+
+@maintenance.group("services")
+def maintenance_services() -> None:
+    """Inspect installed Windows services without bulk changes."""
+
+
+@maintenance_services.command("list")
+@_output_option
+def list_services(output_format: str) -> None:
+    """List local service identity, state, startup mode, and dependencies."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_services()), output_format)
 
 
 @maintenance_startup.command("list")
@@ -769,6 +801,20 @@ def decide_appx(action: str, names: tuple[str, ...], output_format: str) -> None
     """Change decisions for one or more exact AppX package names."""
     _banner(output_format)
     _show(_call(lambda: TweaksService().decide_appx(list(names), action)), output_format)
+
+
+@main.group()
+def audit() -> None:
+    """Review the local record of executed Windows Tweaks operations."""
+
+
+@audit.command("list")
+@click.option("--limit", type=click.IntRange(min=1, max=5000), default=250, show_default=True)
+@_output_option
+def list_audit(limit: int, output_format: str) -> None:
+    """List newest audit entries first."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_audit(limit)), output_format)
 
 
 if __name__ == "__main__":

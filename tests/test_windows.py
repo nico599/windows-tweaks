@@ -77,6 +77,21 @@ def test_maintenance_cleanup_inventory_is_parsed(monkeypatch):
     assert "AddDays(-14)" in scripts[0]
 
 
+def test_service_inventory_excludes_paths_but_keeps_identity(monkeypatch):
+    data = [{
+        "name": "WSearch", "display_name": "Windows Search",
+        "description": "Provides content indexing and search.",
+        "state": "Running", "start_mode": "Auto", "delayed_auto": True,
+        "dependencies": ["RPCSS"], "service_type": "Win32ShareProcess",
+    }]
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0, stdout=json.dumps(data), stderr=""
+    ))
+    services = windows.Maintenance().list_services()
+    assert services == data
+    assert "path" not in services[0]
+
+
 def test_registry_read_write_and_missing_value(monkeypatch):
     api = MagicMock()
     api.HKEY_CURRENT_USER = 1

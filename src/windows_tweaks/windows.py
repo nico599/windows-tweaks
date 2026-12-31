@@ -242,6 +242,45 @@ class Appx:
 
 
 class Maintenance:
+    def list_services(self) -> list[dict]:
+        result = _run_powershell(
+            r"""
+Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
+  $service=$_
+  $delayed=$false
+  try {
+    $value=Get-ItemPropertyValue -LiteralPath (
+      "Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$($service.Name)"
+    ) -Name DelayedAutoStart -ErrorAction Stop
+    $delayed=[bool]$value
+  } catch {}
+  [pscustomobject][ordered]@{
+    name=[string]$service.Name
+    display_name=[string]$service.DisplayName
+    description=[string]$service.Description
+    state=[string]$service.State
+    start_mode=[string]$service.StartMode
+    delayed_auto=$delayed
+    dependencies=@([string[]]$service.ServicesDependedOn)
+    service_type=[string]$service.ServiceType
+  }
+} | Sort-Object display_name | ConvertTo-Json -Depth 4 -Compress
+"""
+        )
+        data = _powershell_json(result, empty="service inventory")
+        if isinstance(data, dict):
+            data = [data]
+        required = ("name", "display_name", "description", "state", "start_mode",
+                    "delayed_auto", "dependencies", "service_type")
+        if not isinstance(data, list) or not all(
+            isinstance(item, dict)
+            and all(key in item for key in required)
+            and isinstance(item["dependencies"], list)
+            for item in data
+        ):
+            raise ValueError("PowerShell returned malformed service inventory")
+        return data
+
     def list_startup(self) -> list[dict]:
         result = _run_powershell(
             r"""

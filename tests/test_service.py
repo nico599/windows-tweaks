@@ -42,6 +42,14 @@ class FakeMaintenance:
              "reversible": False, "supported": False},
         ]
 
+    def list_services(self):
+        return [{
+            "name": "WSearch", "display_name": "Windows Search",
+            "description": "Provides content indexing and search.",
+            "state": "Running", "start_mode": "Auto", "delayed_auto": True,
+            "dependencies": ["RPCSS"], "service_type": "Win32ShareProcess",
+        }]
+
     def clean(self, category_ids, days=7):
         self.cleaned.extend(category_ids)
         return [{"id": item, "deleted": 3, "failed": 0} for item in category_ids]
@@ -80,6 +88,53 @@ def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     assert backend.cleaned == ["old-user-temp"]
     with pytest.raises(ValueError, match="unavailable"):
         service.clean(["delivery-optimization"])
+    services = service.list_services()
+    assert services["summary"] == {
+        "services": 1, "running": 1, "stopped": 0, "automatic": 1,
+    }
+
+
+def test_registry_backup_export_import_and_audit(service, registry, tmp_path):
+    backup = Path(service.apply()["registry"]["backup_path"])
+    archive = tmp_path / "registry-backup.zip"
+    exported = service.export_backup(backup, archive)
+    assert exported["registry_values"] == 2 and archive.exists()
+    imported = service.import_backup(archive)
+    imported_path = Path(imported["backup_path"])
+    assert (imported_path / "state.json").is_file()
+    entries = service.list_audit()["entries"]
+    assert [item["operation"] for item in entries[:2]] == [
+        "registry_backup_imported",
+        "registry_backup_exported",
+    ]
+    assert all("current" not in item["changes"] and "value" not in item["changes"]
+               for item in entries)
+    backups = service.list_backups()
+    assert backups["backups"][0]["source"] == "imported"
+    assert backups["backups"][0]["original_created_at"]
+    assert backups["backups"][1]["source"] == "native"
+    assert backups["backups"][0]["value_count"] == 2
+
+
+def test_registry_backups_are_limited_and_location_is_exposed(
+    config, registry, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("WT_BACKUP_LIMIT", "2")
+    monkeypatch.setenv("WT_BACKUP_DIR", str(tmp_path / "shared-backups"))
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    for _ in range(3):
+        service.apply()
+    inventory = service.list_backups()
+    assert len(inventory["backups"]) == 2
+    assert inventory["location"] == str(tmp_path / "shared-backups")
+    assert inventory["retention_limit"] == 2
+    assert all(item["source"] == "native" for item in inventory["backups"])
+    assert all(item["value_count"] == 2 for item in inventory["backups"])
+    assert any(
+        item["operation"] == "registry_backups_expired"
+        for item in service.list_audit()["entries"]
+    )
 
 
 def test_query_dry_run_apply_and_restore(service, registry):

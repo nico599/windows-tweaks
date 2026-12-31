@@ -233,10 +233,11 @@ def test_read_only_service_views_and_refresh(app, registry):
     directory = app.service.state_dir / "backups" / "example"
     directory.mkdir(parents=True)
     (directory / "state.json").write_text("{}", encoding="utf-8")
-    app.show_page("Backups")
+    app.show_page("Registry backups")
     wait_for_read(app)
     rows = [app.table.item(item, "values") for item in app.table.get_children()]
-    assert rows == [(str(directory), "yes")]
+    assert rows[0][1:] == ("legacy", "-", "yes", str(directory))
+    assert rows[0][0]
     assert not registry.writes
 
 
@@ -259,13 +260,39 @@ def test_maintenance_workspace_surfaces_broken_references_and_cleanup(app, monke
         }],
         "summary": {"categories": 1, "known_size_bytes": 4096, "known_item_count": 4},
     })
+    monkeypatch.setattr(app.service, "list_services", lambda: {
+        "items": [{
+            "name": "WSearch", "display_name": "Windows Search",
+            "description": "Provides content indexing and search.",
+            "state": "Running", "start_mode": "Auto", "delayed_auto": True,
+            "dependencies": ["RPCSS"], "service_type": "Win32ShareProcess",
+        }],
+        "summary": {"services": 1, "running": 1, "stopped": 0, "automatic": 1},
+    })
     app.show_page("Maintenance")
     wait_for_read(app)
+    assert app.table.cget("columns")[-2] == "State"
     rows = [app.table.item(item, "values") for item in app.table.get_children()]
-    assert rows[0][0:4] == ("Startup", "Missing helper", "Task Scheduler",
+    assert rows[0][0:2] == ("Service", "Windows Search")
+    assert rows[1][0:4] == ("Startup", "Missing helper", "Task Scheduler",
                             "Enabled · broken reference")
-    assert rows[1][0:2] == ("Cleanup", "Old user temporary files")
+    assert rows[2][0:2] == ("Cleanup", "Old user temporary files")
     assert "broken startup references" in app.status.get()
+
+
+def test_audit_log_workspace_lists_safe_change_summaries(app):
+    app.service._audit(
+        "registry_backup_exported",
+        "complete",
+        changes={"registry_values": 2},
+    )
+    app.show_page("Audit log")
+    wait_for_read(app)
+    row = app.table.get_children()[0]
+    assert app.table.item(row, "values")[1:3] == (
+        "registry_backup_exported", "complete"
+    )
+    assert '"registry_values": 2' in app.table.item(row, "values")[3]
 
 
 def test_read_failure_is_visible_and_retry_clears_it(app, monkeypatch):
@@ -350,13 +377,20 @@ def test_app_and_backup_status_colors_show_existing_labels(app):
     assert app.table.item(rows[1], "values")[5] == "pending"
     assert app.table.item(rows[3], "values")[5] == "failed: inventory failed"
 
-    app._configure_table("Backups")
-    app._display_results("Backups", {"backups": [
-        {"path": "complete", "complete": True}, {"path": "incomplete", "complete": False},
-    ]})
+    app._configure_table("Registry backups")
+    app._display_results("Registry backups", {
+        "backups": [
+            {"path": "complete", "complete": True, "created_at": "2026-01-02",
+             "source": "native", "value_count": 2},
+            {"path": "incomplete", "complete": False, "created_at": "2026-01-01",
+             "source": "legacy", "value_count": None},
+        ],
+        "location": "C:\\ProgramData\\Windows Tweaks\\backups",
+        "retention_limit": 20,
+    })
     rows = app.table.get_children()
     assert [app.table.item(row, "tags") for row in rows] == [("good",), ("attention",)]
-    assert [app.table.item(row, "values")[1] for row in rows] == ["yes", "no"]
+    assert [app.table.item(row, "values")[3] for row in rows] == ["yes", "no"]
 
 
 @pytest.mark.parametrize("background", ["#ffffff", "#1a1a1a", "#777777"])
