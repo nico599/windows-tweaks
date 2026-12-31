@@ -93,31 +93,24 @@ terminal.
 
 ## Desktop GUI preview
 
-The Rust desktop application is an early navigation-only preview. Setup,
+The Python desktop application is an early navigation-only preview. Setup,
 registry, apps, backups and batch processing are placeholders: the GUI is not
 connected to the Python service and cannot inspect or change Windows. Use the
 CLI for those operations.
 
-To build and run the preview on Windows, install
-[Rust and Cargo](https://www.rust-lang.org/tools/install) and the
-[MSVC C++ build tools and Windows SDK](https://rust-lang.github.io/rustup/installation/windows-msvc.html).
-For example, Rustup is available through WinGet:
+After installing the project as described above, start the GUI from the
+checkout in PowerShell:
 
 ```powershell
-winget install --id Rustlang.Rustup --exact --source winget
+python -m windows_tweaks.gui
 ```
 
-Follow the Rust installer prompts, install the required C++ tools if needed,
-then reopen PowerShell. From the project checkout, run:
-
-```powershell
-cargo run --manifest-path gui\Cargo.toml
-```
-
-The first build downloads Rust dependencies. The GUI is a separate executable;
-it is not included in the Python package and no GUI installer is provided yet.
-Keep the terminal open to see startup errors. Its Windows behavior has not yet
-been verified on a real Windows machine.
+You can also use `wintweaks-gui` after reinstalling the editable package.
+The GUI uses Tkinter, normally included with the python.org Windows installer;
+check it with `python -m tkinter`. If it is missing, modify or reinstall Python
+with the **tcl/tk and IDLE** component enabled. No Rust or C++ build tools are
+needed. This still requires Python: a standalone Windows installer has not
+been created. Windows execution has not yet been verified on a real machine.
 
 ## First-run choices
 
@@ -376,8 +369,8 @@ been verified on a real Windows machine.
 
 ```text
 python -m pytest
-cargo test --manifest-path gui/Cargo.toml
 ```
 
-Python tests use mocked Windows APIs; GUI interaction tests run headlessly.
-Real Windows validation is still required.
+Tests use mocked Windows APIs; GUI interaction tests require Tkinter and a
+display and are skipped if either is unavailable. Real Windows validation is
+still required.
