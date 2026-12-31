@@ -153,6 +153,47 @@ without changing the system. CLI commands that mutate the registry or remove
 apps do not attempt console elevation; `apply` and `backups restore` fail
 immediately and ask for an Administrator terminal. `apply --dry-run`, queries,
 setup, decisions, and other read-only operations do not require elevation.
+
+## Maintenance
+
+The Maintenance workspace inventories startup behavior and Windows-owned
+temporary data without removing anything during a read:
+
+- Registry Run entries for the current and local-machine account
+- Startup-folder shortcuts
+- Scheduled tasks triggered at boot or logon
+- User and Windows temporary files older than seven days
+- Crash dumps older than seven days
+- The current elevated account's Recycle Bin
+- The Delivery Optimization download cache when Windows exposes its cleanup
+  command
+
+Registry startup entries can be disabled and restored reversibly. Task Scheduler
+entries can be enabled or disabled through Task Scheduler itself. Startup-folder
+shortcuts are shown for identification but remain read-only in this release.
+Every cleanup operation is reviewed first, excludes recent temporary files, and
+skips files that remain locked.
+
+Windows does not provide a trustworthy global definition of an orphaned or
+"dead" registry key. Maintenance therefore validates known references instead of
+claiming to clean arbitrary registry data. Broken startup commands are shown as
+review-only evidence; registry keys are not deleted merely because a target file
+is missing. Browser caches, download folders, application data, and generic
+registry keys are deliberately excluded.
+
+Desktop performance registry tweaks remain available in the Registry workspace
+and through the existing `query --reg`, `decisions registry`, and `apply`
+commands.
+
+CLI examples:
+
+```powershell
+wintweaks maintenance startup list
+wintweaks maintenance startup set disable "registry:HKCU:Example"
+wintweaks maintenance startup set enable "registry:HKCU:Example"
+wintweaks maintenance cleanup list
+wintweaks maintenance cleanup run old-user-temp old-crash-dumps
+```
 The GUI uses Tkinter, normally included with the python.org Windows installer;
 check it with `python -m tkinter`. If it is missing, modify or reinstall Python
 with the **tcl/tk and IDLE** component enabled. No Rust or C++ build tools are

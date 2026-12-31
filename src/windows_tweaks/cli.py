@@ -431,7 +431,9 @@ def main(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
         _banner("text")
         click.echo(ctx.get_help())
-    elif ctx.invoked_subcommand not in ("setup", "update") and _call(lambda: TweaksService().preferences()) is None:
+    elif ctx.invoked_subcommand not in ("setup", "update", "maintenance") and _call(
+        lambda: TweaksService().preferences()
+    ) is None:
         raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
 
 
@@ -648,6 +650,81 @@ def appx() -> None:
 def list_appx(category: str, output_format: str) -> None:
     _banner(output_format)
     _show(_call(lambda: TweaksService().list_appx(category)), output_format)
+
+
+@main.group()
+def maintenance() -> None:
+    """Inventory and maintain startup items and safe Windows caches."""
+
+
+@maintenance.group("startup")
+def maintenance_startup() -> None:
+    """Inspect and control supported startup items."""
+
+
+@maintenance_startup.command("list")
+@_output_option
+def list_startup(output_format: str) -> None:
+    """List startup registry entries, scheduled tasks, and Startup shortcuts."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_startup()), output_format)
+
+
+@maintenance_startup.command("set")
+@click.argument("action", type=click.Choice(("enable", "disable")))
+@click.argument("item_id")
+@_output_option
+def set_startup(action: str, item_id: str, output_format: str) -> None:
+    """Enable or disable one supported startup item."""
+    _banner(output_format)
+    _require_admin()
+    _show(
+        _call(lambda: TweaksService().set_startup(item_id, action == "enable")),
+        output_format,
+    )
+
+
+@maintenance.group("cleanup")
+def maintenance_cleanup() -> None:
+    """Inspect and remove Windows-owned temporary data."""
+
+
+@maintenance_cleanup.command("list")
+@click.option("--older-than", "days", type=click.IntRange(min=0), default=7, show_default=True,
+              help="Only include temporary files at least this many days old.")
+@_output_option
+def list_cleanup(days: int, output_format: str) -> None:
+    """List safe cleanup categories and approximate sizes."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_cleanup(days)), output_format)
+
+
+@maintenance_cleanup.command("run")
+@click.argument("category_ids", nargs=-1, required=True)
+@click.option("--older-than", "days", type=click.IntRange(min=0), default=7, show_default=True,
+              help="Only remove temporary files at least this many days old.")
+@click.option("--yes", is_flag=True, help="Confirm without prompting.")
+@_output_option
+def run_cleanup(category_ids: tuple[str, ...], days: int, yes: bool, output_format: str) -> None:
+    """Clean one or more categories after an explicit review."""
+    _banner(output_format)
+    _require_admin()
+    service = TweaksService()
+    preview = _call(lambda: service.list_cleanup(days))
+    selected = set(category_ids)
+    items = [item for item in preview["items"] if item["id"] in selected]
+    if len(items) != len(selected):
+        unknown = sorted(selected - {item["id"] for item in items})
+        raise click.UsageError(f"Unknown cleanup categories: {', '.join(unknown)}")
+    unavailable = [item["id"] for item in items if not item["supported"]]
+    if unavailable:
+        raise click.ClickException(f"Cleanup is unavailable: {', '.join(unavailable)}")
+    if output_format == "text":
+        click.echo("Selected cleanup categories (nothing has been removed yet):")
+        _show({"items": items}, "text")
+        click.echo("Recent temporary files are excluded. Locked files will be skipped.")
+    _confirm(yes, output_format, "Clean these Windows-owned categories?")
+    _show(_call(lambda: service.clean(list(category_ids), days)), output_format)
 
 
 @main.group()

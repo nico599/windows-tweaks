@@ -735,6 +735,55 @@ def test_apply_with_only_disabled_profile_reports_skipped(config, registry, tmp_
     assert not registry.writes
 
 
+def test_maintenance_cli_lists_startup_without_setup(monkeypatch):
+    class Service:
+        def list_startup(self):
+            return {
+                "items": [{
+                    "id": "registry:HKCU:Missing", "provider": "registry",
+                    "name": "Missing app", "command": "C:\\Missing.exe",
+                    "source": "HKCU Run", "enabled": True, "can_toggle": True,
+                    "target_exists": False,
+                }],
+                "summary": {"startup_items": 1, "enabled": 1, "disabled": 0,
+                            "broken_references": 1},
+            }
+
+    monkeypatch.setattr(cli, "TweaksService", Service)
+    result = CliRunner().invoke(cli.main, ["maintenance", "startup", "list", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["summary"]["broken_references"] == 1
+
+
+def test_cleanup_run_checks_admin_and_confirms(monkeypatch):
+    class Service:
+        def list_cleanup(self, days=7):
+            return {
+                "items": [{
+                    "id": "old-user-temp", "name": "Old user temp",
+                    "description": "Old files", "item_count": 2,
+                    "size_bytes": 100, "reversible": False, "supported": True,
+                }]
+            }
+
+        def clean(self, category_ids, days=7):
+            return {"results": [{"id": "old-user-temp", "deleted": 2, "failed": 0}]}
+
+    monkeypatch.setattr(cli, "TweaksService", Service)
+    monkeypatch.setattr(cli, "_require_admin", lambda: None)
+    runner = CliRunner()
+    declined = runner.invoke(
+        cli.main, ["maintenance", "cleanup", "run", "old-user-temp"], input="n\n"
+    )
+    assert declined.exit_code != 0 and "Aborted" in declined.output
+    applied = runner.invoke(
+        cli.main,
+        ["maintenance", "cleanup", "run", "old-user-temp", "--yes", "--output", "json"],
+    )
+    assert applied.exit_code == 0, applied.output
+    assert json.loads(applied.output)["results"][0]["deleted"] == 2
+
+
 def test_appx_table_includes_description(monkeypatch):
     class Service:
         def preferences(self):

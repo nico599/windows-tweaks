@@ -47,6 +47,36 @@ def test_appx_live_details_are_parsed_as_local_measurements(monkeypatch):
     assert appx.live_details("Contoso.App") == data
 
 
+def test_maintenance_startup_inventory_is_parsed(monkeypatch):
+    data = [{
+        "id": "registry:HKCU:Missing", "provider": "registry", "name": "Missing",
+        "command": "C:\\Missing.exe", "source": "HKCU Run", "enabled": True,
+        "can_toggle": True, "target_exists": False, "hive": "HKEY_CURRENT_USER",
+        "subkey": "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+    }]
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0, stdout=json.dumps(data), stderr=""
+    ))
+    assert windows.Maintenance().list_startup() == data
+
+
+def test_maintenance_cleanup_inventory_is_parsed(monkeypatch):
+    data = [{
+        "id": "old-user-temp", "name": "Old user temporary files",
+        "description": "Old files", "item_count": 2, "size_bytes": 4096,
+        "reversible": False, "supported": True,
+    }]
+    scripts = []
+
+    def run(script):
+        scripts.append(script)
+        return SimpleNamespace(returncode=0, stdout=json.dumps(data), stderr="")
+
+    monkeypatch.setattr(windows, "_run_powershell", run)
+    assert windows.Maintenance().list_cleanup(14) == data
+    assert "AddDays(-14)" in scripts[0]
+
+
 def test_registry_read_write_and_missing_value(monkeypatch):
     api = MagicMock()
     api.HKEY_CURRENT_USER = 1

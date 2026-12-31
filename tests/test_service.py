@@ -17,6 +17,71 @@ def service(config, tmp_path, registry):
     return instance
 
 
+class FakeMaintenance:
+    def __init__(self):
+        self.tasks = {}
+        self.cleaned = []
+
+    def list_startup(self):
+        return [{
+            "id": "task:Example", "provider": "task", "name": "Example task",
+            "command": "C:\\Example.exe", "source": "Task Scheduler", "enabled": True,
+            "can_toggle": True, "target_exists": True,
+            "task_name": "Example", "task_path": "\\",
+        }]
+
+    def set_startup_task(self, item, enabled):
+        self.tasks[item["id"]] = enabled
+
+    def list_cleanup(self, days=7):
+        return [
+            {"id": "old-user-temp", "name": "Old user temp", "description": "Old files",
+             "item_count": 3, "size_bytes": 4096, "reversible": False, "supported": True},
+            {"id": "delivery-optimization", "name": "Delivery Optimization",
+             "description": "Windows cache", "item_count": None, "size_bytes": None,
+             "reversible": False, "supported": False},
+        ]
+
+    def clean(self, category_ids, days=7):
+        self.cleaned.extend(category_ids)
+        return [{"id": item, "deleted": 3, "failed": 0} for item in category_ids]
+
+
+def test_startup_registry_disable_enable_is_reversible(config, registry, tmp_path):
+    backend = FakeMaintenance()
+    value_id = "registry:HKCU:Startup helper"
+    backend.list_startup = lambda: [] if (
+        "HKEY_CURRENT_USER", "Software\\Startup", "Startup helper"
+    ) not in registry.store else [{
+        "id": value_id, "provider": "registry", "name": "Startup helper",
+        "command": "C:\\Missing\\helper.exe", "source": "HKEY_CURRENT_USER\\Software\\Startup",
+        "enabled": True, "can_toggle": True, "target_exists": False,
+        "hive": "HKEY_CURRENT_USER", "subkey": "Software\\Startup",
+    }]
+    registry.store[("HKEY_CURRENT_USER", "Software\\Startup", "Startup helper")] = ("command", 1)
+    service = TweaksService(config, tmp_path / "state", registry=registry, maintenance=backend)
+    inventory = service.list_startup()
+    assert inventory["summary"]["broken_references"] == 1
+    service.set_startup(value_id, False)
+    assert ("HKEY_CURRENT_USER", "Software\\Startup", "Startup helper") not in registry.store
+    disabled = service.list_startup()["items"][0]
+    assert not disabled["enabled"] and disabled["target_exists"] is False
+    service.set_startup(value_id, True)
+    assert registry.store[("HKEY_CURRENT_USER", "Software\\Startup", "Startup helper")] == ("command", 1)
+    assert service._disabled_startup() == []
+
+
+def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
+    backend = FakeMaintenance()
+    service = TweaksService(state_dir=tmp_path / "state", maintenance=backend)
+    result = service.list_cleanup()
+    assert result["summary"]["known_size_bytes"] == 4096
+    assert service.clean(["old-user-temp"])["results"][0]["deleted"] == 3
+    assert backend.cleaned == ["old-user-temp"]
+    with pytest.raises(ValueError, match="unavailable"):
+        service.clean(["delivery-optimization"])
+
+
 def test_query_dry_run_apply_and_restore(service, registry):
     result = service.query()
     assert result["registry"]["skipped_disabled"] == []

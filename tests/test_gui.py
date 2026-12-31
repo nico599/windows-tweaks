@@ -240,6 +240,34 @@ def test_read_only_service_views_and_refresh(app, registry):
     assert not registry.writes
 
 
+def test_maintenance_workspace_surfaces_broken_references_and_cleanup(app, monkeypatch):
+    monkeypatch.setattr(app.service, "list_startup", lambda: {
+        "items": [{
+            "id": "task:Missing", "provider": "task", "name": "Missing helper",
+            "command": "C:\\Missing.exe", "source": "Task Scheduler",
+            "enabled": True, "can_toggle": True, "target_exists": False,
+        }],
+        "summary": {"startup_items": 1, "enabled": 1, "disabled": 0,
+                    "broken_references": 1},
+    })
+    monkeypatch.setattr(app.service, "list_cleanup", lambda: {
+        "items": [{
+            "id": "old-user-temp", "name": "Old user temporary files",
+            "description": "Files older than 7 days",
+            "item_count": 4, "size_bytes": 4096,
+            "reversible": False, "supported": True,
+        }],
+        "summary": {"categories": 1, "known_size_bytes": 4096, "known_item_count": 4},
+    })
+    app.show_page("Maintenance")
+    wait_for_read(app)
+    rows = [app.table.item(item, "values") for item in app.table.get_children()]
+    assert rows[0][0:4] == ("Startup", "Missing helper", "Task Scheduler",
+                            "Enabled · broken reference")
+    assert rows[1][0:2] == ("Cleanup", "Old user temporary files")
+    assert "broken startup references" in app.status.get()
+
+
 def test_read_failure_is_visible_and_retry_clears_it(app, monkeypatch):
     original = app.service.query
 

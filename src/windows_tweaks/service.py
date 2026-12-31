@@ -16,7 +16,7 @@ from typing import Any
 
 import yaml
 
-from .windows import Appx, Registry
+from .windows import Appx, Maintenance, Registry
 
 
 REGISTRY_TYPES = {
@@ -219,6 +219,7 @@ class TweaksService:
     def __init__(
         self, config_path: Path | None = None, state_dir: Path | None = None,
         registry: Registry | None = None, appx: Appx | None = None,
+        maintenance: Maintenance | None = None,
     ) -> None:
         self.config_path = Path(config_path) if config_path is not None else _data_file("tweaks.yaml")
         self.state_dir = Path(state_dir) if state_dir is not None else Path(
@@ -226,6 +227,7 @@ class TweaksService:
         )
         self._registry = registry
         self._appx = appx
+        self._maintenance = maintenance
 
     @property
     def registry(self) -> Registry:
@@ -238,6 +240,12 @@ class TweaksService:
         if self._appx is None:
             self._appx = Appx()
         return self._appx
+
+    @property
+    def maintenance(self) -> Maintenance:
+        if self._maintenance is None:
+            self._maintenance = Maintenance()
+        return self._maintenance
 
     def _preferences(self, supplied: dict[str, bool] | None) -> dict[str, bool]:
         if supplied is None:
@@ -806,3 +814,169 @@ class TweaksService:
         if not isinstance(name, str) or not name:
             raise ValueError("Provide an exact AppX package name")
         return self.appx.live_details(name)
+
+    def _disabled_startup_path(self) -> Path:
+        return self.state_dir / "disabled-startup.json"
+
+    def _disabled_startup(self) -> list[dict]:
+        path = self._disabled_startup_path()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return []
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid disabled startup state in {path}: {exc}") from exc
+        if not isinstance(data, list) or not all(
+            isinstance(item, dict)
+            and all(key in item for key in ("id", "name", "hive", "subkey", "value", "type"))
+            for item in data
+        ):
+            raise ValueError("Invalid disabled startup state")
+        return data
+
+    def _save_disabled_startup(self, items: list[dict]) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        path = self._disabled_startup_path()
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(items, stream, indent=2, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def list_startup(self) -> dict:
+        active = self.maintenance.list_startup()
+        disabled = self._disabled_startup()
+        active_ids = {item["id"] for item in active}
+        items = list(active)
+        for item in disabled:
+            if item["id"] in active_ids:
+                continue
+            items.append({
+                "id": item["id"],
+                "provider": "registry",
+                "name": item["name"],
+                "command": item.get("command", ""),
+                "source": f"{item['hive']}\\{item['subkey']}",
+                "enabled": False,
+                "can_toggle": True,
+                "target_exists": item.get("target_exists"),
+                "hive": item["hive"],
+                "subkey": item["subkey"],
+            })
+        items.sort(key=lambda item: (not item["enabled"], item["name"].casefold(), item["source"]))
+        return {
+            "items": items,
+            "summary": {
+                "startup_items": len(items),
+                "enabled": sum(bool(item["enabled"]) for item in items),
+                "disabled": sum(not item["enabled"] for item in items),
+                "broken_references": sum(item.get("target_exists") is False for item in items),
+            },
+        }
+
+    def set_startup(self, item_id: str, enabled: bool) -> dict:
+        if not isinstance(enabled, bool):
+            raise ValueError("Startup enabled state must be boolean")
+        inventory = self.list_startup()["items"]
+        item = next((entry for entry in inventory if entry["id"] == item_id), None)
+        if item is None:
+            raise ValueError(f"Unknown startup item: {item_id}")
+        if not item["can_toggle"]:
+            raise ValueError("This startup item is read-only in Windows Tweaks")
+        if item["provider"] == "task":
+            self.maintenance.set_startup_task(item, enabled)
+        elif item["provider"] == "registry":
+            disabled = self._disabled_startup()
+            if enabled:
+                record = next((entry for entry in disabled if entry["id"] == item_id), None)
+                if record is None:
+                    raise ValueError("Disabled startup data is unavailable")
+                exists, _, _ = self.registry.read(record["hive"], record["subkey"], record["name"])
+                if exists:
+                    raise ValueError("The startup value already exists; reload before restoring it")
+                self.registry.write(
+                    record["hive"], record["subkey"], record["name"],
+                    _decode(record["value"]), record["type"],
+                )
+                self._save_disabled_startup([entry for entry in disabled if entry["id"] != item_id])
+            else:
+                exists, value, kind = self.registry.read(item["hive"], item["subkey"], item["name"])
+                if not exists or kind is None:
+                    raise ValueError("The startup value changed; reload and try again")
+                disabled = [entry for entry in disabled if entry["id"] != item_id]
+                disabled.append({
+                    "id": item_id, "name": item["name"], "command": item["command"],
+                    "hive": item["hive"], "subkey": item["subkey"],
+                    "value": _encode(value), "type": kind,
+                    "target_exists": item.get("target_exists"),
+                })
+                self.registry.delete(item["hive"], item["subkey"], item["name"])
+                self._save_disabled_startup(disabled)
+        else:
+            raise ValueError("This startup provider cannot be changed")
+        return {"id": item_id, "enabled": enabled}
+
+    def list_cleanup(self, days: int = 7) -> dict:
+        items = self.maintenance.list_cleanup(days)
+        return {
+            "items": items,
+            "summary": {
+                "categories": len(items),
+                "known_size_bytes": sum(item["size_bytes"] or 0 for item in items),
+                "known_item_count": sum(item["item_count"] or 0 for item in items),
+            },
+        }
+
+    def clean(self, category_ids: list[str], days: int = 7) -> dict:
+        if not isinstance(category_ids, list) or not category_ids:
+            raise ValueError("Select one or more cleanup categories")
+        inventory = {item["id"]: item for item in self.list_cleanup(days)["items"]}
+        unknown = set(category_ids) - set(inventory)
+        if unknown:
+            raise ValueError(f"Unknown cleanup categories: {', '.join(sorted(unknown))}")
+        unavailable = [item_id for item_id in category_ids if not inventory[item_id]["supported"]]
+        if unavailable:
+            raise ValueError(f"Cleanup is unavailable: {', '.join(unavailable)}")
+        return {"results": self.maintenance.clean(category_ids, days)}
+
+    def apply_maintenance(self, actions: list[dict], days: int = 7) -> dict:
+        if not isinstance(actions, list) or not actions:
+            raise ValueError("Select one or more maintenance actions")
+        results = []
+        cleanup_ids = []
+        for action in actions:
+            kind = action.get("kind") if isinstance(action, dict) else None
+            if kind == "startup":
+                item_id = action.get("id")
+                enabled = action.get("enabled")
+                if not isinstance(item_id, str) or not isinstance(enabled, bool):
+                    raise ValueError("Invalid startup maintenance action")
+                try:
+                    results.append({"kind": "startup", **self.set_startup(item_id, enabled)})
+                except (OSError, ValueError, TypeError) as exc:
+                    results.append({
+                        "kind": "startup", "id": item_id, "enabled": enabled,
+                        "status": "failed", "error": str(exc),
+                    })
+            elif kind == "cleanup":
+                item_id = action.get("id")
+                if not isinstance(item_id, str):
+                    raise ValueError("Invalid cleanup maintenance action")
+                cleanup_ids.append(item_id)
+            else:
+                raise ValueError("Unknown maintenance action")
+        if cleanup_ids:
+            try:
+                for result in self.clean(cleanup_ids, days)["results"]:
+                    results.append({"kind": "cleanup", **result, "status": "complete"})
+            except (OSError, ValueError, TypeError) as exc:
+                for item_id in cleanup_ids:
+                    results.append({
+                        "kind": "cleanup", "id": item_id,
+                        "status": "failed", "error": str(exc),
+                    })
+        return {"results": results}

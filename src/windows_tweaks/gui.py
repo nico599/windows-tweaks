@@ -29,6 +29,7 @@ PAGES = {
     "Setup": "Tell Windows Tweaks what to preserve, then review suggested changes.",
     "Registry": "Review human-readable registry changes and their technical values.",
     "Apps": "Decide which installed apps to keep, protect, or remove.",
+    "Maintenance": "Review startup entries and safe Windows-owned cleanup categories.",
     "Backups": "Inspect and restore registry backups.",
     "Batch processing": "Bulk and batch workflows are not implemented yet.",
     "About": "Learn about the desktop application and its safety model.",
@@ -37,7 +38,7 @@ PAGES = {
 PAGE_GROUPS = (
     ("HOME", ("Overview",)),
     ("CONFIGURE", ("Setup",)),
-    ("REVIEW", ("Registry", "Apps")),
+    ("REVIEW", ("Registry", "Apps", "Maintenance")),
     ("RECOVERY", ("Backups",)),
 )
 
@@ -58,11 +59,13 @@ TABLES = {
     "Registry": ("Tweak", "Value", "Current", "Configured", "Status", "Selected", "Protected"),
     "Apps": ("App", "Version", "Category", "Selected", "Protected", "Status"),
     "Backups": ("Path", "Complete"),
+    "Maintenance": ("Kind", "Item", "Source", "State", "Impact"),
 }
 TABLE_WIDTHS = {
     "Tweak": 260, "Path": 340, "App": 220, "Value": 140, "Current": 130,
     "Configured": 130, "Status": 120, "Selected": 70, "Protected": 100,
-    "Version": 90, "Category": 100, "Complete": 90,
+    "Version": 90, "Category": 100, "Complete": 90, "Kind": 90, "Item": 220,
+    "Source": 180, "State": 130, "Impact": 290,
 }
 
 STATUS_COLORS = {
@@ -814,6 +817,12 @@ class WindowsTweaksApp:
             elif name == "Apps":
                 section = "Review installed applications"
                 message = "Protected apps are kept safe; selected apps can be removed only after review."
+            elif name == "Maintenance":
+                section = "Maintain startup and temporary data"
+                message = (
+                    "Review each action before running it. Broken references are review-only; "
+                    "generic dead-registry deletion is not offered."
+                )
             else:
                 section = "Registry recovery points"
                 message = "Only complete backups can be restored. Restoring overwrites current registry values."
@@ -887,6 +896,7 @@ class WindowsTweaksApp:
             text={
                 "Registry": "Preview selected changes",
                 "Apps": "Review marked removals",
+                "Maintenance": "Review maintenance actions",
                 "Backups": "Restore selected backup",
             }[page]
         )
@@ -909,6 +919,11 @@ class WindowsTweaksApp:
             elif page == "Apps":
                 entries = (
                     ("Preview and remove selected rows...", self._preview_selected),
+                )
+            elif page == "Maintenance":
+                entries = (
+                    ("Review selected actions...", self._preview_selected),
+                    ("Open desktop performance tweaks", lambda: self.show_page("Registry")),
                 )
             else:
                 entries = (("Restore selected backup...", self._restore_selected),)
@@ -947,6 +962,8 @@ class WindowsTweaksApp:
     def _primary_table_action(self) -> None:
         if self.page.get() == "Backups":
             self._restore_selected()
+        elif self.page.get() == "Maintenance":
+            self._preview_maintenance()
         else:
             self._preview_selected()
 
@@ -1244,11 +1261,81 @@ class WindowsTweaksApp:
                 )
             return
         page = self.page.get()
+        if page == "Maintenance":
+            self._preview_maintenance(rows)
+            return
         tweaks = list(dict.fromkeys(row["tweak"]["id"] for row in rows)) if page == "Registry" else []
         apps = list(dict.fromkeys(row["name"] for row in rows)) if page == "Apps" else []
         self._start_operation("Checking selected changes...",
                               lambda: self.service.query(tweaks, appx_names=apps),
                               lambda preview: self._confirm_apply(tweaks, apps, preview))
+
+    def _preview_maintenance(self, rows: list[dict] | None = None) -> None:
+        if rows is None:
+            rows = self._selected_rows()
+        actions = []
+        lines = []
+        for row in rows:
+            if row["kind"] == "startup":
+                if not row["can_toggle"]:
+                    self.error.set(
+                        f"{row['name']} is inventory-only; Windows Tweaks cannot change its startup method."
+                    )
+                    return
+                enabled = not row["enabled"]
+                actions.append({"kind": "startup", "id": row["id"], "enabled": enabled})
+                lines.append(f"{'Enable' if enabled else 'Disable'} startup: {row['name']}")
+                lines.append(f"  Source: {row['source']}")
+                if row.get("target_exists") is False:
+                    lines.append("  The configured target could not be found; disable only after review.")
+            else:
+                if not row["supported"]:
+                    self.error.set(f"{row['name']} is not supported on this Windows installation.")
+                    return
+                actions.append({"kind": "cleanup", "id": row["id"]})
+                lines.append(f"Clean: {row['name']}")
+                lines.append(f"  {row['description']}")
+                if row["reversible"]:
+                    lines.append("  Items remain recoverable until the Recycle Bin is cleared.")
+                else:
+                    lines.append("  This cleanup is not reversible.")
+        if not actions:
+            return
+        text = (
+            "\n".join(lines)
+            + "\n\nRecent temporary files are excluded. Locked files will be skipped. "
+            "Generic dead registry-key deletion is intentionally not offered."
+        )
+        if not self._text_dialog(
+            "Review maintenance actions",
+            text,
+            confirm=True,
+            confirm_label=f"Run {len(actions)} maintenance action{'s' if len(actions) != 1 else ''}",
+        ):
+            self.status.set("Maintenance actions cancelled.")
+            return
+        self._start_operation(
+            "Running selected maintenance actions...",
+            lambda: self.service.apply_maintenance(actions),
+            self._show_maintenance_result,
+            done_on_close=True,
+        )
+
+    def _show_maintenance_result(self, result: dict) -> None:
+        lines = []
+        for item in result["results"]:
+            label = item.get("name", item["id"])
+            if item.get("status") == "failed":
+                lines.append(f"{label}: failed - {item['error']}")
+            elif item["kind"] == "startup":
+                lines.append(f"{label}: {'enabled' if item['enabled'] else 'disabled'}")
+            else:
+                deleted = item.get("deleted")
+                summary = "completed" if deleted is None else f"{deleted} files removed"
+                lines.append(f"{label}: {summary}" + (
+                    f"; {item.get('failed', 0)} skipped" if item.get("failed") else ""
+                ))
+        self._text_dialog("Maintenance results", "\n".join(lines))
 
     def _confirm_apply(self, tweaks: list[str], apps: list[str], preview: dict) -> None:
         if not self._require_admin_for_change():
@@ -1603,6 +1690,10 @@ class WindowsTweaksApp:
                     data = self.service.query(all_registry=True)["registry"]
                 elif page == "Apps":
                     data = self.service.query(all_appx=True, include_appx_manifest=True)["appx"]
+                elif page == "Maintenance":
+                    startup = self.service.list_startup()
+                    cleanup = self.service.list_cleanup()
+                    data = {"startup": startup, "cleanup": cleanup}
                 else:
                     data = self.service.list_backups()
             except (OSError, ValueError, TypeError) as exc:
@@ -1754,6 +1845,35 @@ class WindowsTweaksApp:
                                  {"is_result_only": True, **item},
                                  _status_tag(item["status"])))
             notice = " Select an app and use live sampling for current process activity."
+        elif page == "Maintenance":
+            for item in data["startup"]["items"]:
+                state = "Enabled" if item["enabled"] else "Disabled"
+                if item.get("target_exists") is False:
+                    state += " · broken reference"
+                action = "Disable startup" if item["enabled"] else "Enable startup"
+                rows.append((
+                    ("Startup", item["name"], item["source"], state, action),
+                    {"kind": "startup", **item},
+                    "attention" if item.get("target_exists") is False else "",
+                ))
+            for item in data["cleanup"]["items"]:
+                state = "Available" if item["supported"] else "Unavailable"
+                impact = (
+                    f"{item['item_count']} items"
+                    if item["item_count"] is not None
+                    else "Size reported by Windows during cleanup"
+                )
+                if item["size_bytes"] is not None:
+                    impact += f" · {self._format_bytes(item['size_bytes'])}"
+                rows.append((
+                    ("Cleanup", item["name"], "Windows-owned cache", state, impact),
+                    {"kind": "cleanup", **item},
+                    "attention" if not item["supported"] else "",
+                ))
+            notice = (
+                f" {data['startup']['summary']['broken_references']} broken startup references "
+                "are review-only."
+            )
         else:
             rows = [((item["path"], "yes" if item["complete"] else "no"), item,
                      _status_tag("complete" if item["complete"] else "incomplete"))
