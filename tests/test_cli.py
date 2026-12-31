@@ -679,7 +679,6 @@ def test_apply_without_selections_explains_noop_without_confirmation(config, reg
     service = TweaksService(config, tmp_path / "state", registry=registry)
     service.save_preferences(service.profile())
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
-    monkeypatch.setattr(cli, "_require_admin", lambda: (_ for _ in ()).throw(AssertionError("unexpected admin check")))
     result = CliRunner().invoke(cli.main, ["apply"])
     assert result.exit_code == 0, result.output
     assert "No changes are selected" in result.output
@@ -691,6 +690,36 @@ def test_apply_without_selections_explains_noop_without_confirmation(config, reg
     data = json.loads(result.output)
     assert data["registry"]["results"] == [] and data["appx"]["results"] == []
     assert not data["dry_run"]
+
+
+def test_apply_checks_admin_before_query_or_confirmation(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(service, "query", lambda *args, **kwargs: pytest.fail("query should not run"))
+    monkeypatch.setattr(
+        cli, "require_admin",
+        lambda: (_ for _ in ()).throw(OSError("Administrator privileges are required. Reopen PowerShell.")),
+    )
+    result = CliRunner().invoke(cli.main, ["apply"])
+    assert result.exit_code != 0
+    assert "Administrator privileges are required" in result.output
+    assert "Apply these changes?" not in result.output
+
+
+def test_restore_checks_admin_before_confirmation_or_restore(config, registry, tmp_path, monkeypatch):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile())
+    monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
+    monkeypatch.setattr(service, "restore", lambda path: pytest.fail("restore should not run"))
+    monkeypatch.setattr(
+        cli, "require_admin",
+        lambda: (_ for _ in ()).throw(OSError("Administrator privileges are required. Reopen PowerShell.")),
+    )
+    result = CliRunner().invoke(cli.main, ["backups", "restore", str(tmp_path / "backup")])
+    assert result.exit_code != 0
+    assert "Administrator privileges are required" in result.output
+    assert "Restore the registry values" not in result.output
 
 
 def test_apply_with_only_disabled_profile_reports_skipped(config, registry, tmp_path, monkeypatch):

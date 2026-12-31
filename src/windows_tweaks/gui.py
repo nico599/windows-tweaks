@@ -11,27 +11,56 @@ from tkinter import font, messagebox, simpledialog, ttk
 from typing import Callable
 
 from .formatting import registry_value_text
-from .service import PREFERENCE_QUESTIONS, PREFERENCES, TweaksService, _protected_tweak, _user_protected_app
-from .windows import require_admin
+from .service import (
+    PREFERENCE_QUESTIONS,
+    PREFERENCES,
+    TweaksService,
+    _protected_tweak,
+    _user_protected_app,
+    operation_has_failures,
+    preference_from_answer,
+    preference_to_answer,
+)
+from .windows import relaunch_gui_as_admin, require_admin
 
 
 PAGES = {
-    "Overview": "A desktop home for Windows Tweaks.",
-    "Setup": "Manage first-run choices and preferences.",
-    "Registry": "Review registry tweaks and their configured values.",
-    "Apps": "Review installed AppX packages and selections.",
-    "Backups": "Inspect registry backups.",
-    "Batch processing": "A future workspace for bulk and batch workflows.",
-    "About": "About this desktop application.",
+    "Overview": "Review system preferences, planned changes, and recovery options.",
+    "Setup": "Tell Windows Tweaks what to preserve, then review suggested changes.",
+    "Registry": "Review human-readable registry changes and their technical values.",
+    "Apps": "Decide which installed apps to keep, protect, or remove.",
+    "Backups": "Inspect and restore registry backups.",
+    "Batch processing": "Bulk and batch workflows are not implemented yet.",
+    "About": "Learn about the desktop application and its safety model.",
+}
+
+PAGE_GROUPS = (
+    ("HOME", ("Overview",)),
+    ("CONFIGURE", ("Setup",)),
+    ("REVIEW", ("Registry", "Apps")),
+    ("RECOVERY", ("Backups",)),
+)
+
+PREFERENCE_LABELS = {
+    "use_office_365": ("Microsoft 365 and Office", "Keep Office and Office Hub features available."),
+    "use_onedrive": ("OneDrive", "Preserve OneDrive and personal folder backup."),
+    "use_teams": ("Microsoft Teams", "Preserve Teams and its startup behavior."),
+    "use_windows_search": ("Windows Search", "Keep search and document indexing available."),
+    "use_windows_update": (
+        "Automatic update downloads",
+        "Download updates automatically, then notify before installation.",
+    ),
+    "use_copilot": ("Windows Copilot", "Preserve Copilot-related Windows features."),
+    "use_xbox": ("Gaming features", "Preserve Xbox, Game Bar, and related gaming features."),
 }
 
 TABLES = {
-    "Registry": ("Tweak / key", "Value", "Current", "Configured", "Status", "Selected", "Protected"),
+    "Registry": ("Tweak", "Value", "Current", "Configured", "Status", "Selected", "Protected"),
     "Apps": ("App", "Version", "Category", "Selected", "Protected", "Status"),
     "Backups": ("Path", "Complete"),
 }
 TABLE_WIDTHS = {
-    "Tweak / key": 210, "Path": 340, "App": 220, "Value": 120, "Current": 130,
+    "Tweak": 260, "Path": 340, "App": 220, "Value": 140, "Current": 130,
     "Configured": 130, "Status": 120, "Selected": 70, "Protected": 100,
     "Version": 90, "Category": 100, "Complete": 90,
 }
@@ -42,6 +71,55 @@ STATUS_COLORS = {
     "attention": ("#805000", "#ffc65c"),
     "good": ("#176335", "#81c995"),
 }
+
+THEME = {
+    "background": "#f7f8fa",
+    "surface": "#ffffff",
+    "surface_variant": "#eef1f5",
+    "surface_high": "#e8edf3",
+    "text": "#202124",
+    "muted": "#5f6368",
+    "outline": "#d8dce2",
+    "primary": "#0b57d0",
+    "primary_container": "#dce8ff",
+    "primary_text": "#ffffff",
+    "danger_container": "#fce8e6",
+    "danger_text": "#b3261e",
+    "warning_container": "#fef3d0",
+    "warning_text": "#6b4f00",
+    "live_container": "#e9f7ef",
+    "live_text": "#137333",
+    "idle_container": "#e8f0fe",
+    "idle_text": "#1967d2",
+    "danger_soft": "#fce8e6",
+}
+
+
+class MaterialScrollbar(tk.Scrollbar):
+    def __init__(
+        self, parent: tk.Widget, *, grid_row: int, grid_column: int,
+        sticky: str, **kwargs: object,
+    ) -> None:
+        super().__init__(
+            parent,
+            bd=0,
+            highlightthickness=0,
+            relief="flat",
+            width=8,
+            troughcolor=THEME["background"],
+            background=THEME["outline"],
+            activebackground=THEME["muted"],
+            **kwargs,
+        )
+        self.grid_options = {"row": grid_row, "column": grid_column, "sticky": sticky}
+        self.grid(**self.grid_options)
+
+    def set(self, first: str, last: str) -> None:
+        super().set(first, last)
+        if float(first) <= 0 and float(last) >= 1:
+            self.grid_remove()
+        else:
+            self.grid(**self.grid_options)
 
 
 def _readable_color(root: tk.Tk, background: str, colors: tuple[str, str]) -> str:
@@ -146,16 +224,33 @@ class WindowsTweaksApp:
         self._operation_done_on_close = False
         self._closing = False
         root.title("Windows Tweaks")
-        root.geometry("1000x660")
-        root.minsize(720, 480)
+        root.geometry("1120x720")
+        root.minsize(840, 560)
+        root.configure(background=THEME["background"])
+        root.columnconfigure(0, minsize=248)
         root.columnconfigure(1, weight=1)
         root.rowconfigure(0, weight=1)
 
         self.page = tk.StringVar(root, value="Overview")
-        self.heading_font = font.nametofont("TkDefaultFont").copy()
-        self.heading_font.configure(size=16, weight="bold")
-        self.section_font = font.nametofont("TkDefaultFont").copy()
-        self.section_font.configure(size=12, weight="bold")
+        families = {name.casefold() for name in font.families(root)}
+        self.font_family = next(
+            (name for name in ("Segoe UI Variable", "Segoe UI", "Noto Sans", "DejaVu Sans")
+             if name.casefold() in families),
+            font.nametofont("TkDefaultFont").actual("family"),
+        )
+        self.mono_family = next(
+            (name for name in ("Cascadia Mono", "Consolas", "DejaVu Sans Mono")
+             if name.casefold() in families),
+            font.nametofont("TkFixedFont").actual("family"),
+        )
+        self.heading_font = font.Font(root, family=self.font_family, size=22, weight="bold")
+        self.section_font = font.Font(root, family=self.font_family, size=14, weight="bold")
+        self.card_title_font = font.Font(root, family=self.font_family, size=12, weight="bold")
+        self.body_font = font.Font(root, family=self.font_family, size=10)
+        self.body_bold_font = font.Font(root, family=self.font_family, size=10, weight="bold")
+        self.caption_font = font.Font(root, family=self.font_family, size=9)
+        self.nav_font = font.Font(root, family=self.font_family, size=11)
+        self.mono_font = font.Font(root, family=self.mono_family, size=9)
 
         self.menu = tk.Menu(root)
         file_menu = tk.Menu(self.menu, tearoff=False)
@@ -172,133 +267,445 @@ class WindowsTweaksApp:
         self.menu.add_cascade(label="Help", menu=help_menu)
         root.configure(menu=self.menu)
 
-        self.navigation = ttk.Frame(root, padding=16)
-        self.navigation.grid(row=0, column=0, sticky="ns")
-        ttk.Label(self.navigation, text="Windows Tweaks", font=self.section_font).pack(anchor="w")
-        ttk.Label(self.navigation, text="DESKTOP PREVIEW").pack(anchor="w", pady=(2, 20))
-        ttk.Label(self.navigation, text="WORKSPACES").pack(anchor="w", pady=(0, 6))
-        for name in PAGES:
-            ttk.Radiobutton(
-                self.navigation, text=name, value=name, variable=self.page,
-                command=lambda name=name: self.show_page(name),
-            ).pack(anchor="w", pady=3)
-        ttk.Separator(self.navigation).pack(fill="x", pady=12)
-        ttk.Label(self.navigation, text="Desktop preview", font=self.section_font).pack(anchor="w")
-        ttk.Label(self.navigation, text="Changes require confirmation.").pack(anchor="w")
-        self.status = tk.StringVar(root)
-        ttk.Label(self.navigation, textvariable=self.status, wraplength=205, justify="left").pack(
-            anchor="w", pady=(12, 0)
-        )
-        self.error = tk.StringVar(root)
-        self.error_label = ttk.Label(self.navigation, textvariable=self.error, wraplength=205, justify="left")
-        self.error_label.pack(anchor="w")
+        self._configure_theme()
 
-        content = ttk.Frame(root, padding=24)
+        self.navigation = ttk.Frame(root, padding=(20, 24), style="Drawer.TFrame")
+        self.navigation.grid(row=0, column=0, sticky="ns")
+        self.navigation.columnconfigure(0, weight=1)
+        ttk.Label(self.navigation, text="Windows Tweaks", font=self.section_font,
+                  style="DrawerHeading.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.navigation, text="DESKTOP PREVIEW", style="Preview.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(5, 24)
+        )
+        nav_row = 2
+        self.navigation_buttons = {}
+        for group, pages in PAGE_GROUPS:
+            ttk.Label(self.navigation, text=group, style="DrawerCaption.TLabel").grid(
+                row=nav_row, column=0, sticky="w", pady=(4, 6)
+            )
+            nav_row += 1
+            for name in pages:
+                button = ttk.Button(
+                    self.navigation, text=name,
+                    command=lambda name=name: self.show_page(name), style="Navigation.TButton",
+                )
+                button.grid(row=nav_row, column=0, sticky="ew", pady=2, ipady=6)
+                self.navigation_buttons[name] = button
+                nav_row += 1
+        ttk.Label(self.navigation, text="Help", style="DrawerCaption.TLabel").grid(
+            row=nav_row, column=0, sticky="w", pady=(16, 6)
+        )
+        about = ttk.Button(
+            self.navigation, text="About",
+            command=lambda: self.show_page("About"), style="Navigation.TButton",
+        )
+        about.grid(row=nav_row + 1, column=0, sticky="ew", pady=2, ipady=6)
+        self.navigation_buttons["About"] = about
+        nav_row += 2
+        self.navigation.rowconfigure(nav_row, weight=1)
+        nav_footer = ttk.Frame(self.navigation, style="Drawer.TFrame")
+        nav_footer.grid(row=nav_row + 1, column=0, sticky="ew")
+        ttk.Separator(nav_footer).pack(fill="x", pady=(0, 16))
+        ttk.Label(nav_footer, text="Changes are explicit",
+                  font=self.body_bold_font, style="Drawer.TLabel").pack(anchor="w")
+        ttk.Label(
+            nav_footer, text="Review and confirm every system change before it runs.",
+            style="DrawerMuted.TLabel", wraplength=205, justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
+        content = ttk.Frame(root, padding=(32, 28, 32, 24), style="Page.TFrame")
         content.grid(row=0, column=1, sticky="nsew")
         content.columnconfigure(0, weight=1)
-        content.rowconfigure(5, weight=1)
-        self.title = ttk.Label(content, font=self.heading_font)
+        content.rowconfigure(4, weight=1)
+        header = ttk.Frame(content, style="Page.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        self.title = ttk.Label(header, font=self.heading_font, style="Title.TLabel")
         self.title.grid(row=0, column=0, sticky="w")
-        self.description = ttk.Label(content)
-        self.description.grid(row=1, column=0, sticky="w", pady=(4, 24))
-        ttk.Separator(content).grid(row=2, column=0, sticky="ew")
-        self.section = ttk.Label(content, font=self.section_font)
-        self.section.grid(row=3, column=0, sticky="w", pady=(20, 8))
-        self.message = ttk.Label(content, justify="left")
-        self.message.grid(row=4, column=0, sticky="nw")
-        self.results = ttk.Frame(content)
-        self.results.grid(row=5, column=0, sticky="nsew", pady=(12, 0))
+        ttk.Label(header, text="Preview", style="TonalBadge.TLabel").grid(
+            row=0, column=1, sticky="ne", padx=(16, 0), pady=5
+        )
+        self.description = ttk.Label(header, style="Muted.TLabel")
+        self.description.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+
+        feedback = ttk.Frame(content, style="Feedback.TFrame", padding=(14, 10))
+        feedback.grid(row=1, column=0, sticky="ew", pady=(20, 0))
+        self.status = tk.StringVar(root)
+        self.status_label = ttk.Label(
+            feedback, textvariable=self.status, style="Feedback.TLabel", justify="left"
+        )
+        self.status_label.pack(fill="x")
+        self.error = tk.StringVar(root)
+        self.error_label = ttk.Label(
+            feedback, textvariable=self.error, style="Error.TLabel", justify="left"
+        )
+        self.error.trace_add("write", self._sync_error_visibility)
+        self._sync_error_visibility()
+
+        section_header = ttk.Frame(content, style="Page.TFrame")
+        section_header.grid(row=2, column=0, sticky="ew", pady=(22, 10))
+        section_header.columnconfigure(0, weight=1)
+        self.section = ttk.Label(section_header, font=self.section_font, style="Section.TLabel")
+        self.section.grid(row=0, column=0, sticky="w")
+        self.message = ttk.Label(section_header, justify="left", style="Muted.TLabel")
+        self.message.grid(row=1, column=0, sticky="nw", pady=(4, 0))
+
+        self.overview = ttk.Frame(content, style="Page.TFrame")
+        self.overview.grid(row=4, column=0, sticky="nsew")
+        self.overview.columnconfigure((0, 1), weight=1)
+        self.overview_cards: list[ttk.Frame] = []
+        self._build_overview()
+
+        self.results = ttk.Frame(content, style="Page.TFrame")
+        self.results.grid(row=4, column=0, sticky="nsew")
         self.results.columnconfigure(0, weight=1)
         self.results.rowconfigure(1, weight=1)
-        self.table_actions = ttk.Frame(self.results)
-        self.table_actions.grid(row=0, column=0, sticky="w", pady=(0, 8))
-        self.refresh = ttk.Button(self.table_actions, text="Refresh", command=self.refresh_page)
+        self.results.columnconfigure(1, weight=0)
+        self.table_actions = ttk.Frame(self.results, style="Page.TFrame")
+        self.table_actions.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+        self.table_actions.columnconfigure(1, weight=1)
+        self.refresh = ttk.Button(
+            self.table_actions, text="Refresh", command=self.refresh_page, style="Secondary.TButton"
+        )
         self.refresh.pack(side="left")
-        self.actions_button = ttk.Menubutton(self.table_actions, text="Actions")
+        self.actions_button = ttk.Menubutton(
+            self.table_actions, text="More actions", style="Secondary.TMenubutton"
+        )
         self.actions_button.pack(side="left", padx=(8, 0))
         self.actions_menu = tk.Menu(self.actions_button, tearoff=False)
         self.actions_button.configure(menu=self.actions_menu)
+        self.selection_count = tk.StringVar(root, value="Select rows to act on them")
+        ttk.Label(self.table_actions, textvariable=self.selection_count,
+                  style="Muted.TLabel").pack(side="left", padx=(16, 0))
         self.context_menu = tk.Menu(root, tearoff=False)
-        self.table = ttk.Treeview(self.results, show="headings")
+        self.table = ttk.Treeview(self.results, show="headings", style="Material.Treeview")
         self.table.grid(row=1, column=0, sticky="nsew")
-        self.vertical = ttk.Scrollbar(self.results, orient="vertical", command=self.table.yview)
-        self.vertical.grid(row=1, column=1, sticky="ns")
-        self.horizontal = ttk.Scrollbar(self.results, orient="horizontal", command=self.table.xview)
-        self.horizontal.grid(row=2, column=0, sticky="ew")
+        self.vertical = MaterialScrollbar(
+            self.results, orient="vertical", command=self.table.yview,
+            grid_row=1, grid_column=1, sticky="ns"
+        )
+        self.horizontal = MaterialScrollbar(
+            self.results, orient="horizontal", command=self.table.xview,
+            grid_row=2, grid_column=0, sticky="ew"
+        )
         self.table.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
         self.details = tk.StringVar(root)
-        self.details_label = ttk.Label(self.results, textvariable=self.details, justify="left")
-        self.details_label.grid(row=3, column=0, sticky="w", pady=(8, 0))
+        details_card = ttk.Frame(self.results, style="Card.TFrame", padding=16)
+        details_card.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Label(details_card, text="Selection details", style="CardTitle.TLabel").pack(anchor="w")
+        self.details_label = ttk.Label(
+            details_card, textvariable=self.details, justify="left", font=self.mono_font,
+            style="Card.TLabel"
+        )
+        self.details_label.pack(anchor="w", fill="x", pady=(6, 0))
+        self.details_card = details_card
         self.table.bind("<<TreeviewSelect>>", self._show_details)
         self.table.bind("<Button-3>", self._show_context_menu)
         self.table.bind("<Control-a>", self._select_all_rows)
-        self.setup = ttk.Frame(self.results)
-        self.setup.grid(row=1, column=0, sticky="nsew")
+        self.app_cards = ttk.Frame(self.results, style="Page.TFrame")
+        self.app_cards.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        self.app_cards.columnconfigure(0, weight=1)
+        self.app_cards.rowconfigure(0, weight=1)
+        app_canvas = tk.Canvas(
+            self.app_cards, highlightthickness=0, background=THEME["background"], borderwidth=0
+        )
+        app_canvas.grid(row=0, column=0, sticky="nsew")
+        app_scroll = MaterialScrollbar(
+            self.app_cards, orient="vertical", command=app_canvas.yview,
+            grid_row=0, grid_column=1, sticky="ns"
+        )
+        app_canvas.configure(yscrollcommand=app_scroll.set)
+        self._bind_canvas_mousewheel(app_canvas)
+        self.app_card_body = ttk.Frame(app_canvas, style="Page.TFrame")
+        app_window = app_canvas.create_window(0, 0, window=self.app_card_body, anchor="nw")
+
+        def resize_app_cards(_event: tk.Event) -> None:
+            app_canvas.itemconfigure(app_window, width=app_canvas.winfo_width())
+            app_canvas.configure(scrollregion=app_canvas.bbox("all"))
+
+        self.app_card_body.bind("<Configure>", resize_app_cards)
+        app_canvas.bind("<Configure>", resize_app_cards)
+        self.app_card_body.columnconfigure(0, weight=1)
+        self.app_cards.grid_remove()
+        self.table_primary = ttk.Button(
+            self.results, text="Review selected changes", command=self._primary_table_action,
+            style="Primary.TButton"
+        )
+        self.table_primary.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        self.setup = ttk.Frame(self.results, style="Page.TFrame")
+        self.setup.grid(row=1, column=0, columnspan=2, sticky="nsew")
         self.setup.columnconfigure(0, weight=1)
         self.setup.rowconfigure(0, weight=1)
-        setup_canvas = tk.Canvas(self.setup, highlightthickness=0)
+        setup_canvas = tk.Canvas(
+            self.setup, highlightthickness=0, background=THEME["background"], borderwidth=0
+        )
         setup_canvas.grid(row=0, column=0, sticky="nsew")
-        setup_scroll = ttk.Scrollbar(self.setup, orient="vertical", command=setup_canvas.yview)
-        setup_scroll.grid(row=0, column=1, sticky="ns")
-        setup_horizontal = ttk.Scrollbar(self.setup, orient="horizontal", command=setup_canvas.xview)
-        setup_horizontal.grid(row=1, column=0, sticky="ew")
-        setup_canvas.configure(yscrollcommand=setup_scroll.set, xscrollcommand=setup_horizontal.set)
+        setup_scroll = MaterialScrollbar(
+            self.setup, orient="vertical", command=setup_canvas.yview,
+            grid_row=0, grid_column=1, sticky="ns"
+        )
+        setup_canvas.configure(yscrollcommand=setup_scroll.set)
+        self._bind_canvas_mousewheel(setup_canvas)
         setup_body = ttk.Frame(setup_canvas)
         setup_window = setup_canvas.create_window(0, 0, window=setup_body, anchor="nw")
         def resize_setup(_event: tk.Event) -> None:
-            setup_canvas.itemconfigure(setup_window, width=max(setup_canvas.winfo_width(), setup_body.winfo_reqwidth()))
+            setup_canvas.itemconfigure(setup_window, width=setup_canvas.winfo_width())
             setup_canvas.configure(scrollregion=setup_canvas.bbox("all"))
         setup_body.bind("<Configure>", resize_setup)
         setup_canvas.bind("<Configure>", resize_setup)
         setup_body.columnconfigure(0, weight=1)
         self.setup.grid_remove()
-        setup_left = ttk.Frame(setup_body)
+        setup_left = ttk.Frame(setup_body, style="Card.TFrame", padding=18)
         setup_left.grid(row=0, column=0, sticky="nsew")
-        setup_right = ttk.Frame(setup_body)
+        setup_right = ttk.Frame(setup_body, style="Card.TFrame", padding=18)
         setup_right.grid(row=1, column=0, sticky="nsew", pady=(16, 0))
-        ttk.Label(setup_left, text="Preferences", font=self.section_font).grid(
-            row=0, column=0, sticky="w", pady=(0, 8)
+        ttk.Label(setup_left, text="What do you use?", style="CardTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(
+            setup_left,
+            text="Keep enabled features protected from suggested registry changes.",
+            style="CardMuted.TLabel", wraplength=440,
+        ).grid(
+            row=1, column=0, sticky="w", pady=(4, 12)
         )
         self.setup_preference_vars = {}
-        preference_row = 1
-        for key, question in PREFERENCE_QUESTIONS.items():
+        preference_row = 2
+        for key in PREFERENCE_QUESTIONS:
             var = tk.BooleanVar(root)
             self.setup_preference_vars[key] = var
-            label = question
-            if key == "use_windows_update":
-                label = "Automatic updates with notification before installation"
-            check = ttk.Checkbutton(setup_left, text=label, variable=var,
-                                    command=self._setup_preferences_changed)
-            check.grid(row=preference_row, column=0, sticky="w", pady=3)
+            title, explanation = PREFERENCE_LABELS[key]
+            preference_card = ttk.Frame(setup_left, style="Preference.TFrame", padding=(12, 9))
+            preference_card.grid(row=preference_row, column=0, sticky="ew", pady=4)
+            preference_card.columnconfigure(0, weight=1)
+            ttk.Label(preference_card, text=title, style="PreferenceTitle.TLabel").grid(
+                row=0, column=0, sticky="w"
+            )
+            ttk.Label(
+                preference_card, text=explanation, style="PreferenceMuted.TLabel",
+                wraplength=440,
+            ).grid(row=1, column=0, sticky="w", pady=(2, 0))
+            ttk.Checkbutton(
+                preference_card, variable=var, command=self._setup_preferences_changed,
+                style="Switch.TCheckbutton",
+            ).grid(row=0, column=1, rowspan=2, sticky="e", padx=(12, 0))
             preference_row += 1
-        ttk.Label(setup_right, text="AppX removal selections", font=self.section_font).grid(
-            row=0, column=0, sticky="w", pady=(0, 8)
+        ttk.Label(setup_right, text="Apps available to review", style="CardTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(
+            setup_right,
+            text="Recommendations are optional. Protected apps cannot be selected for removal.",
+            style="CardMuted.TLabel", wraplength=440,
+        ).grid(
+            row=1, column=0, sticky="w", pady=(4, 12)
         )
         appx_buttons = ttk.Frame(setup_right)
-        appx_buttons.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+        appx_buttons.grid(row=2, column=0, sticky="ew", pady=(0, 10))
         ttk.Button(appx_buttons, text="Clear app selections",
-                   command=self._clear_setup_appx).pack(side="left")
+                   command=self._clear_setup_appx, style="Secondary.TButton").pack(side="left")
         ttk.Button(appx_buttons, text="Select recommended",
-                   command=self._select_setup_recommended).pack(side="left", padx=(8, 0))
+                   command=self._select_setup_recommended, style="Primary.TButton").pack(
+                       side="left", padx=(8, 0)
+                   )
         self.setup_appx_frame = ttk.Frame(setup_right)
-        self.setup_appx_frame.grid(row=2, column=0, sticky="nsew")
+        self.setup_appx_frame.grid(row=3, column=0, sticky="nsew")
         self.setup_appx_vars = {}
-        setup_actions = ttk.Frame(self.setup)
+        setup_actions = ttk.Frame(self.setup, style="ActionBar.TFrame", padding=(16, 12))
         setup_actions.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         self.setup_review = tk.StringVar(root)
-        ttk.Label(setup_actions, textvariable=self.setup_review, justify="left").pack(
-            anchor="w", pady=(0, 8)
+        ttk.Label(setup_actions, textvariable=self.setup_review, justify="left",
+                  style="ActionBar.TLabel").pack(
+            side="left", padx=(0, 16)
         )
         self.setup_save = ttk.Button(setup_actions, text="Save choices",
-                                     command=self._save_setup)
-        self.setup_save.pack(side="left")
-        ttk.Button(setup_actions, text="Reload", command=self._load_setup).pack(
-            side="left", padx=(8, 0)
+                                     command=self._save_setup, style="Primary.TButton")
+        self.setup_save.pack(side="right")
+        ttk.Button(setup_actions, text="Reload", command=self._load_setup,
+                   style="Secondary.TButton").pack(
+            side="right", padx=(0, 8)
         )
         content.bind("<Configure>", self._resize_content)
         root.bind("<<ThemeChanged>>", self._configure_colors, add="+")
         self._configure_colors()
         self.show_page("Overview")
+
+    def _configure_theme(self) -> None:
+        style = ttk.Style(self.root)
+        style.theme_use(style.theme_use())
+        for named_font in ("TkDefaultFont", "TkTextFont", "TkMenuFont"):
+            font.nametofont(named_font).configure(
+                family=self.font_family, size=10
+            )
+        style.configure(".", font=self.body_font, foreground=THEME["text"])
+        style.configure("TFrame", background=THEME["background"])
+        style.configure("Page.TFrame", background=THEME["background"])
+        style.configure("Drawer.TFrame", background=THEME["surface"])
+        style.configure("Card.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
+        style.configure("AppCard.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
+        style.configure("AppLive.TFrame", background=THEME["idle_container"])
+        style.configure("AppSelected.TFrame", background=THEME["danger_soft"])
+        style.configure("Preference.TFrame", background=THEME["surface_variant"])
+        style.configure("Feedback.TFrame", background=THEME["surface_variant"])
+        style.configure("ActionBar.TFrame", background=THEME["primary_container"])
+        style.configure("TLabel", background=THEME["background"], font=self.body_font)
+        style.configure("Title.TLabel", foreground=THEME["text"], font=self.heading_font)
+        style.configure("Section.TLabel", foreground=THEME["text"], font=self.section_font)
+        style.configure("Muted.TLabel", foreground=THEME["muted"], font=self.body_font)
+        style.configure("Drawer.TLabel", background=THEME["surface"])
+        style.configure(
+            "DrawerHeading.TLabel", background=THEME["surface"], foreground=THEME["text"],
+            font=self.section_font
+        )
+        style.configure(
+            "DrawerMuted.TLabel", background=THEME["surface"], foreground=THEME["muted"],
+            font=self.caption_font
+        )
+        style.configure(
+            "DrawerCaption.TLabel", background=THEME["surface"], foreground=THEME["muted"],
+            font=self.caption_font
+        )
+        style.configure(
+            "Preview.TLabel", background=THEME["primary_container"], foreground=THEME["primary"],
+            font=self.caption_font, padding=(8, 3)
+        )
+        style.configure(
+            "TonalBadge.TLabel", background=THEME["primary_container"],
+            foreground=THEME["primary"], font=self.caption_font, padding=(9, 4)
+        )
+        style.configure(
+            "Feedback.TLabel", background=THEME["surface_variant"], foreground=THEME["text"],
+            font=self.body_font
+        )
+        style.configure(
+            "Error.TLabel", background=THEME["surface_variant"], foreground=THEME["danger_text"],
+            font=self.body_font
+        )
+        style.configure(
+            "CardTitle.TLabel", background=THEME["surface"], foreground=THEME["text"],
+            font=self.card_title_font
+        )
+        style.configure(
+            "Card.TLabel", background=THEME["surface"], foreground=THEME["text"]
+        )
+        style.configure(
+            "AppIdentity.TLabel", background=THEME["surface"], foreground=THEME["text"],
+            font=self.card_title_font
+        )
+        style.configure(
+            "AppMuted.TLabel", background=THEME["surface"], foreground=THEME["muted"],
+            font=self.body_font
+        )
+        style.configure(
+            "AppLive.TLabel", background=THEME["idle_container"], foreground=THEME["idle_text"],
+            font=self.caption_font
+        )
+        style.configure(
+            "Running.TLabel", background=THEME["live_container"], foreground=THEME["live_text"],
+            font=self.body_bold_font, padding=(9, 3)
+        )
+        style.configure(
+            "NotRunning.TLabel", background=THEME["surface_variant"], foreground=THEME["muted"],
+            font=self.body_bold_font, padding=(9, 3)
+        )
+        style.configure(
+            "RemovalDecision.TLabel", background=THEME["danger_soft"],
+            foreground=THEME["danger_text"], font=self.caption_font, padding=(8, 3)
+        )
+        style.configure(
+            "CardMuted.TLabel", background=THEME["surface"], foreground=THEME["muted"],
+            font=self.body_font
+        )
+        style.configure(
+            "PreferenceTitle.TLabel", background=THEME["surface_variant"],
+            foreground=THEME["text"], font=self.body_bold_font
+        )
+        style.configure(
+            "PreferenceMuted.TLabel", background=THEME["surface_variant"],
+            foreground=THEME["muted"], font=self.caption_font
+        )
+        style.configure(
+            "ActionBar.TLabel", background=THEME["primary_container"],
+            foreground=THEME["text"], font=self.body_font
+        )
+        style.configure(
+            "Navigation.TButton", background=THEME["surface"], foreground=THEME["text"],
+            font=self.nav_font, borderwidth=0, padding=(12, 8), anchor="w"
+        )
+        style.map(
+            "Navigation.TButton",
+            background=[("active", THEME["surface_high"])],
+        )
+        style.configure(
+            "NavigationActive.TButton", background=THEME["primary_container"],
+            foreground=THEME["primary"], font=self.nav_font, borderwidth=0,
+            padding=(12, 8), anchor="w"
+        )
+        style.configure(
+            "TButton", font=self.body_bold_font, padding=(14, 8), borderwidth=0
+        )
+        style.configure(
+            "Primary.TButton", background=THEME["primary"], foreground=THEME["primary_text"],
+            padding=(16, 9)
+        )
+        style.map(
+            "Primary.TButton",
+            background=[("active", "#0849af"), ("disabled", "#a8b4c8")],
+            foreground=[("disabled", "#eef1f5")],
+        )
+        style.configure(
+            "Secondary.TButton", background=THEME["surface"], foreground=THEME["primary"],
+            padding=(14, 8)
+        )
+        style.configure(
+            "Secondary.TMenubutton", background=THEME["surface"], foreground=THEME["primary"],
+            font=self.body_bold_font, padding=(14, 8), borderwidth=0
+        )
+        style.configure("TCheckbutton", font=self.body_font, background=THEME["surface"])
+        style.configure(
+            "Switch.TCheckbutton", background=THEME["surface_variant"], padding=(4, 4)
+        )
+        style.configure(
+            "Material.Treeview", background=THEME["surface"], fieldbackground=THEME["surface"],
+            foreground=THEME["text"], rowheight=34, font=self.body_font, borderwidth=0
+        )
+        style.configure(
+            "Material.Treeview.Heading", background=THEME["surface_variant"],
+            foreground=THEME["muted"], font=self.caption_font, padding=(10, 8)
+        )
+
+    def _build_overview(self) -> None:
+        cards = (
+            ("Setup", "Start with your preferences",
+             "Protect the features you use and choose optional app removals."),
+            ("Registry", "Review registry tweaks",
+             "Compare current values with the configured changes."),
+            ("Apps", "Review installed apps",
+             "Keep, protect, or select removable apps for review."),
+            ("Backups", "Recover registry values",
+             "Inspect complete backups and restore when needed."),
+        )
+        for index, (page, title, text) in enumerate(cards):
+            card = ttk.Frame(self.overview, style="Card.TFrame", padding=20)
+            row, column = divmod(index, 2)
+            card.grid(row=row, column=column, sticky="nsew", padx=(0 if column == 0 else 8, 0),
+                      pady=(0 if row == 0 else 16, 0))
+            card.columnconfigure(0, weight=1)
+            ttk.Label(card, text=title, style="CardTitle.TLabel").grid(
+                row=0, column=0, sticky="w"
+            )
+            value = ttk.Label(card, text="Loading...", style="CardMuted.TLabel")
+            value.grid(row=1, column=0, sticky="w", pady=(5, 0))
+            body = ttk.Label(
+                card, text=text, style="CardMuted.TLabel", justify="left", wraplength=240
+            )
+            body.grid(row=2, column=0, sticky="w", pady=(16, 14))
+            ttk.Button(
+                card, text=f"Open {page}", command=lambda page=page: self.show_page(page),
+                style="Secondary.TButton"
+            ).grid(row=3, column=0, sticky="w")
+            self.overview_cards.append(card)
+            setattr(self, f"overview_{page.casefold()}_value", value)
 
     def _configure_colors(self, _event: tk.Event | None = None) -> None:
         if _event is not None and _event.widget is not self.root:
@@ -306,16 +713,56 @@ class WindowsTweaksApp:
         style = ttk.Style(self.root)
         fallback = self.root.cget("background")
         table_background = style.lookup("Treeview", "background") or fallback
-        label_background = style.lookup("TLabel", "background") or fallback
+        label_background = style.lookup("Error.TLabel", "background") or fallback
         for tag, colors in STATUS_COLORS.items():
             self.table.tag_configure(tag, foreground=_readable_color(self.root, table_background, colors))
         self.error_label.configure(foreground=_readable_color(self.root, label_background, STATUS_COLORS["failed"]))
 
+    def _sync_error_visibility(self, *_args: object) -> None:
+        if self.error.get():
+            self.error_label.pack(fill="x", pady=(4, 0))
+        else:
+            self.error_label.pack_forget()
+
+    def _bind_canvas_mousewheel(self, canvas: tk.Canvas) -> None:
+        def contains_pointer(event: tk.Event) -> bool:
+            widget = canvas.winfo_containing(event.x_root, event.y_root)
+            while widget is not None:
+                if widget is canvas:
+                    return canvas.winfo_ismapped()
+                widget = widget.master
+            return False
+
+        def wheel(event: tk.Event) -> str | None:
+            if not contains_pointer(event):
+                return None
+            units = -1 if event.delta > 0 else 1
+            canvas.yview_scroll(units, "units")
+            return "break"
+
+        def wheel_up(event: tk.Event) -> str | None:
+            if not contains_pointer(event):
+                return None
+            canvas.yview_scroll(-1, "units")
+            return "break"
+
+        def wheel_down(event: tk.Event) -> str | None:
+            if not contains_pointer(event):
+                return None
+            canvas.yview_scroll(1, "units")
+            return "break"
+
+        self.root.bind_all("<MouseWheel>", wheel, add="+")
+        self.root.bind_all("<Button-4>", wheel_up, add="+")
+        self.root.bind_all("<Button-5>", wheel_down, add="+")
+
     def _resize_content(self, event: tk.Event) -> None:
-        wraplength = max(event.width - 48, 100)
+        wraplength = max(event.width - 96, 100)
         self.description.configure(wraplength=wraplength)
         self.message.configure(wraplength=wraplength)
-        self.details_label.configure(wraplength=wraplength)
+        self.details_label.configure(wraplength=wraplength - 32)
+        self.status_label.configure(wraplength=wraplength - 28)
+        self.error_label.configure(wraplength=wraplength - 28)
 
     def _request_close(self) -> None:
         if self._worker is None:
@@ -324,18 +771,35 @@ class WindowsTweaksApp:
         self._closing = True
         self.status.set("Finishing the current operation before closing...")
 
+    def _require_admin_for_change(self) -> bool:
+        try:
+            require_admin()
+        except OSError as exc:
+            message = str(exc)
+            self.error.set(message)
+            messagebox.showerror("Administrator privileges required", message, parent=self.root)
+            return False
+        return True
+
     def show_page(self, name: str) -> None:
         if self._closing:
             return
         description = PAGES[name]
         self.page.set(name)
+        for page, button in self.navigation_buttons.items():
+            button.configure(
+                style=(
+                    "NavigationActive.TButton"
+                    if page == name
+                    else "Navigation.TButton"
+                )
+            )
         self.title.configure(text=name)
         self.description.configure(text=description)
         if name == "Overview":
-            section = "Welcome"
+            section = "Your workspace"
             message = (
-                "Review registry tweaks, apps and backups.\n\n"
-                "Setup and decisions save choices; applying changes requires confirmation."
+                "Choose the next task. Nothing changes your system until you review and confirm it."
             )
         elif name == "About":
             section = "Desktop preview"
@@ -344,13 +808,20 @@ class WindowsTweaksApp:
                 "The existing CLI remains the supported way to use Windows Tweaks."
             )
         elif name in TABLES:
-            section = "Inspect and manage"
-            message = "Select rows and use right-click for actions. Refresh reloads this view."
+            if name == "Registry":
+                section = "Review proposed registry changes"
+                message = "Open a row for details, then select the changes you want to review."
+            elif name == "Apps":
+                section = "Review installed applications"
+                message = "Protected apps are kept safe; selected apps can be removed only after review."
+            else:
+                section = "Registry recovery points"
+                message = "Only complete backups can be restored. Restoring overwrites current registry values."
         elif name == "Setup":
             section = "First-run choices"
             message = (
-                "Choose features to protect and optionally select AppX removals.\n"
-                "Saving selects all unprotected registry defaults, replacing prior selections.\n"
+                "Choose what to preserve and optionally select AppX removals. "
+                "Saving replaces prior registry selections with unprotected defaults. "
                 "Saving stores choices only; no registry settings or apps will change."
             )
         else:
@@ -359,42 +830,74 @@ class WindowsTweaksApp:
         self.section.configure(text=section)
         self.message.configure(text=message)
         if name in TABLES:
+            self.overview.grid_remove()
             self.results.grid()
             self.setup.grid_remove()
-            self.table.grid()
-            self.vertical.grid()
-            self.horizontal.grid()
-            self.details_label.grid()
+            if name == "Apps":
+                self.table.grid_remove()
+                self.vertical.grid_remove()
+                self.horizontal.grid_remove()
+                self.details_card.grid_remove()
+                self.app_cards.grid()
+            else:
+                self.app_cards.grid_remove()
+                self.table.grid()
+                self.vertical.grid()
+                self.horizontal.grid()
+                self.details_card.grid()
             self.table_actions.grid()
+            self.table_primary.grid()
             self._configure_table(name)
             self.refresh_page()
         elif name == "Setup":
+            self.overview.grid_remove()
             self.results.grid()
+            self.app_cards.grid_remove()
             self.table.grid_remove()
             self.vertical.grid_remove()
             self.horizontal.grid_remove()
-            self.details_label.grid_remove()
+            self.details_card.grid_remove()
             self.table_actions.grid_remove()
+            self.table_primary.grid_remove()
             self.setup.grid()
             self._load_setup()
+        elif name == "Overview":
+            self.results.grid_remove()
+            self.app_cards.grid_remove()
+            self.setup.grid_remove()
+            self.overview.grid()
+            self.status.set("Review the saved choices and choose a workspace.")
+            self._refresh_overview()
         else:
             self.results.grid_remove()
+            self.app_cards.grid_remove()
+            self.overview.grid_remove()
 
     def _configure_table(self, page: str) -> None:
         self.table.delete(*self.table.get_children())
         self._row_data.clear()
-        self.details.set("")
+        self.details.set("Select a row to inspect its details.")
+        self.selection_count.set("Select rows to act on them")
         self.table.configure(columns=TABLES[page])
         for column in TABLES[page]:
             self.table.heading(column, text=column)
             self.table.column(column, width=TABLE_WIDTHS[column], minwidth=60, stretch=False)
         self._configure_actions(page)
+        self.table_primary.configure(
+            text={
+                "Registry": "Preview selected changes",
+                "Apps": "Review marked removals",
+                "Backups": "Restore selected backup",
+            }[page]
+        )
+        self.table_primary.state(["disabled"])
 
     def _configure_actions(self, page: str) -> None:
         for menu in (self.actions_menu, self.context_menu):
             menu.delete(0, "end")
-            menu.add_command(label="Select all visible rows", command=self._select_all_rows)
-            menu.add_separator()
+            if page != "Apps":
+                menu.add_command(label="Select all visible rows", command=self._select_all_rows)
+                menu.add_separator()
             if page == "Registry":
                 entries = (
                     ("Select tweaks", lambda: self._registry_selection(True)),
@@ -405,18 +908,47 @@ class WindowsTweaksApp:
                 )
             elif page == "Apps":
                 entries = (
-                    ("Select for removal", lambda: self._appx_decision("select")),
-                    ("Deselect for removal", lambda: self._appx_decision("deselect")),
-                    ("Add to protected", lambda: self._appx_decision("protect")),
-                    ("Remove personal protection", lambda: self._appx_decision("unprotect")),
-                    ("Add to safe-to-remove", lambda: self._appx_decision("recommend")),
-                    ("Remove personal safe-to-remove", lambda: self._appx_decision("unrecommend")),
                     ("Preview and remove selected rows...", self._preview_selected),
                 )
             else:
                 entries = (("Restore selected backup...", self._restore_selected),)
             for label, command in entries:
                 menu.add_command(label=label, command=command)
+
+    def _refresh_overview(self) -> None:
+        try:
+            preferences = self.service.preferences()
+        except (OSError, ValueError, TypeError) as exc:
+            preferences = None
+            self.error.set(f"Overview: {exc}")
+        if preferences is None:
+            self.overview_setup_value.configure(text="Setup required")
+            self.overview_registry_value.configure(text="No saved selections")
+            self.overview_apps_value.configure(text="No saved selections")
+        else:
+            self.overview_setup_value.configure(text="Choices saved")
+            self.overview_registry_value.configure(
+                text=f"{len(preferences.get('selected_tweak_ids', []))} tweaks selected"
+            )
+            self.overview_apps_value.configure(
+                text=f"{len(preferences.get('selected_appx_names', []))} apps selected"
+            )
+        try:
+            backups = self.service.list_backups()["backups"]
+        except (OSError, ValueError, TypeError) as exc:
+            self.overview_backups_value.configure(text="Backups unavailable")
+            self.error.set(f"Overview: {exc}")
+        else:
+            complete = sum(bool(backup["complete"]) for backup in backups)
+            self.overview_backups_value.configure(
+                text=f"{complete} complete" if backups else "No backups yet"
+            )
+
+    def _primary_table_action(self) -> None:
+        if self.page.get() == "Backups":
+            self._restore_selected()
+        else:
+            self._preview_selected()
 
     def _show_context_menu(self, event: tk.Event) -> None:
         row = self.table.identify_row(event.y)
@@ -436,6 +968,14 @@ class WindowsTweaksApp:
     def _show_details(self, _event: tk.Event) -> None:
         selected = self.table.selection()
         columns = TABLES.get(self.page.get())
+        count = len(selected)
+        if count:
+            noun = "backup" if self.page.get() == "Backups" else "row"
+            self.selection_count.set(f"{count} {noun}{'' if count == 1 else 's'} selected")
+            self.table_primary.state(["!disabled"])
+        else:
+            self.selection_count.set("Select rows to act on them")
+            self.table_primary.state(["disabled"])
         if not selected or columns is None:
             self.details.set("")
             return
@@ -444,7 +984,8 @@ class WindowsTweaksApp:
         row = self._row_data.get(selected[0], {})
         if self.page.get() == "Registry":
             tweak, value = row.get("tweak", {}), row.get("value", {})
-            for label, text in (("Description", tweak.get("description")), ("Note", tweak.get("note")),
+            details += f"\nRegistry path: {tweak.get('hive', '')}\\{tweak.get('subkey', '')}"
+            for label, text in (("Category", tweak.get("category")), ("Note", tweak.get("note")),
                                 ("Value note", value.get("note")), ("Source", value.get("source"))):
                 if text:
                     details += f"\n{label}: {text}"
@@ -455,6 +996,167 @@ class WindowsTweaksApp:
             if row.get("recommendation_sources"):
                 details += f"\nRecommended by: {', '.join(row['recommendation_sources'])}"
         self.details.set(details)
+
+    @staticmethod
+    def _format_bytes(value: int) -> str:
+        amount = float(value)
+        for unit in ("B", "KB", "MB", "GB", "TB"):
+            if amount < 1024 or unit == "TB":
+                return f"{amount:.0f} {unit}" if amount >= 10 or unit == "B" else f"{amount:.1f} {unit}"
+            amount /= 1024
+        return f"{value} B"
+
+    @staticmethod
+    def _meter(value: float, maximum: float) -> str:
+        filled = min(5, max(0, round((value / maximum) * 5))) if maximum > 0 else 0
+        return "▰" * filled + "▱" * (5 - filled)
+
+    def _show_app_card(self, package: dict, row: str) -> None:
+        self.table.selection_set(row)
+        self._show_details(tk.Event())
+        if not package.get("live"):
+            self._start_operation(
+                "Measuring package size and visible process activity...",
+                lambda: self.service.inspect_appx_live(package["name"]),
+                lambda live: self._display_app_live(package, live),
+            )
+
+    def _display_app_live(self, package: dict, live: dict) -> None:
+        package["live"] = live
+        self._build_app_cards()
+
+    def _change_app_decision(self, package: dict, action: str) -> None:
+        package_name = package["name"]
+        self._start_operation(
+            {
+                "select": "Marking app for removal review...",
+                "deselect": "Keeping app...",
+                "protect": "Adding personal protection...",
+            }[action],
+            lambda: self.service.decide_appx([package_name], action),
+        )
+
+    def _build_app_cards(self) -> None:
+        for child in self.app_card_body.winfo_children():
+            child.destroy()
+        apps = [
+            self._row_data[row]
+            for row in self.table.get_children()
+            if row in self._row_data and not self._row_data[row].get("is_result_only")
+        ]
+        selected_count = sum(bool(package.get("selected_for_removal")) for package in apps)
+        if selected_count:
+            self.selection_count.set(
+                f"{selected_count} app{' is' if selected_count == 1 else 's are'} marked. "
+                "Nothing has been removed."
+            )
+            self.table_primary.state(["!disabled"])
+        else:
+            self.selection_count.set("Live metrics are local and sampled on demand")
+            self.table_primary.state(["disabled"])
+        for index, package in enumerate(apps):
+            selected = bool(package.get("selected_for_removal"))
+            protected = package.get("classification") == "protected"
+            card = ttk.Frame(self.app_card_body, style="AppCard.TFrame", padding=(18, 16))
+            card.grid(row=index, column=0, sticky="ew", pady=(0, 12))
+            card.columnconfigure(0, weight=1)
+            title = package.get("manifest_display_name") or package.get("description") or package["name"]
+            ttk.Label(card, text=title, style="AppIdentity.TLabel").grid(
+                row=0, column=0, sticky="w"
+            )
+            status = (
+                "◆ Protected"
+                if protected
+                else "◉ Marked for removal"
+                if selected
+                else "○ Keep"
+            )
+            status_style = "RemovalDecision.TLabel" if selected else "NotRunning.TLabel"
+            ttk.Label(card, text=status, style=status_style).grid(
+                row=0, column=1, sticky="e", padx=(12, 0)
+            )
+            publisher = package.get("publisher") or "Publisher not reported"
+            ttk.Label(
+                card,
+                text=f"{publisher} · {package.get('version') or 'Version unknown'}",
+                style="AppMuted.TLabel",
+            ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(3, 0))
+            description = package.get("manifest_description") or package.get("description") or package["name"]
+            ttk.Label(
+                card, text=description, style="AppMuted.TLabel", wraplength=640, justify="left"
+            ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 12))
+
+            live = package.get("live")
+            live_panel = ttk.Frame(card, style="AppLive.TFrame", padding=(12, 9))
+            live_panel.grid(row=3, column=0, columnspan=2, sticky="ew")
+            if live:
+                running = bool(live["running"])
+                running_text = "● Running" if running else "○ No visible process"
+                running_style = "Running.TLabel" if running else "NotRunning.TLabel"
+                ttk.Label(live_panel, text=running_text, style=running_style).grid(
+                    row=0, column=0, sticky="w", padx=(0, 12)
+                )
+                memory = self._format_bytes(live["memory_bytes"])
+                size = self._format_bytes(live["package_bytes"])
+                cpu_meter = self._meter(live["cpu_percent"], 25)
+                memory_meter = self._meter(live["memory_bytes"], 1024 ** 3)
+                metrics = (
+                    f"CPU {live['cpu_percent']:.1f}% {cpu_meter} · "
+                    f"Memory {memory} {memory_meter} · "
+                    f"Processes {live['process_count']} · Package {size}"
+                )
+                ttk.Label(live_panel, text=metrics, style="AppLive.TLabel").grid(
+                    row=0, column=1, sticky="w"
+                )
+            else:
+                ttk.Label(
+                    live_panel, text="○ Live details not sampled · Installed",
+                    style="AppLive.TLabel"
+                ).grid(row=0, column=0, sticky="w")
+                ttk.Button(
+                    live_panel, text="↻ Sample live details",
+                    command=lambda package=package, row=self._package_row(package): self._show_app_card(package, row),
+                    style="Secondary.TButton",
+                ).grid(row=0, column=1, sticky="e", padx=(16, 0))
+            live_panel.columnconfigure(1, weight=1)
+
+            actions = ttk.Frame(card, style="AppCard.TFrame")
+            actions.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
+            if protected:
+                if package.get("protected_by") == "user":
+                    ttk.Button(
+                        actions, text="Remove personal protection",
+                        command=lambda package=package: self._change_app_decision(package, "unprotect"),
+                        style="Secondary.TButton",
+                    ).pack(side="right")
+                else:
+                    protected_button = ttk.Button(
+                        actions, text="Protected by Windows", style="Secondary.TButton"
+                    )
+                    protected_button.state(["disabled"])
+                    protected_button.pack(side="right")
+            else:
+                ttk.Button(
+                    actions, text="Mark for removal",
+                    command=lambda package=package: self._change_app_decision(package, "select"),
+                    style="Secondary.TButton",
+                ).pack(side="right")
+                ttk.Button(
+                    actions, text="Keep",
+                    command=lambda package=package: self._change_app_decision(package, "deselect"),
+                    style="Secondary.TButton",
+                ).pack(side="right", padx=(0, 8))
+                ttk.Button(
+                    actions, text="Always keep",
+                    command=lambda package=package: self._change_app_decision(package, "protect"),
+                    style="Secondary.TButton",
+                ).pack(side="right", padx=(0, 8))
+
+    def _package_row(self, package: dict) -> str:
+        return next(
+            row for row in self.table.get_children()
+            if self._row_data.get(row, {}).get("name") == package.get("name")
+        )
 
     def _selected_rows(self) -> list[dict]:
         rows = [self._row_data[row] for row in self.table.selection() if row in self._row_data]
@@ -527,8 +1229,19 @@ class WindowsTweaksApp:
                                       row["tweak"]["id"], row["value"]["name"], reset=True))
 
     def _preview_selected(self) -> None:
-        rows = self._selected_rows()
+        rows = (
+            [data for data in self._row_data.values()
+             if data.get("selected_for_removal") and not data.get("is_result_only")]
+            if self.page.get() == "Apps"
+            else self._selected_rows()
+        )
         if not rows:
+            if self.page.get() == "Apps":
+                messagebox.showerror(
+                    "No removals marked",
+                    "Mark one or more apps for removal before reviewing.",
+                    parent=self.root,
+                )
             return
         page = self.page.get()
         tweaks = list(dict.fromkeys(row["tweak"]["id"] for row in rows)) if page == "Registry" else []
@@ -538,6 +1251,8 @@ class WindowsTweaksApp:
                               lambda preview: self._confirm_apply(tweaks, apps, preview))
 
     def _confirm_apply(self, tweaks: list[str], apps: list[str], preview: dict) -> None:
+        if not self._require_admin_for_change():
+            return
         lines = []
         for item in preview["registry"]["results"]:
             lines.append(f"{item['id']}:")
@@ -549,28 +1264,37 @@ class WindowsTweaksApp:
                     lines.append(f"  {value['name'] or '(Default)'}: {value['status']} {value.get('error', '')}")
         for item in preview["appx"]["results"]:
             lines.append(f"{item['name']}: {item['status']} {item.get('error', '')}")
-        if any(item["status"] == "failed" for section in preview.values() for item in section["results"]):
+        if operation_has_failures(preview):
             self._text_dialog("Preflight failed", "\n".join(lines))
             return
         notice = ("All values in each selected tweak are included and backed up before writes."
                   if tweaks else
                   "AppX removal affects all users. Apps and their data are not backed up.")
+        action_label = (
+            f"Remove {len(apps)} app{'s' if len(apps) != 1 else ''}"
+            if apps
+            else f"Apply {len(tweaks)} registry tweak{'s' if len(tweaks) != 1 else ''}"
+        )
+        self._confirmation_action_label = action_label
         if not self._confirm_preview("\n".join(lines) + "\n\n" + notice):
             self.status.set("Changes cancelled.")
-            return
-        try:
-            require_admin()
-        except OSError as exc:
-            messagebox.showerror("Administrator required", str(exc), parent=self.root)
             return
         self._start_operation("Applying selected changes...",
                               lambda: self.service.apply(tweaks, expected=preview, appx_names=apps),
                               self._show_apply_result, done_on_close=True)
 
     def _confirm_preview(self, text: str) -> bool:
-        return self._text_dialog("Review selected changes", text, confirm=True)
+        return self._text_dialog(
+            "Review selected changes",
+            text,
+            confirm=True,
+            confirm_label=getattr(self, "_confirmation_action_label", "Apply"),
+        )
 
-    def _text_dialog(self, title: str, text: str, *, confirm: bool = False) -> bool:
+    def _text_dialog(
+        self, title: str, text: str, *, confirm: bool = False,
+        confirm_label: str = "Apply",
+    ) -> bool:
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
         dialog.transient(self.root)
@@ -578,8 +1302,11 @@ class WindowsTweaksApp:
         dialog.rowconfigure(0, weight=1)
         preview = tk.Text(dialog, wrap="word", width=90, height=20)
         preview.grid(row=0, column=0, sticky="nsew", padx=(12, 0), pady=12)
-        scrollbar = ttk.Scrollbar(dialog, orient="vertical", command=preview.yview)
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(0, 12), pady=12)
+        scrollbar = MaterialScrollbar(
+            dialog, orient="vertical", command=preview.yview,
+            grid_row=0, grid_column=1, sticky="ns",
+        )
+        scrollbar.grid_configure(padx=(0, 12), pady=12)
         preview.configure(yscrollcommand=scrollbar.set)
         preview.insert("1.0", text)
         preview.configure(state="disabled")
@@ -594,7 +1321,9 @@ class WindowsTweaksApp:
         ttk.Button(buttons, text="Cancel" if confirm else "Close",
                    command=lambda: finish(False)).pack(side="right")
         if confirm:
-            ttk.Button(buttons, text="Apply", command=lambda: finish(True)).pack(side="right", padx=(0, 8))
+            ttk.Button(buttons, text=confirm_label, command=lambda: finish(True)).pack(
+                side="right", padx=(0, 8)
+            )
         dialog.protocol("WM_DELETE_WINDOW", lambda: finish(False))
         dialog.grab_set()
         self.root.wait_window(dialog)
@@ -611,8 +1340,7 @@ class WindowsTweaksApp:
                                  (f" - {value['error']}" if value.get("error") else ""))
         if result["registry"]["backup_path"]:
             lines.append(f"Registry backup: {result['registry']['backup_path']}")
-        failed = any(item["status"] == "failed" for section in ("registry", "appx")
-                     for item in result[section]["results"])
+        failed = operation_has_failures(result)
         self._text_dialog("Changes partially failed" if failed else "Changes completed", "\n".join(lines))
 
     def _restore_selected(self) -> None:
@@ -625,6 +1353,8 @@ class WindowsTweaksApp:
         if not backup["complete"]:
             messagebox.showerror("Incomplete backup", "This backup cannot be restored.", parent=self.root)
             return
+        if not self._require_admin_for_change():
+            return
         if not messagebox.askyesno(
             "Restore registry backup",
             f"Restore all registry values in:\n{backup['path']}\n\n"
@@ -632,12 +1362,6 @@ class WindowsTweaksApp:
             parent=self.root,
         ):
             return
-        try:
-            require_admin()
-        except OSError as exc:
-            messagebox.showerror("Administrator required", str(exc), parent=self.root)
-            return
-
         def show_restored(result: dict) -> None:
             messagebox.showinfo("Restore complete", result["backup_path"], parent=self.root)
 
@@ -647,7 +1371,7 @@ class WindowsTweaksApp:
     def _setup_preferences(self) -> dict[str, bool]:
         preferences = {}
         for key, var in self.setup_preference_vars.items():
-            preferences[key] = not bool(var.get()) if key == "use_windows_update" else bool(var.get())
+            preferences[key] = preference_from_answer(key, bool(var.get()))
         return preferences
 
     def _setup_preferences_changed(self) -> None:
@@ -747,10 +1471,7 @@ class WindowsTweaksApp:
         previous = data["previous"]
         preferences = previous["preferences"] if previous is not None else dict(PREFERENCES)
         for key, var in self.setup_preference_vars.items():
-            if key == "use_windows_update":
-                var.set(not bool(preferences[key]))
-            else:
-                var.set(bool(preferences[key]))
+            var.set(preference_to_answer(key, bool(preferences[key])))
 
         for widget in self.setup_appx_frame.winfo_children():
             widget.destroy()
@@ -881,7 +1602,7 @@ class WindowsTweaksApp:
                 if page == "Registry":
                     data = self.service.query(all_registry=True)["registry"]
                 elif page == "Apps":
-                    data = self.service.query(all_appx=True, include_appx_manifest=False)["appx"]
+                    data = self.service.query(all_appx=True, include_appx_manifest=True)["appx"]
                 else:
                     data = self.service.list_backups()
             except (OSError, ValueError, TypeError) as exc:
@@ -1000,7 +1721,7 @@ class WindowsTweaksApp:
                     status = value["status"]
                     if "error" in value:
                         status += f": {value['error']}"
-                    rows.append(((f"{item['id']} | {item['hive']}\\{item['subkey']}",
+                    rows.append(((item.get("description") or item["id"],
                                   value["name"] or "(Default)", current, configured, status,
                                   "yes" if item["selected_for_apply"] else "no",
                                   ", ".join(item["protected_by"]) or "no"),
@@ -1029,9 +1750,10 @@ class WindowsTweaksApp:
                     status = item["status"]
                     if "error" in item:
                         status += f": {item['error']}"
-                    rows.append(((item["name"], "-", "-", "yes", "-", status), item,
+                    rows.append(((item["name"], "-", "-", "yes", "-", status),
+                                 {"is_result_only": True, **item},
                                  _status_tag(item["status"])))
-            notice = " App manifests were not checked."
+            notice = " Select an app and use live sampling for current process activity."
         else:
             rows = [((item["path"], "yes" if item["complete"] else "no"), item,
                      _status_tag("complete" if item["complete"] else "incomplete"))
@@ -1040,10 +1762,27 @@ class WindowsTweaksApp:
         for values, data, tag in rows:
             row = self.table.insert("", "end", values=values, tags=(tag,) if tag else ())
             self._row_data[row] = data
+        if page == "Apps":
+            self._build_app_cards()
         self.status.set(f"Loaded {len(rows)} rows.{notice}")
 
 def main() -> None:
     root = tk.Tk()
+    root.withdraw()
+    try:
+        require_admin()
+    except OSError as exc:
+        try:
+            relaunch_gui_as_admin()
+        except OSError as relaunch_error:
+            messagebox.showerror(
+                "Administrator privileges required",
+                f"{exc}\n\nThe elevated launch could not be started: {relaunch_error}",
+                parent=root,
+            )
+        root.destroy()
+        return
+    root.deiconify()
     WindowsTweaksApp(root)
     root.mainloop()
 

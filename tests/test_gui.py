@@ -13,8 +13,23 @@ from windows_tweaks.service import TweaksService
 
 
 class FakeAppx:
-    def list(self):
-        return [{"name": "Contoso.App", "version": "1.0"}]
+    def list(self, *, include_manifest=False):
+        package = {"name": "Contoso.App", "version": "1.0"}
+        if include_manifest:
+            package.update({
+                "manifest_display_name": "Contoso",
+                "manifest_description": "A sample application",
+                "applications": [],
+                "dependencies": [],
+            })
+        return [package]
+
+    def live_details(self, name):
+        return {
+            "running": True, "process_count": 1, "memory_bytes": 84 * 1024 ** 2,
+            "cpu_percent": 1.2, "package_bytes": 128 * 1024 ** 2,
+            "sampled_at": "2026-12-31T00:00:00Z",
+        }
 
 
 @pytest.fixture
@@ -45,23 +60,26 @@ def wait_for_read(app):
 
 def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert app.page.get() == "Overview"
-    assert "confirmation" in app.message.cget("text")
+    assert "confirm" in app.message.cget("text")
+    assert len(app.overview_cards) == 4
     buttons = {
         child.cget("text"): child
         for child in app.navigation.winfo_children()
-        if isinstance(child, ttk.Radiobutton)
+        if isinstance(child, ttk.Button)
     }
     buttons["Setup"].invoke()
     assert app.page.get() == "Setup"
     assert app.section.cget("text") == "First-run choices"
     wait_for_read(app)
-    for name in ("Batch processing",):
-        buttons[name].invoke()
-        assert app.page.get() == name
-        assert app.title.cget("text") == name
-        assert app.section.cget("text") == "Not available yet"
+    view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
+    view.invoke("Batch processing")
+    assert app.page.get() == "Batch processing"
+    assert app.title.cget("text") == "Batch processing"
+    assert app.section.cget("text") == "Not available yet"
     buttons["Overview"].invoke()
-    assert app.section.cget("text") == "Welcome"
+    assert app.section.cget("text") == "Your workspace"
+    assert app.overview_setup_value.cget("text") == "Choices saved"
+    assert int(app.vertical.cget("width")) == 8
 
 
 def test_menu_navigation_and_exit(app):
@@ -144,6 +162,12 @@ from pathlib import Path
 from windows_tweaks.gui import WindowsTweaksApp
 
 class Service:
+    def preferences(self):
+        return None
+
+    def list_backups(self):
+        return {"backups": []}
+
     def query(self, **kwargs):
         Path(sys.argv[1]).touch()
         subprocess.run(
@@ -186,7 +210,7 @@ def test_read_only_service_views_and_refresh(app, registry):
     resize = tk.Event()
     resize.width = 350
     app._resize_content(resize)
-    assert int(app.details_label.cget("wraplength")) == 302
+    assert int(app.details_label.cget("wraplength")) == 222
     app.refresh.invoke()
     wait_for_read(app)
     assert len(app.table.get_children()) == 2
@@ -195,7 +219,16 @@ def test_read_only_service_views_and_refresh(app, registry):
     wait_for_read(app)
     rows = [app.table.item(item, "values") for item in app.table.get_children()]
     assert rows == [("Contoso.App", "1.0", "other", "yes", "no", "pending")]
-    assert "manifests were not checked" in app.status.get()
+    assert "live sampling" in app.status.get()
+    assert len(app.app_card_body.winfo_children()) == 1
+    package = next(iter(app._row_data.values()))
+    app._display_app_live(package, app.service.inspect_appx_live(package["name"]))
+    assert package["live"]["running"]
+    labels = [label.cget("text") for card in app.app_card_body.winfo_children()
+              for frame in card.winfo_children()
+              if isinstance(frame, ttk.Frame)
+              for label in frame.winfo_children() if isinstance(label, ttk.Label)]
+    assert any("CPU 1.2%" in label and "84 MB" in label for label in labels)
 
     directory = app.service.state_dir / "backups" / "example"
     directory.mkdir(parents=True)

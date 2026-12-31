@@ -6,17 +6,42 @@ import ctypes
 import json
 import os
 import subprocess
+import sys
 from typing import Any
 
 
 def require_admin() -> None:
     if os.name == "nt":
         try:
-            is_admin = ctypes.windll.shell32.IsUserAnAdmin()
+            is_admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
         except (AttributeError, OSError) as exc:
             raise OSError(f"Cannot check administrator privileges: {exc}") from exc
         if not is_admin:
-            raise OSError("Run as administrator; HKCU refers to that administrator's account.")
+            raise OSError(
+                "Administrator privileges are required. Reopen PowerShell or Windows Terminal "
+                "as Administrator, then relaunch the application. HKCU changes apply to that "
+                "administrator account."
+            )
+
+
+def relaunch_gui_as_admin() -> None:
+    if os.name != "nt":
+        raise OSError("Automatic elevation is available only on Windows.")
+    try:
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None,
+            "runas",
+            sys.executable,
+            subprocess.list2cmdline(["-m", "windows_tweaks.gui"]),
+            os.getcwd(),
+            1,
+        )
+    except (AttributeError, OSError) as exc:
+        raise OSError(f"Cannot start an elevated application: {exc}") from exc
+    if result <= 32:
+        raise OSError(
+            "Windows could not start the elevated application; the UAC prompt may have been cancelled."
+        )
 
 
 class Registry:
@@ -149,3 +174,49 @@ class Appx:
         )
         if result.returncode:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+
+    def live_details(self, name: str) -> dict:
+        quoted = name.replace("'", "''")
+        result = self._run(
+            f"$name='{quoted}'; "
+            "$packages=@(Get-AppxPackage -AllUsers -ErrorAction Stop | Where-Object {$_.Name -ieq $name}); "
+            "if ($packages.Count -eq 0) { [Console]::Error.WriteLine('Package not found'); exit 3 }; "
+            "$p=$packages[0]; $root=[string]$p.InstallLocation; "
+            "$size=0; if ($root -and (Test-Path -LiteralPath $root)) { "
+            "$measured=Get-ChildItem -LiteralPath $root -File -Recurse -Force -ErrorAction SilentlyContinue | "
+            "Measure-Object -Property Length -Sum; $size=[int64]($measured.Sum) }; "
+            "$paths=@(); try { $m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
+            "$paths=@($m.Package.Applications.Application | Where-Object {$null -ne $_.Executable} | "
+            "ForEach-Object {[System.IO.Path]::Combine($root,[string]$_.Executable)}) } catch {}; "
+            "function MatchingProcesses { Get-Process -ErrorAction SilentlyContinue | Where-Object { "
+            "try { $processPath=$_.Path; if ($processPath -and $paths -contains $processPath) { $true } "
+            "elseif ($root -and $processPath -and $processPath.StartsWith($root, "
+            "[System.StringComparison]::OrdinalIgnoreCase)) { $true } else { $false } } catch { $false } } }; "
+            "$before=@(MatchingProcesses); $beforeCpu=@{}; foreach ($item in $before) { "
+            "try { $beforeCpu[[string]$item.Id]=$item.TotalProcessorTime.TotalSeconds } catch {} }; "
+            "Start-Sleep -Milliseconds 1000; $after=@(MatchingProcesses); "
+            "$cpu=0.0; foreach ($item in $after) { "
+            "if ($beforeCpu.ContainsKey([string]$item.Id)) { try { "
+            "$cpu += $item.TotalProcessorTime.TotalSeconds - $beforeCpu[[string]$item.Id] "
+            "} catch {} } }; "
+            "$memory=@($after | ForEach-Object {[int64]$_.WorkingSet64} | Measure-Object -Sum).Sum; "
+            "[ordered]@{ running=([bool]($after.Count)); process_count=[int]$after.Count; "
+            "memory_bytes=[int64]($memory); cpu_percent=[double](($cpu / 1.0) / "
+            "[Environment]::ProcessorCount * 100); package_bytes=[int64]$size; "
+            "sampled_at=[DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress"
+        )
+        if result.returncode:
+            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ValueError("PowerShell returned invalid live AppX data") from exc
+        required = {
+            "running": bool, "process_count": int, "memory_bytes": int,
+            "cpu_percent": (int, float), "package_bytes": int,
+        }
+        if not isinstance(data, dict) or any(
+            not isinstance(data.get(key), kinds) for key, kinds in required.items()
+        ) or not isinstance(data.get("sampled_at"), str):
+            raise ValueError("PowerShell returned malformed live AppX data")
+        return data

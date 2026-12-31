@@ -40,6 +40,8 @@ PREFERENCE_QUESTIONS = {
     "use_xbox": "Do you use Xbox or other Windows gaming features?",
 }
 
+INVERTED_PREFERENCE_KEYS = frozenset({"use_windows_update"})
+
 PREFERENCE_TWEAKS = {
     "use_onedrive": {"privacy_onedrive_backup"},
     "use_teams": {"privacy_teams_autostart"},
@@ -47,6 +49,34 @@ PREFERENCE_TWEAKS = {
     "use_windows_update": {"perf_update_autodownload"},
     "use_copilot": {"privacy_copilot"},
 }
+
+
+def preference_to_answer(key: str, preference: bool) -> bool:
+    if key not in PREFERENCES or not isinstance(preference, bool):
+        raise ValueError("Invalid preference answer")
+    return not preference if key in INVERTED_PREFERENCE_KEYS else preference
+
+
+def preference_from_answer(key: str, answer: bool) -> bool:
+    if key not in PREFERENCES or not isinstance(answer, bool):
+        raise ValueError("Invalid preference answer")
+    return not answer if key in INVERTED_PREFERENCE_KEYS else answer
+
+
+def operation_has_failures(data: dict) -> bool:
+    sections = [data, *(value for value in data.values() if isinstance(value, dict))]
+    return (
+        any(
+            item.get("status") == "failed"
+            for section in sections
+            for item in section.get("results", [])
+        )
+        or any(
+            item.get("manifest_error")
+            for section in sections
+            for item in section.get("packages", [])
+        )
+    )
 
 
 def _protected_tweak(tweak: dict, preferences: dict[str, bool]) -> list[str]:
@@ -512,7 +542,7 @@ class TweaksService:
             return {**plan, "dry_run": True}
         if expected is not None and plan != expected:
             raise ValueError("Selected changes or their current state changed; review and rerun apply")
-        if any(item["status"] == "failed" for section in plan.values() for item in section["results"]):
+        if operation_has_failures(plan):
             for section in plan.values():
                 for item in section["results"]:
                     if item["status"] == "pending":
@@ -771,3 +801,8 @@ class TweaksService:
                                 ] if classification == "recommended" else []),
                                 "selected_for_removal": name.casefold() in selected})
         return {"packages_found": len(results), "packages": results}
+
+    def inspect_appx_live(self, name: str) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact AppX package name")
+        return self.appx.live_details(name)

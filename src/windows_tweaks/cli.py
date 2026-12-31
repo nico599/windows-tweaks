@@ -17,7 +17,14 @@ import yaml
 
 from . import update as updater
 from .formatting import registry_value_text as _registry_value_text, text as _text
-from .service import PREFERENCE_QUESTIONS, PREFERENCES, TweaksService
+from .service import (
+    PREFERENCE_QUESTIONS,
+    PREFERENCES,
+    TweaksService,
+    operation_has_failures,
+    preference_from_answer,
+    preference_to_answer,
+)
 from .windows import require_admin
 
 
@@ -303,9 +310,7 @@ def _show(data: dict, output_format: str, indent: str = "", *, tables: bool = Fa
 
 def _finish(data: dict, output_format: str, *, tables: bool = False, details: bool = False) -> None:
     _show(data, output_format, tables=tables, details=details)
-    sections = [data] + [value for value in data.values() if isinstance(value, dict)]
-    if (any(item.get("status") == "failed" for section in sections for item in section.get("results", []))
-        or any(item.get("manifest_error") for section in sections for item in section.get("packages", []))):
+    if operation_has_failures(data):
         raise click.exceptions.Exit(1)
 
 
@@ -341,9 +346,8 @@ def _setup_interactive(service: TweaksService) -> dict:
             click.echo("\nYes selects this tool's Windows Update registry tweaks unless otherwise protected;")
             click.echo("No keeps them protected. Other protections may still apply.")
             click.echo("No changes are applied during setup; other policies may affect updates.")
-            preferences[key] = not click.confirm(question, default=not default)
-        else:
-            preferences[key] = click.confirm(question, default=default)
+        answer = click.confirm(question, default=preference_to_answer(key, default))
+        preferences[key] = preference_from_answer(key, answer)
 
     old_apps = previous["selected_appx_names"] if previous else []
     if old_apps:
@@ -390,7 +394,7 @@ def _setup_interactive(service: TweaksService) -> dict:
     choices = {**(previous or {}), **_call(lambda: service.profile(preferences, selected_tweaks, selected_apps))}
     click.echo("\nReview your choices:")
     for key, question in PREFERENCE_QUESTIONS.items():
-        answer = not preferences[key] if key == "use_windows_update" else preferences[key]
+        answer = preference_to_answer(key, preferences[key])
         click.echo(f"  {question} {'Yes' if answer else 'No'}")
     click.echo(f"  Registry defaults selected: {len(selected_tweaks)}")
     click.echo("  Run 'wintweaks query' after saving to review the selected registry changes.")
@@ -527,10 +531,9 @@ def query(config: Path | None, profile: Path | None, output_format: str, all_reg
     """Preview selected changes, or inspect registry tweaks and installed apps."""
     machine_readable = output_format != "text"
     _banner(output_format)
-    if all_registry and profile is not None:
-        raise click.UsageError("--reg cannot be combined with --profile")
-    if all_appx and not all_registry and profile is not None:
-        raise click.UsageError("--appx cannot be combined with --profile")
+    inspection_option = "--reg" if all_registry else "--appx" if all_appx else None
+    if profile is not None and inspection_option is not None:
+        raise click.UsageError(f"{inspection_option} cannot be combined with --profile")
     service = TweaksService(config)
     if all_registry and not machine_readable:
         click.echo("Read-only inspection: differs means the value or type is different, or not set.")
@@ -554,17 +557,19 @@ def apply(config: Path | None, profile: Path | None, output_format: str, dry_run
           tweak_ids: tuple[str, ...], app_names: tuple[str, ...]) -> None:
     """Apply selected registry and AppX changes."""
     _banner(output_format)
+    if not dry_run:
+        _require_admin()
     service = TweaksService(config)
     if profile is not None and (tweak_ids or app_names):
         raise click.UsageError("--profile cannot be combined with --tweak or --app")
     scoped = bool(tweak_ids or app_names)
     selected = list(tweak_ids) if scoped else _call(lambda: _selection(profile))
     apps = list(app_names) if scoped else None
-    preview = _call(lambda: service.query(selected, appx_names=apps)) if scoped else _call(lambda: service.query(selected))
+    preview = _call(lambda: service.query(selected, appx_names=apps))
     if dry_run:
         _finish({**preview, "dry_run": True}, output_format, tables=True, details=True)
         return
-    if any(item["status"] == "failed" for section in preview.values() for item in section["results"]):
+    if operation_has_failures(preview):
         _finish(preview, output_format, tables=True, details=True)
         return
     if not any(section["results"] for section in preview.values()):
@@ -587,9 +592,7 @@ def apply(config: Path | None, profile: Path | None, output_format: str, dry_run
     if any(item["status"] == "pending" for item in preview["appx"]["results"]):
         message = "Apply these changes? AppX removal affects all users and is not backed up"
     _confirm(yes, output_format, message, "--execute (or --yes/--y)")
-    _require_admin()
-    result = (_call(lambda: service.apply(selected, expected=preview, appx_names=apps)) if scoped else
-              _call(lambda: service.apply(selected, expected=preview)))
+    result = _call(lambda: service.apply(selected, expected=preview, appx_names=apps))
     _finish(result, output_format, tables=True, details=True)
 
 
@@ -628,8 +631,8 @@ def list_backups(output_format: str) -> None:
 @_output_option
 def restore(path: Path, yes: bool, output_format: str) -> None:
     _banner(output_format)
-    _confirm(yes, output_format, "Restore the registry values in this backup?")
     _require_admin()
+    _confirm(yes, output_format, "Restore the registry values in this backup?")
     _show(_call(lambda: TweaksService().restore(path)), output_format)
 
 

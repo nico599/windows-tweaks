@@ -98,11 +98,28 @@ as the CLI. Setup saves preferences without making system changes; saving it
 selects all unprotected registry defaults, replacing earlier registry selections.
 Registry and Apps require saved setup choices.
 
-Select one or more table rows and use right-click or **Actions** to save
-selections, edit registry values, classify apps, or preview and apply only
-those rows. Selecting a registry row applies its whole tweak, which may contain
-multiple values. Known registry options include their source; otherwise the
-editor accepts an advanced JSON value without claiming to know its meaning.
+The GUI uses a consistent Material-inspired layout with a grouped navigation
+drawer, page-level feedback, setup and overview cards, and persistent primary
+actions. Segoe UI or Segoe UI Variable is used when available, with native
+sans-serif fallbacks; technical registry values use Cascadia Mono or an
+available monospace fallback.
+
+Use **Open Registry** or **Open Apps** from the overview. The Apps workspace
+uses identity cards with localized manifest names and descriptions. Choices are
+limited to **Keep**, **Mark for removal**, and **Always keep**. Marking an app
+does not remove it; the bottom review action previews only marked apps, and the
+confirmation names the exact removal command, such as **Remove 2 apps**.
+
+Live app details are local and on demand. Sampling performs a one-second CPU
+sample, reports currently identified package processes and memory, and measures
+the package directory size. It does not save process metrics or run continuously.
+First-seen and last-seen history are not collected.
+
+Registry tables use human-readable tweak descriptions, while the details card
+contains raw paths and technical values. Selecting a registry row applies its
+whole tweak, which may contain multiple values. Known registry options include
+their source; otherwise the editor accepts an advanced JSON value without
+claiming to know its meaning.
 Backups can be restored in full. Applying or restoring requires administrator
 privileges; HKCU refers to the account running the GUI. A registry apply creates
 a backup, but restoring a backup does not create another backup. AppX removal
@@ -129,6 +146,13 @@ python -m windows_tweaks.gui
 ```
 
 You can also use `wintweaks-gui` after reinstalling the editable package.
+The GUI requires administrator privileges. On Windows, a standard launch requests
+elevation with the Windows UAC prompt and starts one elevated GUI process. If the
+prompt is declined or elevation cannot be started, the original process exits
+without changing the system. CLI commands that mutate the registry or remove
+apps do not attempt console elevation; `apply` and `backups restore` fail
+immediately and ask for an Administrator terminal. `apply --dry-run`, queries,
+setup, decisions, and other read-only operations do not require elevation.
 The GUI uses Tkinter, normally included with the python.org Windows installer;
 check it with `python -m tkinter`. If it is missing, modify or reinstall Python
 with the **tcl/tk and IDLE** component enabled. No Rust or C++ build tools are

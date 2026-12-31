@@ -6,7 +6,13 @@ import yaml
 from click.testing import CliRunner
 
 from windows_tweaks import cli
-from windows_tweaks.service import PREFERENCES, TweaksService
+from windows_tweaks.service import (
+    PREFERENCES,
+    TweaksService,
+    operation_has_failures,
+    preference_from_answer,
+    preference_to_answer,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +35,30 @@ class Packages:
 
     def remove(self, name):
         self.removed.append(name)
+
+
+@pytest.mark.parametrize("key", PREFERENCES)
+@pytest.mark.parametrize("answer", (True, False))
+def test_preference_prompt_conversion_is_centralized(key, answer):
+    preference = preference_from_answer(key, answer)
+    assert preference_to_answer(key, preference) is answer
+    if key != "use_windows_update":
+        assert preference is answer
+    else:
+        assert preference is not answer
+
+
+def test_operation_failure_detection_covers_result_and_manifest_errors():
+    assert operation_has_failures({
+        "registry": {"results": [{"status": "failed"}]},
+    })
+    assert operation_has_failures({
+        "appx": {"results": [], "packages": [{"manifest_error": "unavailable"}]},
+    })
+    assert not operation_has_failures({
+        "registry": {"results": [{"status": "pending"}]},
+        "appx": {"packages": [{"manifest_error": ""}]},
+    })
 
 
 def test_appx_decisions_are_persistent_exclusive_and_do_not_remove(config, registry, tmp_path, appx_patterns):
