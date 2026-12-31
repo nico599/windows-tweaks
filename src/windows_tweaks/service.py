@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from .windows import Appx, Maintenance, Registry
+from .windows import Appx, Maintenance, Registry, current_windows_build
 
 
 REGISTRY_TYPES = {
@@ -27,6 +27,9 @@ REGISTRY_TYPES = {
     "REG_DWORD": 4, "REG_MULTI_SZ": 7, "REG_QWORD": 11,
 }
 HIVES = {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE"}
+TWEAK_RISKS = ("safe", "cosmetic", "moderate", "advanced", "caution")
+TWEAK_CONFIDENCE = ("verified", "documented", "review")
+COMPATIBILITY_STATES = ("supported", "warning", "unknown", "not_applicable")
 PREFERENCES = {
     "use_office_365": True, "use_onedrive": True, "use_teams": True,
     "use_windows_search": True, "use_windows_update": True,
@@ -64,6 +67,23 @@ def preference_from_answer(key: str, answer: bool) -> bool:
     if key not in PREFERENCES or not isinstance(answer, bool):
         raise ValueError("Invalid preference answer")
     return not answer if key in INVERTED_PREFERENCE_KEYS else answer
+
+
+def _compatibility(
+    *,
+    state: str = "supported",
+    reason: str = "",
+    source: str = "catalogue",
+    conflicts: list[str] | None = None,
+) -> dict:
+    if state not in COMPATIBILITY_STATES:
+        raise ValueError(f"Unknown compatibility state: {state}")
+    return {
+        "state": state,
+        "reason": reason,
+        "source": source,
+        "conflicts": conflicts or [],
+    }
 
 
 def operation_has_failures(data: dict) -> bool:
@@ -303,6 +323,32 @@ class TweaksService:
             entries.append(entry)
         return {"entries": list(reversed(entries))}
 
+    def list_app_removals(self, limit: int = 100) -> dict:
+        removals = []
+        for entry in self.list_audit(max(limit * 5, 100))["entries"]:
+            if entry["operation"] not in (
+                "system_changes_applied",
+                "system_changes_preflight_failed",
+            ):
+                continue
+            for name in entry["changes"].get("apps", []):
+                removals.append({
+                    "timestamp": entry["timestamp"],
+                    "name": name,
+                    "result": entry["result"],
+                    "operation": entry["operation"],
+                    "scope": "all users",
+                    "backup_available": False,
+                    "rollback_available": False,
+                    "recovery": (
+                        "Reinstall only from Microsoft Store or another trusted package source; "
+                        "app data and availability are not guaranteed."
+                    ),
+                })
+            if len(removals) >= limit:
+                break
+        return {"removals": removals[:limit]}
+
     def _preferences(self, supplied: dict[str, bool] | None) -> dict[str, bool]:
         if supplied is None:
             return dict(PREFERENCES)
@@ -365,6 +411,20 @@ class TweaksService:
             tweaks, disabled = self._selected(tweak_ids, overrides)
             if disabled:
                 raise ValueError(f"Disabled tweaks cannot be selected: {', '.join(disabled)}")
+            choice_groups = {}
+            for tweak in tweaks:
+                group = tweak.get("choice_group")
+                if group:
+                    choice_groups.setdefault(group, []).append(tweak["id"])
+            conflicting = {
+                group: ids for group, ids in choice_groups.items() if len(ids) > 1
+            }
+            if conflicting:
+                details = "; ".join(
+                    f"{group}: {', '.join(ids)}"
+                    for group, ids in conflicting.items()
+                )
+                raise ValueError(f"Conflicting choices in one group: {details}")
             self._check_tweak_preferences(tweaks, prefs)
         if apps and validate_selections:
             patterns = self._appx_protection()
@@ -432,9 +492,22 @@ class TweaksService:
         prefs = self._preferences(preferences if preferences is not None else
                                   choices["preferences"] if choices else None)
         tweaks, disabled = self._selected(None, choices.get("registry_overrides") if choices else None)
+        build = current_windows_build()
         return {"tweaks": [
             {"id": tweak["id"], "description": tweak["description"], "category": tweak["category"],
              "hive": tweak["hive"], "subkey": tweak["subkey"],
+             "risk": tweak.get("risk", "advanced"),
+             "confidence": tweak.get("confidence", "review"),
+             "requires_reboot": tweak.get("requires_reboot", False),
+             "min_build": tweak.get("min_build"), "max_build": tweak.get("max_build"),
+             "choice_group": tweak.get("choice_group"),
+             "default_selected": tweak.get("default_selected", True),
+             "build_applicable": (
+                 build is None
+                 or (tweak.get("min_build") is None or build >= tweak["min_build"])
+                 and (tweak.get("max_build") is None or build <= tweak["max_build"])
+             ),
+             "compatibility": self._tweak_compatibility(tweak, prefs, build),
              "values": [{**value, "value": _encode(value["value"])} for value in tweak["values"]],
              "note": tweak.get("note"), "protected_by": _protected_tweak(tweak, prefs)}
             for tweak in tweaks
@@ -470,6 +543,27 @@ class TweaksService:
             if not all(isinstance(item.get(key), str) and item[key]
                        for key in ("description", "category", "subkey")):
                 raise ValueError(f"Tweak {tweak_id} is missing required fields")
+            risk = item.get("risk", "advanced")
+            confidence = item.get("confidence", "review")
+            if risk not in TWEAK_RISKS:
+                raise ValueError(f"Tweak {tweak_id} has invalid risk {risk!r}")
+            if confidence not in TWEAK_CONFIDENCE:
+                raise ValueError(f"Tweak {tweak_id} has invalid confidence {confidence!r}")
+            for field in ("min_build", "max_build"):
+                build = item.get(field)
+                if build is not None and (
+                    not isinstance(build, int) or isinstance(build, bool) or build < 1
+                ):
+                    raise ValueError(f"Tweak {tweak_id} has invalid {field}")
+            if not isinstance(item.get("requires_reboot", False), bool):
+                raise ValueError(f"Tweak {tweak_id} requires_reboot must be boolean")
+            if not isinstance(item.get("default_selected", True), bool):
+                raise ValueError(f"Tweak {tweak_id} default_selected must be boolean")
+            choice_group = item.get("choice_group")
+            if choice_group is not None and (
+                not isinstance(choice_group, str) or not choice_group
+            ):
+                raise ValueError(f"Tweak {tweak_id} has invalid choice_group")
             if item.get("hive") not in HIVES:
                 raise ValueError(f"Tweak {tweak_id} has an unsupported hive")
             values = item.get("values")
@@ -478,7 +572,17 @@ class TweaksService:
             values = [{**value, "value": override_values.get((tweak_id, value["name"].casefold()), value["value"])}
                       if isinstance(value, dict) and isinstance(value.get("name"), str) and "value" in value
                       else value for value in values]
-            item = {**item, "values": values}
+            item = {
+                **item,
+                "values": values,
+                "risk": risk,
+                "confidence": confidence,
+                "requires_reboot": item.get("requires_reboot", False),
+                "min_build": item.get("min_build"),
+                "max_build": item.get("max_build"),
+                "choice_group": choice_group,
+                "default_selected": item.get("default_selected", True),
+            }
             for value in values:
                 _validate_value(tweak_id, value)
                 options = value.get("options", [])
@@ -514,6 +618,19 @@ class TweaksService:
         inspect_registry = all_registry or not all_appx
         inspect_appx = all_appx or not all_registry
         tweaks, disabled = self._selected(None if all_registry else selected_ids, choices.get("registry_overrides")) if inspect_registry else ([], [])
+        build = current_windows_build()
+        unsupported = [
+            tweak["id"] for tweak in tweaks
+            if build is not None and (
+                tweak.get("min_build") is not None and build < tweak["min_build"]
+                or tweak.get("max_build") is not None and build > tweak["max_build"]
+            )
+        ]
+        if unsupported and not all_registry:
+            raise ValueError(
+                "Selected tweaks are not supported on this Windows build: "
+                + ", ".join(unsupported)
+            )
         if not all_registry:
             self._check_tweak_preferences(tweaks, choices["preferences"])
         results = []
@@ -524,7 +641,15 @@ class TweaksService:
             if all_registry:
                 result.update(selected_for_apply=tweak["id"] in selected_ids,
                               protected_by=_protected_tweak(tweak, choices["preferences"]),
-                              description=tweak["description"], note=tweak.get("note"))
+                              description=tweak["description"], note=tweak.get("note"),
+                              risk=tweak.get("risk", "review"),
+                              confidence=tweak.get("confidence", "review"),
+                              requires_reboot=tweak.get("requires_reboot", False),
+                              choice_group=tweak.get("choice_group"),
+                              build_applicable=tweak["id"] not in unsupported,
+                              compatibility=self._tweak_compatibility(
+                                  tweak, choices["preferences"], build
+                              ))
             try:
                 for value in tweak["values"]:
                     exists, current, kind = self.registry.read(
@@ -708,9 +833,33 @@ class TweaksService:
                         self.registry.write(tweak["hive"], tweak["subkey"], value["name"],
                                             value["value"], desired_type)
                         changed = True
-                        values.append({"name": value["name"], "status": "applied"})
+                        verified, actual, actual_type = self.registry.read(
+                            tweak["hive"], tweak["subkey"], value["name"]
+                        )
+                        if not verified or actual != value["value"] or actual_type != desired_type:
+                            values.append({
+                                "name": value["name"],
+                                "status": "failed",
+                                "error": "Verification did not match the configured value",
+                                "verification": "failed",
+                            })
+                            result.update(
+                                status="failed",
+                                error="Registry verification failed",
+                                values=values,
+                            )
+                            break
+                        values.append({
+                            "name": value["name"],
+                            "status": "applied",
+                            "verification": "verified",
+                        })
                     else:
-                        values.append({"name": value["name"], "status": "already_set"})
+                        values.append({
+                            "name": value["name"],
+                            "status": "already_set",
+                            "verification": "already_set",
+                        })
                 except (OSError, ValueError, TypeError) as exc:
                     values.append({"name": value["name"], "status": "failed", "error": str(exc)})
                     values.extend({"name": remaining["name"], "status": "skipped"}
@@ -719,6 +868,8 @@ class TweaksService:
                     break
             else:
                 result.update(status="applied" if changed else "already_set", values=values)
+            if backup:
+                result["rollback_available"] = True
             results.append(result)
         plan["registry"]["backup_path"] = backup
         plan["registry"]["results"] = results
@@ -1145,7 +1296,32 @@ class TweaksService:
         }
 
     def list_services(self) -> dict:
-        items = self.maintenance.list_services()
+        choices = self.preferences()
+        preferences = choices["preferences"] if choices else dict(PREFERENCES)
+        items = []
+        for item in self.maintenance.list_services():
+            protected = []
+            name = item["name"].casefold()
+            if name == "wsearch" and preferences["use_windows_search"]:
+                protected.append("use_windows_search")
+            xbox_services = {
+                "xblgamesave", "xblauthmanager", "xboxnetapisvc", "xboxgipsvc"
+            }
+            if name in xbox_services and preferences["use_xbox"]:
+                protected.append("use_xbox")
+            compatibility = (
+                _compatibility(
+                    state="not_applicable",
+                    reason="Protected because the related feature is selected as in use.",
+                    source="user_preference",
+                    conflicts=protected,
+                )
+                if protected
+                else _compatibility(
+                    reason="The service exists locally and can be inspected."
+                )
+            )
+            items.append({**item, "compatibility": compatibility})
         return {
             "items": items,
             "summary": {
@@ -1157,6 +1333,55 @@ class TweaksService:
                 ),
             },
         }
+
+    def _tweak_compatibility(
+        self,
+        tweak: dict,
+        preferences: dict[str, bool],
+        build: int | None,
+    ) -> dict:
+        protected = _protected_tweak(tweak, preferences)
+        if protected:
+            return _compatibility(
+                state="not_applicable",
+                reason="Protected because the feature is selected as in use.",
+                source="user_preference",
+                conflicts=protected,
+            )
+        if build is not None:
+            if tweak.get("min_build") is not None and build < tweak["min_build"]:
+                return _compatibility(
+                    state="not_applicable",
+                    reason=f"Requires Windows build {tweak['min_build']} or newer; detected {build}.",
+                    source="windows_build",
+                )
+            if tweak.get("max_build") is not None and build > tweak["max_build"]:
+                return _compatibility(
+                    state="not_applicable",
+                    reason=f"Applies only through Windows build {tweak['max_build']}; detected {build}.",
+                    source="windows_build",
+                )
+        if tweak.get("confidence") == "review":
+            return _compatibility(
+                state="warning",
+                reason="The configured behavior needs explicit review for this Windows build.",
+                source="confidence",
+            )
+        if build is None and (
+            tweak.get("min_build") is not None or tweak.get("max_build") is not None
+        ):
+            return _compatibility(
+                state="unknown",
+                reason="The Windows build could not be determined.",
+                source="windows_build",
+            )
+        return _compatibility(
+            reason=(
+                "Verified against this catalogue."
+                if tweak.get("confidence") == "verified"
+                else "Documented catalogue behavior."
+            )
+        )
 
     def set_startup(self, item_id: str, enabled: bool) -> dict:
         if not isinstance(enabled, bool):

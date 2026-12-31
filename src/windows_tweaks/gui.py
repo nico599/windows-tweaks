@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from typing import Callable
 
+from . import update as updater
 from .formatting import registry_value_text
 from .service import (
     PREFERENCE_QUESTIONS,
@@ -214,7 +215,13 @@ class RegistryValueDialog(simpledialog.Dialog):
 
 
 class WindowsTweaksApp:
-    def __init__(self, root: tk.Tk, service: TweaksService | None = None) -> None:
+    def __init__(
+        self,
+        root: tk.Tk,
+        service: TweaksService | None = None,
+        *,
+        check_updates: bool = False,
+    ) -> None:
         self.root = root
         self.service = service if service is not None else TweaksService()
         self._results: queue.Queue[tuple[str, dict | None, str | None]] = queue.Queue()
@@ -230,6 +237,8 @@ class WindowsTweaksApp:
         self._operation_done: Callable[[dict], None] | None = None
         self._operation_done_on_close = False
         self._closing = False
+        self._update_results: queue.Queue[dict | None] = queue.Queue()
+        self._update_worker: threading.Thread | None = None
         root.title("Windows Tweaks")
         root.geometry("1120x720")
         root.minsize(840, 560)
@@ -329,8 +338,16 @@ class WindowsTweaksApp:
         header.columnconfigure(0, weight=1)
         self.title = ttk.Label(header, font=self.heading_font, style="Title.TLabel")
         self.title.grid(row=0, column=0, sticky="w")
+        self.update_button = ttk.Button(
+            header,
+            text="↻ Update available",
+            command=self._show_update_notice,
+            style="Update.TButton",
+        )
+        self.update_button.grid(row=0, column=1, sticky="ne", padx=(16, 0), pady=5)
+        self.update_button.grid_remove()
         ttk.Label(header, text="Preview", style="TonalBadge.TLabel").grid(
-            row=0, column=1, sticky="ne", padx=(16, 0), pady=5
+            row=0, column=2, sticky="ne", padx=(8, 0), pady=5
         )
         self.description = ttk.Label(header, style="Muted.TLabel")
         self.description.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
@@ -391,6 +408,11 @@ class WindowsTweaksApp:
         )
         self.export_backup_button.pack_forget()
         self.import_backup_button.pack_forget()
+        self.app_removals_filter = ttk.Button(
+            self.table_actions, text="Show AppX removals",
+            command=self._show_app_removal_history, style="Secondary.TButton"
+        )
+        self.app_removals_filter.pack_forget()
         self.selection_count = tk.StringVar(root, value="Select rows to act on them")
         ttk.Label(self.table_actions, textvariable=self.selection_count,
                   style="Muted.TLabel").pack(side="left", padx=(16, 0))
@@ -546,6 +568,8 @@ class WindowsTweaksApp:
         root.bind("<<ThemeChanged>>", self._configure_colors, add="+")
         self._configure_colors()
         self.show_page("Overview")
+        if check_updates:
+            self.root.after(500, self._start_update_check)
 
     def _configure_theme(self) -> None:
         style = ttk.Style(self.root)
@@ -678,6 +702,10 @@ class WindowsTweaksApp:
             "Secondary.TMenubutton", background=THEME["surface"], foreground=THEME["primary"],
             font=self.body_bold_font, padding=(14, 8), borderwidth=0
         )
+        style.configure(
+            "Update.TButton", background=THEME["warning_container"],
+            foreground=THEME["warning_text"], font=self.body_bold_font, padding=(10, 7)
+        )
         style.configure("TCheckbutton", font=self.body_font, background=THEME["surface"])
         style.configure(
             "Switch.TCheckbutton", background=THEME["surface_variant"], padding=(4, 4)
@@ -740,6 +768,47 @@ class WindowsTweaksApp:
             self.error_label.pack(fill="x", pady=(4, 0))
         else:
             self.error_label.pack_forget()
+
+    def _start_update_check(self) -> None:
+        if self._update_worker is not None:
+            return
+
+        def check() -> None:
+            self._update_results.put(updater.update_notice())
+
+        self._update_worker = threading.Thread(target=check, daemon=True)
+        self._update_worker.start()
+        self.root.after(250, self._poll_update_notice)
+
+    def _poll_update_notice(self) -> None:
+        try:
+            status = self._update_results.get_nowait()
+        except queue.Empty:
+            self.root.after(250, self._poll_update_notice)
+            return
+        self._update_worker = None
+        if status and status.get("revisions_differ"):
+            self._update_status = status
+            self.update_button.grid()
+
+    def _show_update_notice(self) -> None:
+        status = getattr(self, "_update_status", None)
+        if not status:
+            return
+        branch = status.get("branch", status.get("current_branch", "current branch"))
+        lines = [
+            f"An update is available on {branch}.",
+            "",
+            f"Current: {status.get('current_commit', '')[:12]}",
+            f"Available: {status.get('remote_commit', '')[:12]}",
+            "",
+            f"Review it with: wintweaks update --branch {branch} --dry-run",
+            "Nothing is downloaded or installed automatically.",
+        ]
+        if not status.get("worktree_clean", True):
+            lines.append("")
+            lines.append("Resolve local checkout changes before updating.")
+        self._text_dialog("Update available", "\n".join(lines))
 
     def _bind_canvas_mousewheel(self, canvas: tk.Canvas) -> None:
         def contains_pointer(event: tk.Event) -> bool:
@@ -925,6 +994,7 @@ class WindowsTweaksApp:
         self._configure_actions(page)
         if page == "Registry backups":
             self.actions_button.pack_forget()
+            self.app_removals_filter.pack_forget()
             self.export_backup_button.pack(side="left", padx=(8, 0))
             self.import_backup_button.pack(side="left", padx=(8, 0))
             self.export_backup_button.state(["disabled"])
@@ -932,9 +1002,11 @@ class WindowsTweaksApp:
             self.actions_button.pack_forget()
             self.export_backup_button.pack_forget()
             self.import_backup_button.pack_forget()
+            self.app_removals_filter.pack(side="left", padx=(8, 0))
         else:
             self.export_backup_button.pack_forget()
             self.import_backup_button.pack_forget()
+            self.app_removals_filter.pack_forget()
             self.actions_button.pack(side="left", padx=(8, 0), after=self.refresh)
         self.table_primary.configure(
             text={
@@ -1020,6 +1092,30 @@ class WindowsTweaksApp:
         else:
             self._preview_selected()
 
+    def _show_app_removal_history(self) -> None:
+        try:
+            data = self.service.list_app_removals()
+        except (OSError, ValueError, TypeError) as exc:
+            self.error.set(str(exc))
+            return
+        self.table.delete(*self.table.get_children())
+        self._row_data.clear()
+        for item in data["removals"]:
+            values = (
+                item["timestamp"],
+                "AppX removal",
+                item["result"],
+                f"{item['name']} · scope: {item['scope']} · no rollback",
+            )
+            row = self.table.insert(
+                "", "end", values=values, tags=("good",)
+            )
+            self._row_data[row] = item
+        self.status.set(
+            f"Loaded {len(data['removals'])} AppX removal history entries. "
+            "No app data was backed up and removal cannot be undone by this tool."
+        )
+
     def _show_context_menu(self, event: tk.Event) -> None:
         row = self.table.identify_row(event.y)
         if not row:
@@ -1077,7 +1173,21 @@ class WindowsTweaksApp:
         if self.page.get() == "Registry":
             tweak, value = row.get("tweak", {}), row.get("value", {})
             details += f"\nRegistry path: {tweak.get('hive', '')}\\{tweak.get('subkey', '')}"
-            for label, text in (("Category", tweak.get("category")), ("Note", tweak.get("note")),
+            for label, text in (("Category", tweak.get("category")),
+                                ("Risk", tweak.get("risk")),
+                                ("Confidence", tweak.get("confidence")),
+                                ("Compatibility", tweak.get("compatibility", {}).get("state")),
+                                ("Compatibility reason", tweak.get("compatibility", {}).get("reason")),
+                                ("Conflicts with", ", ".join(
+                                    tweak.get("compatibility", {}).get("conflicts", [])
+                                ) or None),
+                                ("Build applicable", (
+                                    "yes" if tweak.get("build_applicable", True) else "no"
+                                )),
+                                ("Restart required", (
+                                    "yes" if tweak.get("requires_reboot") else "no"
+                                )),
+                                ("Note", tweak.get("note")),
                                 ("Value note", value.get("note")), ("Source", value.get("source"))):
                 if text:
                     details += f"\n{label}: {text}"
@@ -1611,7 +1721,11 @@ class WindowsTweaksApp:
             return
         try:
             preferences = self._setup_preferences()
-            count = sum(not _protected_tweak(tweak, preferences) for tweak in self._setup_tweaks)
+            count = sum(
+                not _protected_tweak(tweak, preferences)
+                and tweak.get("default_selected", True)
+                for tweak in self._setup_tweaks
+            )
             package_by_name = {package["name"].casefold(): package for package in self._setup_packages}
             for check in self.setup_appx_frame.winfo_children():
                 if not isinstance(check, ttk.Checkbutton):
@@ -1752,7 +1866,10 @@ class WindowsTweaksApp:
             )
         self._setup_previous = previous
         self._setup_loaded = True
-        count = sum(not tweak["protected_by"] for tweak in data["tweaks"])
+        count = sum(
+            not tweak["protected_by"] and tweak.get("default_selected", True)
+            for tweak in data["tweaks"]
+        )
         appx_count = sum(bool(var.get()) for var in self.setup_appx_vars.values())
         self.setup_review.set(
             f"Registry defaults selected: {count}\n"
@@ -1797,7 +1914,10 @@ class WindowsTweaksApp:
                 if self.service.preferences() != previous:
                     raise ValueError("Saved choices changed; reload setup before saving.")
                 tweaks = self.service.list_tweaks(preferences)["tweaks"]
-                selected_tweaks = [item["id"] for item in tweaks if not item["protected_by"]]
+                selected_tweaks = [
+                    item["id"] for item in tweaks
+                    if not item["protected_by"] and item.get("default_selected", True)
+                ]
                 profile = self.service.profile(preferences, selected_tweaks, selected_apps)
                 choices = self._merge_optional_setup_fields(previous, profile)
                 saved = self.service.save_preferences(choices)
@@ -1999,6 +2119,9 @@ class WindowsTweaksApp:
                 if item["delayed_auto"]:
                     state += " · delayed auto"
                 impact = item["description"] or "No local service description was reported."
+                compatibility = item.get("compatibility", {})
+                if compatibility.get("state") == "not_applicable":
+                    impact += f" Protected by {', '.join(compatibility.get('conflicts', []))}."
                 if item["dependencies"]:
                     impact += f" Depends on: {', '.join(item['dependencies'])}."
                 rows.append((
@@ -2089,7 +2212,7 @@ def main() -> None:
         root.destroy()
         return
     root.deiconify()
-    WindowsTweaksApp(root)
+    WindowsTweaksApp(root, check_updates=True)
     root.mainloop()
 
 

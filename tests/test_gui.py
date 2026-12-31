@@ -82,6 +82,24 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert int(app.vertical.cget("width")) == 8
 
 
+def test_gui_update_notice_is_non_blocking(app, monkeypatch):
+    app._update_results.put({
+        "branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    })
+    app._poll_update_notice()
+    app.root.update()
+    assert app.update_button.grid_info()
+    dialogs = []
+    monkeypatch.setattr(app, "_text_dialog", lambda *args, **kwargs: dialogs.append(args))
+    app.update_button.invoke()
+    assert dialogs[0][0] == "Update available"
+    assert "Nothing is downloaded or installed automatically" in dialogs[0][1]
+
+
 def test_menu_navigation_and_exit(app):
     view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
     view.invoke("Registry")

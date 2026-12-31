@@ -87,10 +87,108 @@ tweaks:
 - id: privacy_copilot
   description: Disable Windows Copilot
   category: privacy
+  risk: moderate
+  confidence: documented
   hive: HKEY_LOCAL_MACHINE
   subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot
   values:
   - name: TurnOffWindowsCopilot
+    value: 1
+    type: REG_DWORD
+- id: privacy_recall
+  description: Disable Recall snapshots and AI data analysis
+  category: privacy
+  risk: moderate
+  confidence: documented
+  min_build: 22621
+  default_selected: false
+  note: Applies only when Recall and Windows AI policies are available on this build.
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+  values:
+  - name: DisableAIDataAnalysis
+    value: 1
+    type: REG_DWORD
+  - name: AllowRecallEnablement
+    value: 0
+    type: REG_DWORD
+  - name: TurnOffSavingSnapshots
+    value: 1
+    type: REG_DWORD
+- id: privacy_location_services
+  description: Disable device-wide location services
+  category: privacy
+  risk: caution
+  confidence: documented
+  default_selected: false
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors
+  values:
+  - name: DisableLocation
+    value: 1
+    type: REG_DWORD
+- id: privacy_find_my_device
+  description: Disable Find My Device
+  category: privacy
+  risk: caution
+  confidence: review
+  default_selected: false
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\FindMyDevice
+  values:
+  - name: AllowFindMyDevice
+    value: 0
+    type: REG_DWORD
+- id: privacy_start_recommended
+  description: Hide the Recommended section in Start
+  category: privacy
+  risk: cosmetic
+  confidence: documented
+  min_build: 22621
+  default_selected: false
+  hive: HKEY_CURRENT_USER
+  subkey: SOFTWARE\Policies\Microsoft\Windows\Explorer
+  values:
+  - name: HideRecommendedSection
+    value: 1
+    type: REG_DWORD
+- id: privacy_store_search_suggestions
+  description: Disable Store suggestions in Windows Search
+  category: privacy
+  risk: cosmetic
+  confidence: review
+  min_build: 22621
+  default_selected: false
+  hive: HKEY_CURRENT_USER
+  subkey: Software\Microsoft\Windows\CurrentVersion\SearchSettings
+  values:
+  - name: IsStoreSuggestionsEnabled
+    value: 0
+    type: REG_DWORD
+- id: privacy_settings_365_ads
+  description: Hide Microsoft 365 promotional content in Settings
+  category: privacy
+  risk: cosmetic
+  confidence: review
+  min_build: 22000
+  default_selected: false
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\CloudContent
+  values:
+  - name: DisableConsumerAccountStateContent
+    value: 1
+    type: REG_DWORD
+- id: perf_update_auto_reboot
+  description: Prevent automatic restart while a user is signed in
+  category: performance
+  risk: moderate
+  confidence: documented
+  hive: HKEY_LOCAL_MACHINE
+  subkey: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+  choice_group: windows-update-restart
+  default_selected: false
+  values:
+  - name: NoAutoRebootWithLoggedOnUsers
     value: 1
     type: REG_DWORD
 - id: privacy_search_suggestions

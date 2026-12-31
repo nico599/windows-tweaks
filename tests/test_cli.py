@@ -90,6 +90,20 @@ def test_update_text_confirmation_can_be_declined(monkeypatch):
     assert "fast-forward" in result.output
 
 
+def test_update_notice_copy_is_actionable_and_preserves_dirty_warning():
+    status = {
+        "branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": False,
+    }
+    lines = cli._update_notice_lines(status)
+    assert "Update available on dev" in lines[0]
+    assert "wintweaks update --branch dev --dry-run" in lines[1]
+    assert "local checkout has changes" in lines[2]
+
+
 def test_update_text_is_concise_and_verbose_diagnostics_are_optional(monkeypatch):
     status = {"branch": "main", "current_branch": "main", "current_commit": "a" * 40,
               "remote_commit": "b" * 40, "revisions_differ": True, "worktree_clean": True}
@@ -452,7 +466,8 @@ def test_query_rejects_retired_and_invalid_output_options(config, registry, tmp_
     service.save_preferences(service.profile())
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)
     result = CliRunner().invoke(cli.main, ["query", "--json"])
-    assert result.exit_code != 0 and "No such option: --json" in result.output
+    assert result.exit_code != 0
+    assert "No such option" in result.output and "--json" in result.output
     result = CliRunner().invoke(cli.main, ["query", "--output", "xml"])
     assert result.exit_code != 0 and "Invalid value" in result.output
 

@@ -156,6 +156,28 @@ def test_update_rejects_detached_head_and_does_not_refresh_unchanged_checkout(ch
         updater.check_update()
 
 
+def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    calls = []
+    status = {
+        "branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    monkeypatch.setattr(
+        updater, "check_current_update",
+        lambda **kwargs: calls.append(kwargs) or status,
+    )
+    assert updater.update_notice() == status
+    assert updater.update_notice() == status
+    assert calls == [{"timeout": 5}]
+    monkeypatch.setenv("WT_UPDATE_CHECK", "0")
+    assert updater.update_notice(force=True) is None
+    assert len(calls) == 1
+
+
 def test_update_preserves_ignored_file_that_conflicts_with_remote(checkout, monkeypatch):
     project, seed = checkout
     (project / ".git" / "info" / "exclude").write_text("local-file\n", encoding="utf-8")

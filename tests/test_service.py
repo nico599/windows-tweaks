@@ -92,6 +92,8 @@ def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     assert services["summary"] == {
         "services": 1, "running": 1, "stopped": 0, "automatic": 1,
     }
+    assert services["items"][0]["compatibility"]["state"] == "not_applicable"
+    assert services["items"][0]["compatibility"]["conflicts"] == ["use_windows_search"]
 
 
 def test_registry_backup_export_import_and_audit(service, registry, tmp_path):
@@ -114,6 +116,35 @@ def test_registry_backup_export_import_and_audit(service, registry, tmp_path):
     assert backups["backups"][0]["original_created_at"]
     assert backups["backups"][1]["source"] == "native"
     assert backups["backups"][0]["value_count"] == 2
+
+
+def test_app_removal_history_keeps_identity_without_metadata(config, registry, tmp_path):
+    class Apps:
+        def list(self):
+            return [{"name": "Contoso.Removable", "version": "1.0"}]
+
+        def remove(self, name):
+            return None
+
+    service = TweaksService(
+        config, tmp_path / "state", registry=registry, appx=Apps()
+    )
+    service.save_preferences(service.profile(selected_appx_names=["Contoso.Removable"]))
+    service.apply()
+    history = service.list_app_removals()
+    assert history["removals"] == [{
+        "timestamp": history["removals"][0]["timestamp"],
+        "name": "Contoso.Removable",
+        "result": "complete",
+        "operation": "system_changes_applied",
+        "scope": "all users",
+        "backup_available": False,
+        "rollback_available": False,
+        "recovery": (
+            "Reinstall only from Microsoft Store or another trusted package source; "
+            "app data and availability are not guaranteed."
+        ),
+    }]
 
 
 def test_registry_backups_are_limited_and_location_is_exposed(
@@ -149,6 +180,11 @@ def test_query_dry_run_apply_and_restore(service, registry):
 
     result = service.apply()
     assert result["registry"]["results"][0]["status"] == "applied"
+    assert all(
+        value["verification"] in ("verified", "already_set")
+        for value in result["registry"]["results"][0]["values"]
+    )
+    assert result["registry"]["results"][0]["rollback_available"]
     assert service.list_backups()["backups"][0]["complete"]
     assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "Existing")] == (1, 4)
     assert registry.store[("HKEY_CURRENT_USER", "Software\\Example", "New")] == ("new", 1)

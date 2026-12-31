@@ -236,6 +236,20 @@ with the **tcl/tk and IDLE** component enabled. No Rust or C++ build tools are
 needed. This still requires Python: a standalone Windows installer has not
 been created. Windows execution has not yet been verified on a real machine.
 
+## Release security checks
+
+Releases can be verified locally without CI or compilation. From a clean,
+tagged checkout run:
+
+```powershell
+python scripts/release_check.py --tag vX.Y.Z
+```
+
+The procedure blocks on test failures or known vulnerable runtime/release-tool
+dependencies, builds and validates the wheel/source package, writes a CycloneDX
+SBOM, records exact resolved dependencies, and produces SHA-256 checksums. See
+[the release procedure](docs/release-process.md) and [security policy](SECURITY.md).
+
 ## First-run choices
 
 ```powershell
@@ -320,6 +334,23 @@ The default branch is `main`; use `--branch dev` for a checkout on `dev`.
 The updater never switches branches. `--dry-run` checks revisions without
 fetching or changing the checkout. `revisions_differ` means only that the
 commits differ, not necessarily that the remote is newer.
+
+When running in a terminal, text output includes a concise update notice once
+per day after a read-only current-branch check. The desktop GUI performs the
+same check in the background and shows a non-blocking badge. No update is
+downloaded or installed automatically. Set `WT_UPDATE_CHECK=0` to disable these
+read-only notices; the explicit `wintweaks update` command remains available.
+
+Registry choices now carry applicability metadata learned from the Win11Debloat
+and RyTuneX catalogue patterns: risk, evidence confidence, Windows build range,
+restart requirement, mutually exclusive choice group, and whether setup selects
+the choice by default. New caution/cosmetic and build-gated choices are opt-in.
+After an apply, changed values are read back for verification, and results mark
+whether a registry backup is available for rollback.
+
+AppX removals remain non-reversible. The Audit log identifies removed package
+names and scope but does not claim a rollback. Reinstallation must use a
+trusted package source and cannot guarantee app data recovery.
 
 On Windows, run updates through `python -m windows_tweaks.cli` as shown above.
 The `wintweaks.exe` launcher can be locked while running, preventing pip from

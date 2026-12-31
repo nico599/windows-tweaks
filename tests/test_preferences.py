@@ -61,6 +61,81 @@ def test_operation_failure_detection_covers_result_and_manifest_errors():
     })
 
 
+def test_choice_groups_reject_competing_tweaks(config, registry, tmp_path):
+    definitions = yaml.safe_load(config.read_text())["tweaks"]
+    for item in definitions:
+        if item["id"] == "test":
+            item.setdefault("choice_group", "example-choice")
+    definitions.append({
+        **definitions[0],
+        "id": "other",
+        "description": "Other choice",
+        "choice_group": "example-choice",
+    })
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    with pytest.raises(ValueError, match="Conflicting choices"):
+        service.save_preferences(
+            service.profile(selected_tweak_ids=["test", "other"])
+        )
+
+
+def test_new_review_tweaks_are_not_selected_by_setup_defaults(config, registry, tmp_path):
+    definitions = yaml.safe_load(config.read_text())["tweaks"]
+    definitions.append({
+        **definitions[0],
+        "id": "review_choice",
+        "description": "Review-only choice",
+        "default_selected": False,
+        "risk": "caution",
+        "confidence": "documented",
+        "min_build": 22000,
+        "requires_reboot": True,
+    })
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    item = next(item for item in service.list_tweaks()["tweaks"] if item["id"] == "review_choice")
+    assert item["risk"] == "caution"
+    assert item["confidence"] == "documented"
+    assert item["default_selected"] is False
+    assert item["requires_reboot"] is True
+    assert item["min_build"] == 22000
+
+
+def test_build_gates_reject_unsupported_selected_tweak(
+    config, registry, tmp_path, monkeypatch
+):
+    definitions = yaml.safe_load(config.read_text())["tweaks"]
+    definitions[0]["min_build"] = 24000
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr("windows_tweaks.service.current_windows_build", lambda: 22000)
+    with pytest.raises(ValueError, match="not supported"):
+        service.query()
+
+
+def test_tweak_compatibility_explains_user_preference(config, registry, tmp_path, monkeypatch):
+    definitions = yaml.safe_load(config.read_text())["tweaks"]
+    definitions[0].update({
+        "id": "perf_search_service",
+        "subkey": "SYSTEM\\CurrentControlSet\\Services\\WSearch",
+    })
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr("windows_tweaks.service.current_windows_build", lambda: 26100)
+    tweak = next(
+        item for item in service.list_tweaks({
+            **PREFERENCES,
+            "use_windows_search": True,
+        })["tweaks"]
+        if item["id"] == "perf_search_service"
+    )
+    assert tweak["compatibility"]["state"] == "not_applicable"
+    assert tweak["compatibility"]["source"] == "user_preference"
+    assert "use_windows_search" in tweak["compatibility"]["conflicts"]
+
+
 def test_appx_decisions_are_persistent_exclusive_and_do_not_remove(config, registry, tmp_path, appx_patterns):
     backend = Packages()
     service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)

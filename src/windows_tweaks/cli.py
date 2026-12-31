@@ -50,6 +50,36 @@ def _banner(output_format: str) -> None:
         border = "─" * (width + 2)
         click.echo("\n".join([f"┌{border}┐", *(f"│ {line:<{width}} │" for line in lines), f"└{border}┘"]))
         click.echo(f"Version {_version()}\n")
+        _show_update_notice()
+
+
+def _show_update_notice() -> None:
+    if not sys.stdout.isatty():
+        return
+    try:
+        context = click.get_current_context(silent=True)
+        if context is not None and context.find_root().invoked_subcommand == "update":
+            return
+        status = updater.update_notice()
+    except (OSError, updater.UpdateError, ValueError, TypeError):
+        return
+    if not status or not status.get("revisions_differ"):
+        return
+    for line in _update_notice_lines(status):
+        click.echo(line)
+
+
+def _update_notice_lines(status: dict) -> list[str]:
+    branch = status.get("branch", status.get("current_branch", "current branch"))
+    current = str(status.get("current_commit", ""))[:12]
+    remote = str(status.get("remote_commit", ""))[:12]
+    lines = [
+        f"↻ Update available on {branch}: {current} → {remote}.",
+        f"Review it with: wintweaks update --branch {branch} --dry-run",
+    ]
+    if not status.get("worktree_clean", True):
+        lines.append("The local checkout has changes; resolve them before updating.")
+    return lines
 
 
 def _show_version(ctx: click.Context, param: click.Parameter, value: bool) -> None:
@@ -355,7 +385,7 @@ def _setup_interactive(service: TweaksService) -> dict:
         if click.confirm("Clear previously selected apps?", default=False):
             old_apps = []
     selected_tweaks = [tweak["id"] for tweak in _call(lambda: service.list_tweaks(preferences))["tweaks"]
-                       if not tweak["protected_by"]]
+                       if not tweak["protected_by"] and tweak["default_selected"]]
 
     selected_apps = list(old_apps)
     if click.confirm("Check installed AppX apps for removal recommendations? App data may be lost.", default=False):
@@ -815,6 +845,15 @@ def list_audit(limit: int, output_format: str) -> None:
     """List newest audit entries first."""
     _banner(output_format)
     _show(_call(lambda: TweaksService().list_audit(limit)), output_format)
+
+
+@audit.command("apps")
+@click.option("--limit", type=click.IntRange(min=1, max=5000), default=100, show_default=True)
+@_output_option
+def list_app_removals(limit: int, output_format: str) -> None:
+    """List successfully removed AppX packages with execution scope."""
+    _banner(output_format)
+    _show(_call(lambda: TweaksService().list_app_removals(limit)), output_format)
 
 
 if __name__ == "__main__":

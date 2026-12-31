@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,6 +23,7 @@ _REPOSITORY_URLS = {
     "ssh://git@github.com/nico599/windows-tweaks.git",
 }
 _COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_UPDATE_NOTICE_MAX_AGE = 24 * 60 * 60
 
 
 class UpdateError(ValueError):
@@ -52,8 +54,17 @@ def _run(args: list[str], *, allowed: tuple[int, ...] = (0,), timeout: int = 120
     return result
 
 
-def _git(path: Path, *args: str, allowed: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess:
-    return _run(["git", "--no-optional-locks", "-C", str(path), *args], allowed=allowed)
+def _git(
+    path: Path,
+    *args: str,
+    allowed: tuple[int, ...] = (0,),
+    timeout: int = 120,
+) -> subprocess.CompletedProcess:
+    return _run(
+        ["git", "--no-optional-locks", "-C", str(path), *args],
+        allowed=allowed,
+        timeout=timeout,
+    )
 
 
 def _source() -> tuple[Path, str]:
@@ -84,26 +95,33 @@ def _source() -> tuple[Path, str]:
     return path, installed.version
 
 
-def check_update(branch: str = "main") -> dict:
+def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
     """Check the official branch without changing the checkout or installation."""
     if branch not in ("main", "dev"):
         raise UpdateError("Update branch must be 'main' or 'dev'.")
     path, version = _source()
-    root = Path(_git(path, "rev-parse", "--show-toplevel").stdout.strip()).resolve()
+    root = Path(_git(path, "rev-parse", "--show-toplevel", timeout=timeout).stdout.strip()).resolve()
     if root != path:
         raise UpdateError("The editable project must be the root of its Git checkout.")
-    remote = _git(path, "remote", "get-url", "origin").stdout.strip()
+    remote = _git(path, "remote", "get-url", "origin", timeout=timeout).stdout.strip()
     if remote not in _REPOSITORY_URLS:
         raise UpdateError("The checkout's origin is not the official windows-tweaks repository.")
-    current_branch = _git(path, "symbolic-ref", "--quiet", "--short", "HEAD", allowed=(0, 1))
+    current_branch = _git(
+        path, "symbolic-ref", "--quiet", "--short", "HEAD",
+        allowed=(0, 1), timeout=timeout,
+    )
     if current_branch.returncode == 1:
         raise UpdateError("The checkout is detached; switch to a branch before updating.")
-    current = _git(path, "rev-parse", "--verify", "HEAD").stdout.strip()
+    current = _git(path, "rev-parse", "--verify", "HEAD", timeout=timeout).stdout.strip()
     if not _COMMIT.fullmatch(current):
         raise UpdateError("Git returned an invalid current commit.")
-    clean = not _git(path, "status", "--porcelain=v1", "--untracked-files=normal").stdout.strip()
+    clean = not _git(
+        path, "status", "--porcelain=v1", "--untracked-files=normal", timeout=timeout
+    ).stdout.strip()
     ref = f"refs/heads/{branch}"
-    remote_lines = _git(path, "ls-remote", "--heads", "origin", ref).stdout.splitlines()
+    remote_lines = _git(
+        path, "ls-remote", "--heads", "origin", ref, timeout=timeout
+    ).stdout.splitlines()
     if len(remote_lines) != 1:
         raise UpdateError(f"Could not resolve the remote {branch} branch.")
     fields = remote_lines[0].split()
@@ -113,6 +131,61 @@ def check_update(branch: str = "main") -> dict:
             "branch": branch, "current_branch": current_branch.stdout.strip(),
             "current_commit": current, "remote_commit": fields[0],
             "revisions_differ": current != fields[0], "worktree_clean": clean}
+
+
+def check_current_update(*, timeout: int = 10) -> dict:
+    """Check the current official branch without changing the checkout."""
+    path, _ = _source()
+    branch = _git(
+        path, "symbolic-ref", "--quiet", "--short", "HEAD", timeout=timeout
+    ).stdout.strip()
+    if branch not in ("main", "dev"):
+        raise UpdateError(f"Update notices are unavailable on branch '{branch}'.")
+    return check_update(branch, timeout=timeout)
+
+
+def _notice_path() -> Path:
+    root = Path(
+        os.environ.get(
+            "WT_STATE_DIR",
+            str(Path.home() / ".config" / "windows-tweaks" / "refactor"),
+        )
+    )
+    return root / "update-notice.json"
+
+
+def update_notice(*, force: bool = False, max_age: int = _UPDATE_NOTICE_MAX_AGE) -> dict | None:
+    """Return a cached/current update notice, never an exception."""
+    if os.environ.get("WT_UPDATE_CHECK", "1").strip().casefold() in ("0", "false", "no", "off"):
+        return None
+    path = _notice_path()
+    if not force and path.is_file():
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            checked_at = datetime.fromisoformat(cached["checked_at"])
+            if datetime.now(timezone.utc).timestamp() - checked_at.timestamp() < max_age:
+                return cached.get("status")
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            pass
+    try:
+        status = check_current_update(timeout=5)
+    except (OSError, UpdateError, ValueError, TypeError):
+        status = None
+    payload = {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    except OSError:
+        pass
+    return status
 
 
 def validate_update(status: dict) -> None:

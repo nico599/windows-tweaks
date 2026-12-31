@@ -10,6 +10,21 @@ import sys
 from typing import Any
 
 
+def current_windows_build() -> int | None:
+    if os.name != "nt":
+        return None
+    try:
+        result = _run_powershell(
+            "[Environment]::OSVersion.Version.Build | ConvertTo-Json"
+        )
+        value = _powershell_json(result, empty="Windows build")
+        if isinstance(value, int):
+            return value
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
 def _run_powershell(script: str) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
