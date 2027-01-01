@@ -84,6 +84,20 @@ def test_web_api_performs_reviewed_actions(service):
     )["message"].casefold()
     api.perform("cleanup", {"ids": ["old-user-temp"]})
     api.perform("startup", {"id": "task:Example", "enabled": False})
+    api.perform(
+        "registry_selection",
+        {"ids": ["privacy_test"], "selected": True},
+    )
+    api.perform(
+        "set_registry_values",
+        {
+            "values": [{
+                "tweak_id": "privacy_test",
+                "name": "AllowTelemetry",
+                "value": 1,
+            }],
+        },
+    )
     api.perform("apply_registry", {"ids": ["privacy_test"]})
     api.perform(
         "app_decision",
@@ -93,6 +107,12 @@ def test_web_api_performs_reviewed_actions(service):
     service.save_preferences.assert_called_once_with(service.profile.return_value)
     service.apply_maintenance.assert_called_once()
     service.set_startup.assert_called_once_with("task:Example", False)
+    service.select_registry.assert_called_once_with(["privacy_test"], True)
+    service.set_registry_value.assert_called_once_with(
+        "privacy_test",
+        "AllowTelemetry",
+        1,
+    )
     service.apply.assert_called_once()
     service.decide_appx.assert_called_once_with(["Contoso.App"], "protect")
 
@@ -110,5 +130,6 @@ def test_lit_assets_are_packaged():
     root = Path(__file__).parents[1] / "src" / "windows_tweaks" / "web"
 
     assert (root / "index.html").is_file()
+    assert (root / "brand-icon.png").is_file()
     bundle = (root / "app.js").read_text(encoding="utf-8")
     assert "customElements.define" in bundle

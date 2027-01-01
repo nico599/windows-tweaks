@@ -80,6 +80,11 @@ class WindowsTweaksApp extends LitElement {
       display: flex; flex-direction: column; padding: 22px 20px 18px;
       background: rgba(255, 255, 255, .96); border-right: 1px solid #e4e8ee;
     }
+    .brand-icon {
+      display: block; width: 62px; height: 62px; object-fit: contain;
+      margin: 0 10px 8px;
+      filter: drop-shadow(0 3px 5px rgba(3, 60, 125, .12));
+    }
     .brand { font-size: 15px; font-weight: 750; margin: 0 10px 6px; }
     .preview {
       align-self: flex-start; margin: 0 10px 18px; padding: 5px 9px;
@@ -100,7 +105,6 @@ class WindowsTweaksApp extends LitElement {
     }
     nav button.active { color: var(--primary); background: var(--primary-soft); }
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-    .sidebar-note { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid #e3e7ed; font-weight: 650; color: var(--muted); font-size: 12px; }
     main { min-width: 0; padding: 32px 32px 24px; display: flex; flex-direction: column; }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
     h1 { margin: 0; font-size: 28px; letter-spacing: -.025em; }
@@ -117,16 +121,37 @@ class WindowsTweaksApp extends LitElement {
     .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
     .spacer { flex: 1; }
     button.action {
-      border: 0; border-radius: 7px; padding: 9px 14px; font-weight: 650; cursor: pointer;
-      color: var(--primary); background: var(--surface);
-      transition: box-shadow .16s ease, transform .16s ease, background .16s ease;
+      min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px;
+      padding: 8px 14px; font-weight: 600; cursor: pointer;
+      color: #344054; background: var(--surface);
+      box-shadow: 0 1px 2px rgba(27, 39, 57, .05);
+      transition:
+        box-shadow .16s ease, transform .16s ease, background .16s ease,
+        border-color .16s ease, color .16s ease;
     }
-    button.action.primary { color: #fff; background: var(--primary); }
+    button.action.primary {
+      color: #fff; background: var(--primary); border-color: var(--primary);
+      box-shadow: 0 2px 5px rgba(11, 87, 208, .2);
+    }
     button.action:hover:not(:disabled) {
-      transform: translateY(-1px); box-shadow: 0 5px 14px rgba(11, 87, 208, .2);
+      color: var(--text); border-color: #aeb9c8; background: #f8faff;
+      transform: translateY(-1px); box-shadow: 0 5px 13px rgba(27, 39, 57, .12);
     }
-    button.action:active:not(:disabled) { transform: translateY(0); box-shadow: 0 2px 5px rgba(11, 87, 208, .18); }
-    button.action:disabled { color: #8a929e; background: #e5e9ef; cursor: default; box-shadow: none; }
+    button.action.primary:hover:not(:disabled) {
+      color: #fff; background: var(--primary-hover); border-color: var(--primary-hover);
+      box-shadow: 0 6px 16px rgba(11, 87, 208, .24);
+    }
+    button.action:active:not(:disabled) {
+      transform: translateY(0); box-shadow: 0 2px 4px rgba(27, 39, 57, .1);
+    }
+    button.action:focus-visible {
+      outline: 3px solid rgba(11, 87, 208, .24);
+      outline-offset: 2px;
+    }
+    button.action:disabled {
+      color: #929aa7; background: #e9edf3; border-color: #e1e6ed;
+      cursor: default; box-shadow: none; transform: none;
+    }
     .overview-grid, .cleanup-grid, .app-grid { display: grid; gap: 16px; }
     .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cleanup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -150,6 +175,12 @@ class WindowsTweaksApp extends LitElement {
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
     td { padding: 10px 12px; border-top: 1px solid #edf0f4; vertical-align: top; font-size: 13px; }
     tbody tr:hover { background: #f8faff; }
+    tbody tr.selected { background: #eef4ff; }
+    input[type="checkbox"], select { accent-color: var(--primary); }
+    select {
+      max-width: 180px; border: 1px solid #d8dee8; border-radius: 6px;
+      padding: 6px 8px; color: var(--text); background: var(--surface);
+    }
     .muted { color: var(--muted); }
     .chip { display: inline-block; border-radius: 999px; padding: 3px 8px; background: var(--surface-soft); color: var(--muted); font-size: 11px; font-weight: 650; }
     .setup-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -185,6 +216,7 @@ class WindowsTweaksApp extends LitElement {
     this.error = "";
     this.status = "";
     this.selected = new Set();
+    this.bulkOption = "";
     this.palette = null;
     this.handleKey = (event) => {
       if (!this.palette) return;
@@ -211,6 +243,7 @@ class WindowsTweaksApp extends LitElement {
     this.error = "";
     this.status = `Loading ${page}...`;
     this.selected = new Set();
+    this.bulkOption = "";
     try {
       this.data = await window.pywebview.api.load_page(page);
       this.status = `Loaded ${page}.`;
@@ -306,20 +339,107 @@ class WindowsTweaksApp extends LitElement {
 
   renderRegistry() {
     const results = this.data?.results || [];
+    const applicableResults = results.filter((item) => item.selected_for_apply);
+    const rows = results.flatMap((item) =>
+      (item.values || []).map((value) => ({
+        key: `${item.id}\u0000${value.name}`,
+        item,
+        value,
+      })),
+    );
+    const selectedRows = rows.filter((row) => this.selected.has(row.key));
+    const commonOptions = selectedRows.length
+      ? (selectedRows[0].value.options || []).filter((option) =>
+          selectedRows.every((row) =>
+            (row.value.options || []).some(
+              (candidate) => JSON.stringify(candidate.value) === JSON.stringify(option.value),
+            ),
+          ),
+        )
+      : [];
+    const toggleRow = (key) => {
+      if (this.selected.has(key)) this.selected.delete(key);
+      else this.selected.add(key);
+      this.selected = new Set(this.selected);
+      this.bulkOption = "";
+    };
+    const setRowValue = (row, value) => {
+      this.perform("set_registry_values", {
+        values: [{
+          tweak_id: row.item.id,
+          name: row.value.name,
+          value,
+        }],
+      });
+    };
     return html`
-      <div class="toolbar"><button class="action" @click=${() => this.load("Registry")}>Refresh</button><span class="spacer"></span>
-        <button class="action primary" ?disabled=${!results.length} @click=${() => this.openPalette(
+      <div class="toolbar">
+        <button class="action" @click=${() => this.load("Registry")}>Refresh</button>
+        <button class="action" ?disabled=${!selectedRows.length} @click=${() => this.perform(
+          "registry_selection",
+          { ids: [...new Set(selectedRows.map((row) => row.item.id))], selected: true },
+        )}>Include selected</button>
+        <button class="action" ?disabled=${!selectedRows.length} @click=${() => this.perform(
+          "registry_selection",
+          { ids: [...new Set(selectedRows.map((row) => row.item.id))], selected: false },
+        )}>Exclude selected</button>
+        ${selectedRows.length ? html`
+          <span class="muted">${selectedRows.length} selected</span>
+          <select ?disabled=${!commonOptions.length}
+            @change=${(event) => { this.bulkOption = event.target.value; this.requestUpdate(); }}>
+            <option value="">Choose common option</option>
+            ${commonOptions.map((option) => html`
+              <option value=${JSON.stringify(option.value)}>${option.label}</option>
+            `)}
+          </select>
+          <button class="action" ?disabled=${!this.bulkOption} @click=${() => this.perform(
+            "set_registry_values",
+            {
+              values: selectedRows.map((row) => ({
+                tweak_id: row.item.id,
+                name: row.value.name,
+                value: JSON.parse(this.bulkOption),
+              })),
+            },
+          )}>Apply option</button>
+        ` : ""}
+        <span class="spacer"></span>
+        <button class="action primary" ?disabled=${!applicableResults.length} @click=${() => this.openPalette(
           "Apply registry selection",
-          results.map((item) => `${item.id}: ${item.status}`).join("\n"),
+          applicableResults.map((item) => `${item.id}: ${item.status}`).join("\n"),
           "apply_registry",
-          { ids: results.map((item) => item.id) },
+          { ids: applicableResults.map((item) => item.id) },
         )}>Preview and apply</button>
       </div>
-      <table><thead><tr><th>Tweak</th><th>Value</th><th>Current</th><th>Configured</th><th>Status</th></tr></thead>
-        <tbody>${results.flatMap((item) => (item.values || []).map((value) => html`
-          <tr><td>${item.description || item.id}</td><td>${value.name || "(Default)"}</td>
-            <td>${JSON.stringify(value.current)}</td><td>${JSON.stringify(value.desired)}</td><td>${value.status}</td></tr>
-        `))}</tbody>
+      <table><thead><tr>
+        <th><input type="checkbox"
+          .checked=${rows.length > 0 && this.selected.size === rows.length}
+          @change=${(event) => {
+            this.selected = event.target.checked
+              ? new Set(rows.map((row) => row.key))
+              : new Set();
+            this.bulkOption = "";
+          }}></th>
+        <th>Tweak</th><th>Value</th><th>Current</th><th>Configured</th><th>Option</th><th>Status</th>
+      </tr></thead>
+        <tbody>${rows.map((row) => html`
+          <tr class=${this.selected.has(row.key) ? "selected" : ""}>
+            <td><input type="checkbox" .checked=${this.selected.has(row.key)}
+              @change=${() => toggleRow(row.key)}></td>
+            <td>${row.item.description || row.item.id}</td><td>${row.value.name || "(Default)"}</td>
+            <td>${JSON.stringify(row.value.current)}</td><td>${JSON.stringify(row.value.desired)}</td>
+            <td>${row.value.options?.length ? html`
+              <select @change=${(event) => setRowValue(row, JSON.parse(event.target.value))}>
+                ${row.value.options.map((option) => html`
+                  <option value=${JSON.stringify(option.value)}
+                    ?selected=${JSON.stringify(option.value) === JSON.stringify(row.value.desired)}>
+                    ${option.label}
+                  </option>
+                `)}
+              </select>
+            ` : html`<span class="muted">—</span>`}</td>
+            <td>${row.value.status}</td></tr>
+        `)}</tbody>
       </table>`;
   }
 
@@ -423,9 +543,9 @@ class WindowsTweaksApp extends LitElement {
     return html`
       <div class="shell">
         <aside>
+          <img class="brand-icon" src="./brand-icon.png" alt="">
           <div class="brand">Windows Tweaks</div><div class="preview">DESKTOP PREVIEW</div>
           ${this.renderNavigation()}
-          <div class="sidebar-note">Changes are explicit</div>
         </aside>
         <main>
           <header><div><h1>${this.page}</h1><div class="description">${pageDescriptions[this.page]}</div></div></header>

@@ -8,7 +8,8 @@ await build({
   entryPoints: ["src/app.js"],
   bundle: true,
   format: "esm",
-  minify: true,
+  minifyIdentifiers: true,
+  minifySyntax: true,
   outfile: new URL("app.js", output).pathname,
 });
 await copyFile(

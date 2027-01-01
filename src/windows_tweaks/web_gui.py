@@ -101,6 +101,33 @@ class WebApi:
             return {
                 "message": f"{'Enabled' if enabled else 'Disabled'} startup item {item_id}."
             }
+        if action == "registry_selection":
+            ids = data.get("ids")
+            selected = data.get("selected")
+            if not isinstance(ids, list) or not isinstance(selected, bool):
+                raise ValueError("Invalid registry selection")
+            self.service.select_registry(ids, selected)
+            return {
+                "message": f"{'Included' if selected else 'Excluded'} "
+                f"{len(ids)} registry tweak(s)."
+            }
+        if action == "set_registry_values":
+            values = data.get("values")
+            if not isinstance(values, list) or not all(
+                isinstance(item, dict)
+                and isinstance(item.get("tweak_id"), str)
+                and isinstance(item.get("name"), str)
+                and "value" in item
+                for item in values
+            ):
+                raise ValueError("Invalid registry value selections")
+            for item in values:
+                self.service.set_registry_value(
+                    item["tweak_id"],
+                    item["name"],
+                    item["value"],
+                )
+            return {"message": f"Updated {len(values)} registry value option(s)."}
         if action == "apply_registry":
             ids = data.get("ids")
             if not isinstance(ids, list):
