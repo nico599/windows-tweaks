@@ -767,12 +767,26 @@ class WindowsTweaksApp extends LitElement {
       const result = force
         ? await window.pywebview.api.check_update()
         : await window.pywebview.api.update_notice();
-      this.updateInfo = result?.revisions_differ ? result : null;
+      const relationship = result?.relationship
+        || (result?.revisions_differ ? "behind" : "equal");
+      this.updateInfo = relationship === "behind" ? result : null;
       if (force) {
-        this.status = this.updateInfo ? "Update available." : "Windows Tweaks is up to date.";
+        const checkout = result?.checkout || "unknown checkout";
+        const local = (result?.current_commit || "").slice(0, 8);
+        const remote = (result?.remote_commit || "").slice(0, 8);
+        this.status = {
+          behind: `Update available on ${result?.branch}: ${local} -> ${remote}. Checkout: ${checkout}`,
+          equal: `Up to date on ${result?.branch} at ${local}. Checkout: ${checkout}`,
+          ahead: `Local ${result?.branch} at ${local} is ahead of ${remote}; no remote update is needed. Checkout: ${checkout}`,
+          diverged: `Local ${local} and remote ${remote} diverged on ${result?.branch}; review Git history manually. Checkout: ${checkout}`,
+        }[relationship] || `Unable to determine update status for ${checkout}.`;
       }
-    } catch (_error) {
+    } catch (error) {
       this.updateInfo = null;
+      if (force) {
+        this.error = String(error);
+        this.status = "Update check failed.";
+      }
     }
   }
 

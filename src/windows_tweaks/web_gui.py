@@ -96,7 +96,7 @@ class WebApi:
         }
 
     def check_update(self) -> dict | None:
-        return updater.update_notice(force=True)
+        return updater.check_current_update(timeout=10)
 
     def update_result(self) -> dict | None:
         path = self.service.state_dir / "update-helper-result.json"

@@ -248,8 +248,8 @@ var y = class extends HTMLElement {
 y.elementStyles = [], y.shadowRootOptions = { mode: "open" }, y[R("elementProperties")] = /* @__PURE__ */ new Map(), y[R("finalized")] = /* @__PURE__ */ new Map(), Ce?.({ ReactiveElement: y }), (I.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
-var G = globalThis, de = (n) => n, L = G.trustedTypes, le = L ? L.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, me = "$lit$", $ = `lit$${Math.random().toFixed(9).slice(2)}$`, be = "?" + $, Ee = `<${be}>`, S = document, O = () => S.createComment(""), z = (n) => n === null || typeof n != "object" && typeof n != "function", Z = Array.isArray, Me = (n) => Z(n) || typeof n?.[Symbol.iterator] == "function", V = `[ 	
-\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ce = /-->/g, pe = />/g, k = RegExp(`>|${V}(?:([^\\s"'>=/]+)(${V}*=${V}*(?:[^ 	
+var J = globalThis, de = (n) => n, L = J.trustedTypes, le = L ? L.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, me = "$lit$", $ = `lit$${Math.random().toFixed(9).slice(2)}$`, be = "?" + $, Ee = `<${be}>`, S = document, O = () => S.createComment(""), U = (n) => n === null || typeof n != "object" && typeof n != "function", Z = Array.isArray, Me = (n) => Z(n) || typeof n?.[Symbol.iterator] == "function", q = `[ 	
+\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ce = /-->/g, pe = />/g, k = RegExp(`>|${q}(?:([^\\s"'>=/]+)(${q}*=${q}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), he = /'/g, ue = /"/g, ve = /^(?:script|style|textarea|title)$/i, X = (n) => (e, ...t) => ({ _$litType$: n, strings: e, values: t }), d = X(1), u = X(2), Le = X(3), A = /* @__PURE__ */ Symbol.for("lit-noChange"), b = /* @__PURE__ */ Symbol.for("lit-nothing"), ge = /* @__PURE__ */ new WeakMap(), _ = S.createTreeWalker(S, 129);
 function fe(n, e) {
   if (!Z(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
@@ -264,7 +264,7 @@ var Re = (n, e) => {
     a += o === P ? c + Ee : h >= 0 ? (s.push(g), c.slice(0, h) + me + c.slice(h) + $ + p) : c + $ + (h === -2 ? l : p);
   }
   return [fe(n, a + (n[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), s];
-}, U = class n {
+}, z = class n {
   constructor({ strings: e, _$litType$: t }, s) {
     let i;
     this.parts = [];
@@ -302,10 +302,10 @@ var Re = (n, e) => {
 };
 function C(n, e, t = n, s) {
   if (e === A) return e;
-  let i = s !== void 0 ? t._$Co?.[s] : t._$Cl, a = z(e) ? void 0 : e._$litDirective$;
+  let i = s !== void 0 ? t._$Co?.[s] : t._$Cl, a = U(e) ? void 0 : e._$litDirective$;
   return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(n), i._$AT(n, t, s)), s !== void 0 ? (t._$Co ??= [])[s] = i : t._$Cl = i), i !== void 0 && (e = C(n, i._$AS(n, e.values), i, s)), e;
 }
-var q = class {
+var V = class {
   constructor(e, t) {
     this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
   }
@@ -322,7 +322,7 @@ var q = class {
     for (; c !== void 0; ) {
       if (o === c.index) {
         let g;
-        c.type === 2 ? g = new T(a, a.nextSibling, this, e) : c.type === 1 ? g = new c.ctor(a, c.name, c.strings, this, e) : c.type === 6 && (g = new J(a, this, e)), this._$AV.push(g), c = s[++l];
+        c.type === 2 ? g = new T(a, a.nextSibling, this, e) : c.type === 1 ? g = new c.ctor(a, c.name, c.strings, this, e) : c.type === 6 && (g = new G(a, this, e)), this._$AV.push(g), c = s[++l];
       }
       o !== c?.index && (a = _.nextNode(), o++);
     }
@@ -350,7 +350,7 @@ var q = class {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = C(this, e, t), z(e) ? e === b || e == null || e === "" ? (this._$AH !== b && this._$AR(), this._$AH = b) : e !== this._$AH && e !== A && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Me(e) ? this.k(e) : this._(e);
+    e = C(this, e, t), U(e) ? e === b || e == null || e === "" ? (this._$AH !== b && this._$AR(), this._$AH = b) : e !== this._$AH && e !== A && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Me(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -359,19 +359,19 @@ var q = class {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== b && z(this._$AH) ? this._$AA.nextSibling.data = e : this.T(S.createTextNode(e)), this._$AH = e;
+    this._$AH !== b && U(this._$AH) ? this._$AA.nextSibling.data = e : this.T(S.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    let { values: t, _$litType$: s } = e, i = typeof s == "number" ? this._$AC(e) : (s.el === void 0 && (s.el = U.createElement(fe(s.h, s.h[0]), this.options)), s);
+    let { values: t, _$litType$: s } = e, i = typeof s == "number" ? this._$AC(e) : (s.el === void 0 && (s.el = z.createElement(fe(s.h, s.h[0]), this.options)), s);
     if (this._$AH?._$AD === i) this._$AH.p(t);
     else {
-      let a = new q(i, this), o = a.u(this.options);
+      let a = new V(i, this), o = a.u(this.options);
       a.p(t), this.T(o), this._$AH = a;
     }
   }
   _$AC(e) {
     let t = ge.get(e.strings);
-    return t === void 0 && ge.set(e.strings, t = new U(e)), t;
+    return t === void 0 && ge.set(e.strings, t = new z(e)), t;
   }
   k(e) {
     Z(this._$AH) || (this._$AH = [], this._$AR());
@@ -400,10 +400,10 @@ var q = class {
   }
   _$AI(e, t = this, s, i) {
     let a = this.strings, o = !1;
-    if (a === void 0) e = C(this, e, t, 0), o = !z(e) || e !== this._$AH && e !== A, o && (this._$AH = e);
+    if (a === void 0) e = C(this, e, t, 0), o = !U(e) || e !== this._$AH && e !== A, o && (this._$AH = e);
     else {
       let l = e, c, g;
-      for (e = a[0], c = 0; c < a.length - 1; c++) g = C(this, l[s + c], t, c), g === A && (g = this._$AH[c]), o ||= !z(g) || g !== this._$AH[c], g === b ? e = b : e !== b && (e += (g ?? "") + a[c + 1]), this._$AH[c] = g;
+      for (e = a[0], c = 0; c < a.length - 1; c++) g = C(this, l[s + c], t, c), g === A && (g = this._$AH[c]), o ||= !U(g) || g !== this._$AH[c], g === b ? e = b : e !== b && (e += (g ?? "") + a[c + 1]), this._$AH[c] = g;
     }
     o && !i && this.j(e);
   }
@@ -436,7 +436,7 @@ var q = class {
   handleEvent(e) {
     typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
   }
-}, J = class {
+}, G = class {
   constructor(e, t, s) {
     this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = s;
   }
@@ -447,8 +447,8 @@ var q = class {
     C(this, e);
   }
 };
-var Pe = G.litHtmlPolyfillSupport;
-Pe?.(U, T), (G.litHtmlVersions ??= []).push("3.3.3");
+var Pe = J.litHtmlPolyfillSupport;
+Pe?.(z, T), (J.litHtmlVersions ??= []).push("3.3.3");
 var ye = (n, e, t) => {
   let s = t?.renderBefore ?? e, i = s._$litPart$;
   if (i === void 0) {
@@ -487,7 +487,7 @@ Oe?.({ LitElement: w });
 (ee.litElementVersions ??= []).push("4.2.2");
 
 // src/app.js
-var ze = [
+var Ue = [
   { name: "Overview", icon: "home", group: "HOME" },
   { name: "Setup", icon: "sliders", group: "CONFIGURE" },
   { name: "Registry", icon: "registry", group: "SYSTEM" },
@@ -500,7 +500,7 @@ var ze = [
   { name: "Registry backups", icon: "backup", group: "RECOVERY" },
   { name: "Audit log", icon: "audit", group: "RECOVERY" },
   { name: "About", icon: "about", group: "HELP" }
-], Ue = {
+], ze = {
   Overview: "Review saved choices, planned changes, and recovery options.",
   Setup: "Choose what to preserve, then review suggested changes.",
   Registry: "Review human-readable registry changes and their technical values.",
@@ -1146,10 +1146,18 @@ var te = class extends w {
         this.error = String(t);
       }
     try {
-      let t = e ? await window.pywebview.api.check_update() : await window.pywebview.api.update_notice();
-      this.updateInfo = t?.revisions_differ ? t : null, e && (this.status = this.updateInfo ? "Update available." : "Windows Tweaks is up to date.");
-    } catch {
-      this.updateInfo = null;
+      let t = e ? await window.pywebview.api.check_update() : await window.pywebview.api.update_notice(), s = t?.relationship || (t?.revisions_differ ? "behind" : "equal");
+      if (this.updateInfo = s === "behind" ? t : null, e) {
+        let i = t?.checkout || "unknown checkout", a = (t?.current_commit || "").slice(0, 8), o = (t?.remote_commit || "").slice(0, 8);
+        this.status = {
+          behind: `Update available on ${t?.branch}: ${a} -> ${o}. Checkout: ${i}`,
+          equal: `Up to date on ${t?.branch} at ${a}. Checkout: ${i}`,
+          ahead: `Local ${t?.branch} at ${a} is ahead of ${o}; no remote update is needed. Checkout: ${i}`,
+          diverged: `Local ${a} and remote ${o} diverged on ${t?.branch}; review Git history manually. Checkout: ${i}`
+        }[s] || `Unable to determine update status for ${i}.`;
+      }
+    } catch (t) {
+      this.updateInfo = null, e && (this.error = String(t), this.status = "Update check failed.");
     }
   }
   async openRepository(e = !1) {
@@ -1172,7 +1180,7 @@ var te = class extends w {
   }
   renderNavigation() {
     let e = "";
-    return d`<nav>${ze.map((t) => {
+    return d`<nav>${Ue.map((t) => {
       let s = t.group !== e ? d`<div class="nav-group">${t.group}</div>` : "";
       return e = t.group, d`
         ${s}
@@ -1777,7 +1785,7 @@ Recent and locked files are excluded.`,
         </aside>
         <main>
           <header>
-            <div><h1>${this.page}</h1><div class="description">${Ue[this.page]}</div></div>
+            <div><h1>${this.page}</h1><div class="description">${ze[this.page]}</div></div>
             ${this.updateInfo ? d`
               <button class="action update-button" @click=${() => this.openPalette(
       this.updateInfo.worktree_clean ? "Install update and restart" : "Update available",
