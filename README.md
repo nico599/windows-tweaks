@@ -178,28 +178,35 @@ maintenance. It shows localized descriptions, current state, startup mode,
 delayed-auto state, and dependencies. This view is read-only; Windows Tweaks
 does not apply service changes implicitly.
 
-## Maintenance
+## Startup
 
-The Maintenance workspace inventories startup behavior and Windows-owned
-temporary data without removing anything during a read:
+The Startup workspace inventories startup behavior without changing anything
+during a read:
 
 - Registry Run entries for the current and local-machine account
 - Startup-folder shortcuts
 - Scheduled tasks triggered at boot or logon
+
+Registry startup entries can be disabled and restored reversibly. Task Scheduler
+entries can be enabled or disabled through Task Scheduler itself. Startup-folder
+shortcuts are shown for identification but remain read-only in this release.
+
+## Cleanup
+
+The Cleanup workspace presents each Windows-owned cleanup category as a
+reviewable card rather than a table row:
+
 - User and Windows temporary files older than seven days
 - Crash dumps older than seven days
 - The current elevated account's Recycle Bin
 - The Delivery Optimization download cache when Windows exposes its cleanup
   command
 
-Registry startup entries can be disabled and restored reversibly. Task Scheduler
-entries can be enabled or disabled through Task Scheduler itself. Startup-folder
-shortcuts are shown for identification but remain read-only in this release.
 Every cleanup operation is reviewed first, excludes recent temporary files, and
 skips files that remain locked.
 
 Windows does not provide a trustworthy global definition of an orphaned or
-"dead" registry key. Maintenance therefore validates known references instead of
+"dead" registry key. The Startup workspace therefore validates known references instead of
 claiming to clean arbitrary registry data. Broken startup commands are shown as
 review-only evidence; registry keys are not deleted merely because a target file
 is missing. Browser caches, download folders, application data, and generic

@@ -54,16 +54,11 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert app.page.get() == "Overview"
     assert "confirm" in app.message.cget("text")
     assert len(app.overview_cards) == 4
-    buttons = {
-        child.cget("text"): child
-        for child in app.navigation.winfo_children()
-        if isinstance(child, ttk.Button)
-    }
-    buttons["Setup"].invoke()
+    app.show_page("Setup")
     assert app.page.get() == "Setup"
-    assert set(app.navigation_icons) == set(app.navigation_buttons) | {"About"}
+    assert set(app.navigation_icons) == set(app.navigation_buttons)
     assert all(icon.cget("text") for icon in app.navigation_icons.values())
-    assert app.navigation_icons["Setup"].cget("style") == "NavigationIconActive.TLabel"
+    assert app.navigation_icons["Setup"].cget("background") == THEME["primary_container"]
     assert app.section.cget("text") == "First-run choices"
     wait_for_read(app)
     view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
@@ -71,7 +66,7 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert app.page.get() == "Batch processing"
     assert app.title.cget("text") == "Batch processing"
     assert app.section.cget("text") == "Not available yet"
-    buttons["Overview"].invoke()
+    app.show_page("Overview")
     assert app.section.cget("text") == "Your workspace"
     assert app.overview_setup_value.cget("text") == "Choices saved"
     assert int(app.vertical.cget("width")) == 8
@@ -79,6 +74,8 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert style.lookup("Primary.TButton", "foreground", ("disabled",)) == (
         THEME["muted"]
     )
+    assert style.lookup("Primary.TButton", "background") == THEME["primary"]
+    assert style.lookup("Primary.TButton", "foreground") == THEME["primary_text"]
 
 
 def test_gui_update_notice_is_non_blocking(app, monkeypatch):
@@ -256,7 +253,7 @@ def test_read_only_service_views_and_refresh(app, registry):
     assert not registry.writes
 
 
-def test_maintenance_workspace_surfaces_broken_references_and_cleanup(app, monkeypatch):
+def test_startup_workspace_surfaces_broken_references(app, monkeypatch):
     monkeypatch.setattr(app.service, "list_startup", lambda: {
         "items": [{
             "id": "task:Missing", "provider": "task", "name": "Missing helper",
@@ -266,23 +263,50 @@ def test_maintenance_workspace_surfaces_broken_references_and_cleanup(app, monke
         "summary": {"startup_items": 1, "enabled": 1, "disabled": 0,
                     "broken_references": 1},
     })
+    app.show_page("Startup")
+    wait_for_read(app)
+    assert app.table.cget("columns")[2] == "State"
+    rows = [app.table.item(item, "values") for item in app.table.get_children()]
+    assert rows[0][0:4] == (
+        "Missing helper",
+        "Task Scheduler",
+        "Enabled · broken reference",
+        "Disable startup",
+    )
+    assert "broken startup references" in app.status.get()
+
+
+def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
     monkeypatch.setattr(app.service, "list_cleanup", lambda: {
         "items": [{
-            "id": "old-user-temp", "name": "Old user temporary files",
+            "id": "old-user-temp",
+            "name": "Old user temporary files",
             "description": "Files older than 7 days",
-            "item_count": 4, "size_bytes": 4096,
-            "reversible": False, "supported": True,
+            "item_count": 4,
+            "size_bytes": 4096,
+            "reversible": False,
+            "supported": True,
         }],
-        "summary": {"categories": 1, "known_size_bytes": 4096, "known_item_count": 4},
+        "summary": {
+            "categories": 1,
+            "known_size_bytes": 4096,
+            "known_item_count": 4,
+        },
     })
-    app.show_page("Maintenance")
+
+    app.show_page("Cleanup")
     wait_for_read(app)
-    assert app.table.cget("columns")[-2] == "State"
-    rows = [app.table.item(item, "values") for item in app.table.get_children()]
-    assert rows[0][0:4] == ("Startup", "Missing helper", "Task Scheduler",
-                            "Enabled · broken reference")
-    assert rows[1][0:2] == ("Cleanup", "Old user temporary files")
-    assert "broken startup references" in app.status.get()
+
+    assert not app.table.grid_info()
+    assert app.cleanup_cards.grid_info()
+    assert len(app.cleanup_card_body.winfo_children()) == 1
+    buttons = [
+        child
+        for card in app.cleanup_card_body.winfo_children()
+        for child in card.winfo_children()
+        if isinstance(child, ttk.Button)
+    ]
+    assert [button.cget("text") for button in buttons] == ["Review cleanup"]
 
 
 def test_services_workspace_is_separate_from_maintenance(app, monkeypatch):
@@ -315,7 +339,7 @@ def test_services_workspace_is_separate_from_maintenance(app, monkeypatch):
     assert not app.table_primary.grid_info()
 
 
-def test_service_inventory_failure_does_not_block_maintenance(app, monkeypatch):
+def test_service_inventory_failure_does_not_block_startup(app, monkeypatch):
     monkeypatch.setattr(
         app.service,
         "list_services",
@@ -330,16 +354,7 @@ def test_service_inventory_failure_does_not_block_maintenance(app, monkeypatch):
             "broken_references": 0,
         },
     })
-    monkeypatch.setattr(app.service, "list_cleanup", lambda: {
-        "items": [],
-        "summary": {
-            "categories": 0,
-            "known_size_bytes": 0,
-            "known_item_count": 0,
-        },
-    })
-
-    app.show_page("Maintenance")
+    app.show_page("Startup")
     wait_for_read(app)
 
     assert app.error.get() == ""

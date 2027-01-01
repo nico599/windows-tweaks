@@ -33,7 +33,8 @@ PAGES = {
     "Registry": "Review human-readable registry changes and their technical values.",
     "Apps": "Decide which installed apps to keep, protect, or remove.",
     "Services": "Inspect installed Windows services, startup modes, and dependencies.",
-    "Maintenance": "Review startup entries and safe Windows-owned cleanup categories.",
+    "Startup": "Review startup entries and reversible startup changes.",
+    "Cleanup": "Review and run safe Windows-owned cleanup categories.",
     "Registry backups": "Restore, export, or import portable registry backups.",
     "Audit log": "Review commands executed and the changes recorded by Windows Tweaks.",
     "Batch processing": "Bulk and batch workflows are not implemented yet.",
@@ -43,7 +44,7 @@ PAGES = {
 PAGE_GROUPS = (
     ("HOME", ("Overview",)),
     ("CONFIGURE", ("Setup",)),
-    ("REVIEW", ("Registry", "Apps", "Services", "Maintenance")),
+    ("REVIEW", ("Registry", "Apps", "Services", "Startup", "Cleanup")),
     ("RECOVERY", ("Registry backups", "Audit log")),
 )
 
@@ -53,7 +54,8 @@ NAVIGATION_ICONS = {
     "Registry": "\u25a6",
     "Apps": "\u25a3",
     "Services": "\u25c9",
-    "Maintenance": "\u2726",
+    "Startup": "\u25b6",
+    "Cleanup": "\u2726",
     "Registry backups": "\u21b6",
     "Audit log": "\u2637",
     "About": "\u24d8",
@@ -78,7 +80,8 @@ TABLES = {
     "Services": ("Service", "Description", "Startup", "State", "Dependencies"),
     "Registry backups": ("Created", "Source", "Values", "Complete", "Path"),
     "Audit log": ("Time", "Operation", "Result", "Changes"),
-    "Maintenance": ("Kind", "Item", "Context", "State", "Impact"),
+    "Startup": ("Item", "Context", "State", "Impact", "Source"),
+    "Cleanup": ("Category",),
 }
 TABLE_WIDTHS = {
     "Tweak": 260, "Path": 340, "App": 220, "Value": 140, "Current": 130,
@@ -86,6 +89,7 @@ TABLE_WIDTHS = {
     "Version": 90, "Category": 100, "Complete": 90, "Kind": 90, "Item": 220,
     "Context": 180, "State": 130, "Impact": 290, "Time": 210,
     "Service": 220, "Description": 320, "Startup": 110, "Dependencies": 220,
+    "Source": 260,
     "Operation": 210, "Result": 100, "Changes": 420,
     "Created": 190, "Source": 90, "Values": 80,
 }
@@ -98,10 +102,10 @@ STATUS_COLORS = {
 }
 
 THEME = {
-    "background": "#f7f8fa",
+    "background": "#f5f7fa",
     "surface": "#ffffff",
-    "surface_variant": "#eef1f5",
-    "surface_high": "#e8edf3",
+    "surface_variant": "#edf1f6",
+    "surface_high": "#e4e9f0",
     "text": "#202124",
     "muted": "#5f6368",
     "outline": "#d8dce2",
@@ -355,66 +359,113 @@ class WindowsTweaksApp:
 
         self._configure_theme()
 
-        self.navigation = ttk.Frame(root, padding=(20, 24), style="Drawer.TFrame")
+        self.navigation = ttk.Frame(root, padding=(20, 14, 20, 12), style="Drawer.TFrame")
         self.navigation.grid(row=0, column=0, sticky="ns")
-        self.navigation.columnconfigure(1, weight=1)
+        self.navigation.columnconfigure(0, weight=1)
         ttk.Label(self.navigation, text="Windows Tweaks", font=self.section_font,
                   style="DrawerHeading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(self.navigation, text="DESKTOP PREVIEW", style="Preview.TLabel").grid(
-            row=1, column=0, columnspan=2, sticky="w", pady=(5, 24)
+            row=1, column=0, sticky="w", pady=(4, 14)
         )
         nav_row = 2
         self.navigation_buttons = {}
         self.navigation_icons = {}
+        self.navigation_rows = {}
         for group, pages in PAGE_GROUPS:
             ttk.Label(self.navigation, text=group, style="DrawerCaption.TLabel").grid(
-                row=nav_row, column=0, columnspan=2, sticky="w", pady=(8, 6)
+                row=nav_row, column=0, sticky="w", pady=(4, 3)
             )
             nav_row += 1
             for name in pages:
-                icon = ttk.Label(
+                row = tk.Frame(
                     self.navigation,
+                    background=THEME["surface"],
+                    highlightthickness=0,
+                    cursor="hand2",
+                )
+                row.grid(row=nav_row, column=0, sticky="ew", pady=2)
+                row.columnconfigure(1, weight=1)
+                icon = tk.Label(
+                    row,
                     text=NAVIGATION_ICONS[name],
-                    style="NavigationIcon.TLabel",
+                    background=THEME["surface"],
+                    foreground=THEME["muted"],
+                    font=self.nav_icon_font,
+                    padx=10,
+                    pady=6,
                 )
-                icon.grid(row=nav_row, column=0, sticky="w", padx=(12, 0))
-                icon.bind("<Button-1>", lambda _event, name=name: self.show_page(name))
+                icon.grid(row=0, column=0, sticky="w")
+                button = tk.Label(
+                    row,
+                    text=name,
+                    background=THEME["surface"],
+                    foreground=THEME["text"],
+                    font=self.nav_font,
+                    anchor="w",
+                    padx=2,
+                    pady=6,
+                )
+                button.grid(row=0, column=1, sticky="ew")
+                for widget in (row, icon, button):
+                    widget.bind("<Button-1>", lambda _event, name=name: self.show_page(name))
+                    widget.bind(
+                        "<Enter>",
+                        lambda _event, name=name: self._hover_navigation(name, True),
+                    )
+                    widget.bind(
+                        "<Leave>",
+                        lambda _event, name=name: self._hover_navigation(name, False),
+                    )
                 self.navigation_icons[name] = icon
-                button = ttk.Button(
-                    self.navigation, text=name,
-                    command=lambda name=name: self.show_page(name), style="Navigation.TButton",
-                )
-                button.grid(row=nav_row, column=1, sticky="ew", pady=2, ipady=7)
                 self.navigation_buttons[name] = button
+                self.navigation_rows[name] = row
                 nav_row += 1
         ttk.Label(self.navigation, text="Help", style="DrawerCaption.TLabel").grid(
-            row=nav_row, column=0, columnspan=2, sticky="w", pady=(16, 6)
+            row=nav_row, column=0, sticky="w", pady=(8, 3)
         )
-        about_icon = ttk.Label(
+        about_row = tk.Frame(
             self.navigation,
+            background=THEME["surface"],
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        about_row.grid(row=nav_row + 1, column=0, sticky="ew", pady=2)
+        about_row.columnconfigure(1, weight=1)
+        about_icon = tk.Label(
+            about_row,
             text=NAVIGATION_ICONS["About"],
-            style="NavigationIcon.TLabel",
+            background=THEME["surface"],
+            foreground=THEME["muted"],
+            font=self.nav_icon_font,
+            padx=10,
+            pady=6,
         )
-        about_icon.grid(row=nav_row + 1, column=0, sticky="w", padx=(12, 0))
-        about_icon.bind("<Button-1>", lambda _event: self.show_page("About"))
+        about_icon.grid(row=0, column=0, sticky="w")
+        about = tk.Label(
+            about_row,
+            text="About",
+            background=THEME["surface"],
+            foreground=THEME["text"],
+            font=self.nav_font,
+            anchor="w",
+            padx=2,
+            pady=6,
+        )
+        about.grid(row=0, column=1, sticky="ew")
+        for widget in (about_row, about_icon, about):
+            widget.bind("<Button-1>", lambda _event: self.show_page("About"))
+            widget.bind("<Enter>", lambda _event: self._hover_navigation("About", True))
+            widget.bind("<Leave>", lambda _event: self._hover_navigation("About", False))
         self.navigation_icons["About"] = about_icon
-        about = ttk.Button(
-            self.navigation, text="About",
-            command=lambda: self.show_page("About"), style="Navigation.TButton",
-        )
-        about.grid(row=nav_row + 1, column=1, sticky="ew", pady=2, ipady=7)
         self.navigation_buttons["About"] = about
+        self.navigation_rows["About"] = about_row
         nav_row += 2
         self.navigation.rowconfigure(nav_row, weight=1)
         nav_footer = ttk.Frame(self.navigation, style="Drawer.TFrame")
-        nav_footer.grid(row=nav_row + 1, column=0, columnspan=2, sticky="ew")
-        ttk.Separator(nav_footer).pack(fill="x", pady=(0, 16))
+        nav_footer.grid(row=nav_row + 1, column=0, sticky="ew")
+        ttk.Separator(nav_footer).pack(fill="x", pady=(0, 8))
         ttk.Label(nav_footer, text="Changes are explicit",
                   font=self.body_bold_font, style="Drawer.TLabel").pack(anchor="w")
-        ttk.Label(
-            nav_footer, text="Review and confirm every system change before it runs.",
-            style="DrawerMuted.TLabel", wraplength=205, justify="left",
-        ).pack(anchor="w", pady=(4, 0))
 
         content = ttk.Frame(root, padding=(32, 28, 32, 24), style="Page.TFrame")
         content.grid(row=0, column=1, sticky="nsew")
@@ -553,6 +604,40 @@ class WindowsTweaksApp:
         app_canvas.bind("<Configure>", resize_app_cards)
         self.app_card_body.columnconfigure(0, weight=1)
         self.app_cards.grid_remove()
+        self.cleanup_cards = ttk.Frame(self.results, style="Page.TFrame")
+        self.cleanup_cards.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        self.cleanup_cards.columnconfigure(0, weight=1)
+        self.cleanup_cards.rowconfigure(0, weight=1)
+        cleanup_canvas = tk.Canvas(
+            self.cleanup_cards,
+            highlightthickness=0,
+            background=THEME["background"],
+            borderwidth=0,
+        )
+        cleanup_canvas.grid(row=0, column=0, sticky="nsew")
+        cleanup_scroll = MaterialScrollbar(
+            self.cleanup_cards,
+            orient="vertical",
+            command=cleanup_canvas.yview,
+            grid_row=0,
+            grid_column=1,
+            sticky="ns",
+        )
+        cleanup_canvas.configure(yscrollcommand=cleanup_scroll.set)
+        self._bind_canvas_mousewheel(cleanup_canvas)
+        self.cleanup_card_body = ttk.Frame(cleanup_canvas, style="Page.TFrame")
+        cleanup_window = cleanup_canvas.create_window(
+            0, 0, window=self.cleanup_card_body, anchor="nw"
+        )
+
+        def resize_cleanup_cards(_event: tk.Event) -> None:
+            cleanup_canvas.itemconfigure(cleanup_window, width=cleanup_canvas.winfo_width())
+            cleanup_canvas.configure(scrollregion=cleanup_canvas.bbox("all"))
+
+        self.cleanup_card_body.bind("<Configure>", resize_cleanup_cards)
+        cleanup_canvas.bind("<Configure>", resize_cleanup_cards)
+        self.cleanup_card_body.columnconfigure(0, weight=1)
+        self.cleanup_cards.grid_remove()
         self.table_primary = ttk.Button(
             self.results, text="Review selected changes", command=self._primary_table_action,
             style="Primary.TButton"
@@ -660,7 +745,8 @@ class WindowsTweaksApp:
 
     def _configure_theme(self) -> None:
         style = ttk.Style(self.root)
-        style.theme_use(style.theme_use())
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
         for named_font in ("TkDefaultFont", "TkTextFont", "TkMenuFont"):
             font.nametofont(named_font).configure(
                 family=self.font_family, size=10
@@ -669,8 +755,8 @@ class WindowsTweaksApp:
         style.configure("TFrame", background=THEME["background"])
         style.configure("Page.TFrame", background=THEME["background"])
         style.configure("Drawer.TFrame", background=THEME["surface"])
-        style.configure("Card.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
-        style.configure("AppCard.TFrame", background=THEME["surface"], relief="solid", borderwidth=1)
+        style.configure("Card.TFrame", background=THEME["surface"], relief="flat", borderwidth=0)
+        style.configure("AppCard.TFrame", background=THEME["surface"], relief="flat", borderwidth=0)
         style.configure("Preference.TFrame", background=THEME["surface_variant"])
         style.configure("Feedback.TFrame", background=THEME["surface_variant"])
         style.configure("ActionBar.TFrame", background=THEME["primary_container"])
@@ -747,27 +833,6 @@ class WindowsTweaksApp:
             foreground=THEME["text"], font=self.body_font
         )
         style.configure(
-            "Navigation.TButton", background=THEME["surface"], foreground=THEME["text"],
-            font=self.nav_font, borderwidth=0, padding=(10, 10), anchor="w"
-        )
-        style.map(
-            "Navigation.TButton",
-            background=[("active", THEME["surface_high"])],
-        )
-        style.configure(
-            "NavigationActive.TButton", background=THEME["primary_container"],
-            foreground=THEME["primary"], font=self.nav_font, borderwidth=0,
-            padding=(10, 10), anchor="w"
-        )
-        style.configure(
-            "NavigationIcon.TLabel", background=THEME["surface"],
-            foreground=THEME["muted"], font=self.nav_icon_font, padding=(0, 9)
-        )
-        style.configure(
-            "NavigationIconActive.TLabel", background=THEME["surface"],
-            foreground=THEME["primary"], font=self.nav_icon_font, padding=(0, 9)
-        )
-        style.configure(
             "TButton", font=self.body_bold_font, padding=(14, 8), borderwidth=0
         )
         style.configure(
@@ -783,6 +848,17 @@ class WindowsTweaksApp:
             "Secondary.TButton", background=THEME["surface"], foreground=THEME["primary"],
             padding=(14, 8)
         )
+        style.map(
+            "Secondary.TButton",
+            background=[
+                ("disabled", THEME["surface"]),
+                ("active", THEME["primary_container"]),
+            ],
+            foreground=[
+                ("disabled", THEME["muted"]),
+                ("!disabled", THEME["primary"]),
+            ],
+        )
         style.configure(
             "Secondary.TMenubutton", background=THEME["surface"], foreground=THEME["primary"],
             font=self.body_bold_font, padding=(14, 8), borderwidth=0
@@ -797,7 +873,8 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Material.Treeview", background=THEME["surface"], fieldbackground=THEME["surface"],
-            foreground=THEME["text"], rowheight=38, font=self.body_font, borderwidth=0
+            foreground=THEME["text"], rowheight=38, font=self.body_font, borderwidth=0,
+            relief="flat",
         )
         style.configure(
             "Material.Treeview.Heading", background=THEME["surface_variant"],
@@ -952,26 +1029,29 @@ class WindowsTweaksApp:
             return False
         return True
 
+    def _hover_navigation(self, name: str, hover: bool) -> None:
+        active = name == self.page.get()
+        background = (
+            THEME["primary_container"]
+            if active
+            else THEME["surface_high"] if hover else THEME["surface"]
+        )
+        foreground = THEME["primary"] if active else THEME["text"]
+        icon_foreground = THEME["primary"] if active else THEME["muted"]
+        self.navigation_rows[name].configure(background=background)
+        self.navigation_buttons[name].configure(background=background, foreground=foreground)
+        self.navigation_icons[name].configure(
+            background=background,
+            foreground=icon_foreground,
+        )
+
     def show_page(self, name: str) -> None:
         if self._closing:
             return
         description = PAGES[name]
         self.page.set(name)
-        for page, button in self.navigation_buttons.items():
-            button.configure(
-                style=(
-                    "NavigationActive.TButton"
-                    if page == name
-                    else "Navigation.TButton"
-                )
-            )
-            self.navigation_icons[page].configure(
-                style=(
-                    "NavigationIconActive.TLabel"
-                    if page == name
-                    else "NavigationIcon.TLabel"
-                )
-            )
+        for page in self.navigation_rows:
+            self._hover_navigation(page, False)
         self.title.configure(text=name)
         self.description.configure(text=description)
         if name == "Overview":
@@ -992,11 +1072,17 @@ class WindowsTweaksApp:
             elif name == "Apps":
                 section = "Review installed applications"
                 message = "Protected apps are kept safe; selected apps can be removed only after review."
-            elif name == "Maintenance":
-                section = "Maintain startup and temporary data"
+            elif name == "Startup":
+                section = "Manage startup entries"
                 message = (
-                    "Review startup and cleanup actions before running them; "
-                    "generic dead-registry deletion is not offered."
+                    "Enable or disable supported startup entries after reviewing the target "
+                    "and source."
+                )
+            elif name == "Cleanup":
+                section = "Clean temporary data"
+                message = (
+                    "Review each Windows-owned cleanup category before running it. "
+                    "Recent temporary files and locked files are excluded."
                 )
             elif name == "Services":
                 section = "Inspect installed services"
@@ -1040,9 +1126,18 @@ class WindowsTweaksApp:
                 self.vertical.grid_remove()
                 self.horizontal.grid_remove()
                 self.details_card.grid_remove()
+                self.cleanup_cards.grid_remove()
                 self.app_cards.grid()
+            elif name == "Cleanup":
+                self.table.grid_remove()
+                self.vertical.grid_remove()
+                self.horizontal.grid_remove()
+                self.details_card.grid_remove()
+                self.app_cards.grid_remove()
+                self.cleanup_cards.grid()
             else:
                 self.app_cards.grid_remove()
+                self.cleanup_cards.grid_remove()
                 self.table.grid()
                 self.vertical.grid()
                 self.horizontal.grid()
@@ -1050,7 +1145,7 @@ class WindowsTweaksApp:
             if name == "Audit log":
                 self.details_card.grid_remove()
             self.table_actions.grid()
-            if name not in ("Audit log", "Services"):
+            if name not in ("Audit log", "Services", "Cleanup"):
                 self.table_primary.grid()
             else:
                 self.table_primary.grid_remove()
@@ -1060,6 +1155,7 @@ class WindowsTweaksApp:
             self.overview.grid_remove()
             self.results.grid()
             self.app_cards.grid_remove()
+            self.cleanup_cards.grid_remove()
             self.table.grid_remove()
             self.vertical.grid_remove()
             self.horizontal.grid_remove()
@@ -1071,6 +1167,7 @@ class WindowsTweaksApp:
         elif name == "Overview":
             self.results.grid_remove()
             self.app_cards.grid_remove()
+            self.cleanup_cards.grid_remove()
             self.setup.grid_remove()
             self.overview.grid()
             self.status.set("Review the saved choices and choose a workspace.")
@@ -1078,6 +1175,7 @@ class WindowsTweaksApp:
         else:
             self.results.grid_remove()
             self.app_cards.grid_remove()
+            self.cleanup_cards.grid_remove()
             self.overview.grid_remove()
 
     def _configure_table(self, page: str) -> None:
@@ -1096,11 +1194,14 @@ class WindowsTweaksApp:
             self.export_backup_button.pack(side="left", padx=(8, 0))
             self.import_backup_button.pack(side="left", padx=(8, 0))
             self.export_backup_button.state(["disabled"])
-        elif page == "Audit log":
+        elif page in ("Audit log", "Cleanup"):
             self.actions_button.pack_forget()
             self.export_backup_button.pack_forget()
             self.import_backup_button.pack_forget()
-            self.app_removals_filter.pack(side="left", padx=(8, 0))
+            if page == "Audit log":
+                self.app_removals_filter.pack(side="left", padx=(8, 0))
+            else:
+                self.app_removals_filter.pack_forget()
         else:
             self.export_backup_button.pack_forget()
             self.import_backup_button.pack_forget()
@@ -1111,7 +1212,8 @@ class WindowsTweaksApp:
                 "Registry": "Preview selected changes",
                 "Apps": "Review marked removals",
                 "Services": "Service information is read-only",
-                "Maintenance": "Review maintenance actions",
+                "Startup": "Review startup changes",
+                "Cleanup": "Select a cleanup category",
                 "Registry backups": "Restore selected registry backup",
                 "Audit log": "Refresh audit log",
             }[page]
@@ -1136,11 +1238,13 @@ class WindowsTweaksApp:
                 entries = (
                     ("Preview and remove selected rows...", self._preview_selected),
                 )
-            elif page == "Maintenance":
+            elif page == "Startup":
                 entries = (
-                    ("Review selected actions...", self._preview_selected),
+                    ("Review selected startup changes...", self._preview_selected),
                     ("Open desktop performance tweaks", lambda: self.show_page("Registry")),
                 )
+            elif page == "Cleanup":
+                entries = ()
             elif page == "Services":
                 entries = ()
             elif page == "Registry backups":
@@ -1188,7 +1292,7 @@ class WindowsTweaksApp:
             self._restore_selected()
         elif self.page.get() == "Audit log":
             self.refresh_page()
-        elif self.page.get() == "Maintenance":
+        elif self.page.get() == "Startup":
             self._preview_maintenance()
         else:
             self._preview_selected()
@@ -1239,7 +1343,7 @@ class WindowsTweaksApp:
         if count:
             noun = "backup" if self.page.get() == "Registry backups" else "row"
             self.selection_count.set(f"{count} {noun}{'' if count == 1 else 's'} selected")
-            if self.page.get() == "Maintenance":
+            if self.page.get() == "Startup":
                 selected_data = [self._row_data[row] for row in selected if row in self._row_data]
                 actionable = [
                     row for row in selected_data
@@ -1402,6 +1506,67 @@ class WindowsTweaksApp:
                     style="Secondary.TButton",
                 ).pack(side="right", padx=(0, 8))
 
+    def _build_cleanup_cards(self, data: dict) -> None:
+        for child in self.cleanup_card_body.winfo_children():
+            child.destroy()
+        items = data["items"]
+        for index, item in enumerate(items):
+            card = ttk.Frame(
+                self.cleanup_card_body,
+                style="AppCard.TFrame",
+                padding=(20, 18),
+            )
+            card.grid(row=index, column=0, sticky="ew", pady=(0, 14))
+            card.columnconfigure(0, weight=1)
+            ttk.Label(
+                card,
+                text=item["name"],
+                style="AppIdentity.TLabel",
+            ).grid(row=0, column=0, sticky="w")
+            availability = "Available" if item["supported"] else "Unavailable"
+            ttk.Label(
+                card,
+                text=availability,
+                style=(
+                    "NotRunning.TLabel"
+                    if item["supported"]
+                    else "RemovalDecision.TLabel"
+                ),
+            ).grid(row=0, column=1, sticky="e", padx=(12, 0))
+            ttk.Label(
+                card,
+                text=item["description"],
+                style="AppMuted.TLabel",
+                wraplength=660,
+                justify="left",
+            ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 14))
+            details = (
+                f"{item['item_count']} items"
+                if item["item_count"] is not None
+                else "Size reported by Windows during cleanup"
+            )
+            if item["size_bytes"] is not None:
+                details += f" · {self._format_bytes(item['size_bytes'])}"
+            ttk.Label(
+                card,
+                text=details,
+                style="CardMuted.TLabel",
+            ).grid(row=2, column=0, sticky="w")
+            action = ttk.Button(
+                card,
+                text="Review cleanup",
+                command=lambda item=item: self._preview_maintenance(
+                    [{"kind": "cleanup", **item}]
+                ),
+                style="Primary.TButton",
+            )
+            action.grid(row=2, column=1, sticky="e")
+            if not item["supported"]:
+                action.state(["disabled"])
+        self.selection_count.set(
+            f"{len(items)} cleanup categor{'y' if len(items) == 1 else 'ies'}"
+        )
+
     def _selected_rows(self) -> list[dict]:
         rows = [self._row_data[row] for row in self.table.selection() if row in self._row_data]
         if not rows:
@@ -1488,7 +1653,7 @@ class WindowsTweaksApp:
                 )
             return
         page = self.page.get()
-        if page == "Maintenance":
+        if page == "Startup":
             self._preview_maintenance(rows)
             return
         tweaks = list(dict.fromkeys(row["tweak"]["id"] for row in rows)) if page == "Registry" else []
@@ -1534,23 +1699,27 @@ class WindowsTweaksApp:
                     lines.append("  This cleanup is not reversible.")
         if not actions:
             return
-        text = (
-            "\n".join(lines)
-            + "\n\nRecent temporary files are excluded. Locked files will be skipped. "
+        cleanup_only = all(action["kind"] == "cleanup" for action in actions)
+        notice = (
+            "Recent temporary files are excluded. Locked files will be skipped. "
             "Generic dead registry-key deletion is intentionally not offered."
+            if cleanup_only
+            else "Only supported startup providers are changed. The prior state is recorded."
         )
+        text = "\n".join(lines) + "\n\n" + notice
+        action_name = "cleanup action" if cleanup_only else "startup change"
         if not self._text_dialog(
-            "Review maintenance actions",
+            f"Review {action_name}{'s' if len(actions) != 1 else ''}",
             text,
             confirm=True,
-            confirm_label=f"Run {len(actions)} maintenance action{'s' if len(actions) != 1 else ''}",
+            confirm_label=f"Run {len(actions)} {action_name}{'s' if len(actions) != 1 else ''}",
         ):
-            self.status.set("Maintenance actions cancelled.")
+            self.status.set("Actions cancelled.")
             return
         if not self._require_admin_for_change():
             return
         self._start_operation(
-            "Running selected maintenance actions...",
+            f"Running selected {action_name}{'s' if len(actions) != 1 else ''}...",
             lambda: self.service.apply_maintenance(actions),
             self._show_maintenance_result,
             done_on_close=True,
@@ -1570,7 +1739,7 @@ class WindowsTweaksApp:
                 lines.append(f"{label}: {summary}" + (
                     f"; {item.get('failed', 0)} skipped" if item.get("failed") else ""
                 ))
-        self._text_dialog("Maintenance results", "\n".join(lines))
+        self._text_dialog("Action results", "\n".join(lines))
 
     def _confirm_apply(self, tweaks: list[str], apps: list[str], preview: dict) -> None:
         if not self._require_admin_for_change():
@@ -2000,10 +2169,10 @@ class WindowsTweaksApp:
                     data = self.service.query(all_registry=True)["registry"]
                 elif page == "Apps":
                     data = self.service.query(all_appx=True, include_appx_manifest=True)["appx"]
-                elif page == "Maintenance":
-                    startup = self.service.list_startup()
-                    cleanup = self.service.list_cleanup()
-                    data = {"startup": startup, "cleanup": cleanup}
+                elif page == "Startup":
+                    data = self.service.list_startup()
+                elif page == "Cleanup":
+                    data = self.service.list_cleanup()
                 elif page == "Services":
                     data = self.service.list_services()
                 elif page == "Registry backups":
@@ -2185,35 +2354,29 @@ class WindowsTweaksApp:
                 f" {data['summary'].get('services', len(data['items']))} services inspected; "
                 "service changes are not available in this area."
             )
-        elif page == "Maintenance":
-            for item in data["startup"]["items"]:
+        elif page == "Startup":
+            for item in data["items"]:
                 state = "Enabled" if item["enabled"] else "Disabled"
                 if item.get("target_exists") is False:
                     state += " · broken reference"
                 action = "Disable startup" if item["enabled"] else "Enable startup"
                 rows.append((
-                    ("Startup", item["name"], item["source"], state, action),
+                    (item["name"], item["source"], state, action, item["provider"]),
                     {"kind": "startup", **item},
                     "attention" if item.get("target_exists") is False else "",
                 ))
-            for item in data["cleanup"]["items"]:
-                state = "Available" if item["supported"] else "Unavailable"
-                impact = (
-                    f"{item['item_count']} items"
-                    if item["item_count"] is not None
-                    else "Size reported by Windows during cleanup"
-                )
-                if item["size_bytes"] is not None:
-                    impact += f" · {self._format_bytes(item['size_bytes'])}"
-                rows.append((
-                    ("Cleanup", item["name"], "Windows-owned cache", state, impact),
-                    {"kind": "cleanup", **item},
-                    "attention" if not item["supported"] else "",
-                ))
             notice = (
-                f" {data['startup']['summary']['broken_references']} broken startup references "
+                f" {data['summary']['broken_references']} broken startup references "
                 "are review-only."
             )
+        elif page == "Cleanup":
+            self._build_cleanup_cards(data)
+            known_size = data["summary"]["known_size_bytes"]
+            self.status.set(
+                f"Loaded {len(data['items'])} cleanup categories. "
+                f"{self._format_bytes(known_size)} of known data can be reviewed."
+            )
+            return
         elif page == "Audit log":
             rows = [(
                 (
