@@ -29,6 +29,10 @@ def service(tmp_path):
         }],
     }
     backend.list_appx.return_value = {"packages": [{"name": "Contoso.App"}]}
+    backend.list_device_profile.return_value = {
+        "computer_name": "WORKSTATION",
+        "operating_system": "Windows 11 Pro",
+    }
     backend.query.side_effect = lambda *args, **kwargs: (
         {"registry": {"results": [{"id": "privacy_test", "values": []}]}, "appx": {}}
         if not kwargs.get("all_appx")
@@ -81,6 +85,7 @@ def test_web_api_loads_core_workspaces(service):
         "backups": 1,
     }
     assert api.load_page("Setup")["selected_tweaks"] == ["privacy_test"]
+    assert api.load_page("Setup")["device_profile"]["computer_name"] == "WORKSTATION"
     assert api.load_page("Registry") == {"results": [{"id": "privacy_test", "values": []}]}
     assert api.load_page("Apps") == {"packages": [{"name": "Contoso.App"}], "results": []}
     assert api.load_page("Services")["summary"]["services"] == 0

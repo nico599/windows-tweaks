@@ -92,6 +92,10 @@ function icon(name) {
     services: svg`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
     "visual-effects": svg`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 8l2 2-2 2M12 8h5M12 12h5"/>`,
     power: svg`<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M21 10h2v4h-2M7 10v4M11 10v4M15 10v4"/>`,
+    cpu: svg`<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="9" y="9" width="6" height="6" rx="1"/>`,
+    memory: svg`<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4M11 10v4M15 10v4M19 10v4M7 17v3M17 17v3"/>`,
+    display: svg`<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8M12 17v4M6 7h5v4H6zM14 7h4M14 10h4"/>`,
+    storage: svg`<path d="M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3Z"/><path d="M4 6v6c0 2 3.6 3 8 3s8-1 8-3V6M4 12v6c0 2 3.6 3 8 3s8-1 8-3v-6"/>`,
     startup: svg`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
     cleanup: svg`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
     files: svg`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
@@ -111,6 +115,9 @@ function icon(name) {
     github: svg`<path fill="currentColor" stroke="none" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/>`,
     star: svg`<path fill="currentColor" stroke="none" d="M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.328.668A.75.75 0 0 1 12 .25Zm0 2.445L9.44 7.882a.75.75 0 0 1-.565.41l-5.725.832 4.143 4.038a.748.748 0 0 1 .215.664l-.978 5.702 5.121-2.692a.75.75 0 0 1 .698 0l5.12 2.692-.977-5.702a.748.748 0 0 1 .215-.664l4.143-4.038-5.725-.831a.75.75 0 0 1-.565-.41L12 2.694Z"/>`,
     more: svg`<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`,
+    chevronUp: svg`<path d="m6 15 6-6 6 6"/>`,
+    chevronDown: svg`<path d="m6 9 6 6 6-6"/>`,
+    close: svg`<path d="m6 6 12 12M18 6 6 18"/>`,
   };
   return svg`<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.about}</svg>`;
 }
@@ -141,11 +148,47 @@ function appInitials(app) {
     .slice(0, 2) || "A";
 }
 
+function appDisplayName(app) {
+  if (app.manifest_display_name || app.description) {
+    return app.manifest_display_name || app.description;
+  }
+  const segments = String(app.name || "")
+    .split(".")
+    .filter((segment) => segment
+      && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(segment));
+  return segments.slice(-1)[0] || "Application";
+}
+
+function appPublisher(app) {
+  return app.manifest_publisher_display_name || app.publisher || "Unknown publisher";
+}
+
+function publisherIcon(app) {
+  const publisher = appPublisher(app);
+  if (/microsoft/i.test(publisher)) return icon("windows");
+  return publisher
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "?";
+}
+
 function appColor(name) {
   const palette = ["#0b57d0", "#256d85", "#6d4cc3", "#a34262", "#c06b16", "#2d7d46"];
   let hash = 0;
   for (const char of name || "") hash = ((hash << 5) - hash + char.charCodeAt(0)) | 0;
   return palette[Math.abs(hash) % palette.length];
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (!Number.isFinite(value) || value <= 0) return "Not reported";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
+  return `${(value / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
 }
 
 function sparkline(values, color) {
@@ -231,8 +274,13 @@ class WindowsTweaksApp extends LitElement {
     activityLog: { type: Array },
     activityLimit: { type: Number },
     activityOpen: { type: Boolean },
+    activityActive: { type: Boolean },
     servicePage: { type: Number },
     servicePageSize: { type: Number },
+    inspectorOpen: { type: Boolean },
+    inspectorWidth: { type: Number },
+    selectedAppName: { type: String },
+    editingSetup: { type: Boolean },
   };
 
   static styles = css`
@@ -422,7 +470,7 @@ class WindowsTweaksApp extends LitElement {
     .terminal-header {
       min-height: 42px; display: flex; align-items: center; gap: 10px;
       padding: 0 18px; border-bottom: 1px solid #29374a;
-      font-size: 11px; color: #9fb0c5;
+      font-size: 11px; color: #9fb0c5; cursor: pointer;
     }
     .terminal-title {
       flex: 0 0 auto; font-weight: 700; letter-spacing: .04em;
@@ -440,9 +488,11 @@ class WindowsTweaksApp extends LitElement {
     }
     .terminal-dot {
       width: 7px; height: 7px; border-radius: 50%; background: #64748b;
+      opacity: .28; transition: opacity .25s ease, background .25s ease;
     }
-    .terminal-dot.success { background: #34d399; }
-    .terminal-dot.error { background: #fb7185; }
+    .terminal-dot.success { background: #34d399; opacity: 1; }
+    .terminal-dot.error { background: #fb7185; opacity: 1; }
+    .terminal-dot.inactive { opacity: .18; }
     .terminal-header button {
       min-height: 26px; padding: 3px 8px; border: 1px solid #3a4b61;
       border-radius: 6px; color: #c7d2e2; background: #182230; cursor: pointer;
@@ -453,6 +503,12 @@ class WindowsTweaksApp extends LitElement {
       line-height: 1.55;
     }
     .terminal.collapsed .terminal-body { display: none; }
+    .terminal-toggle {
+      width: 28px; height: 28px; padding: 5px !important;
+      display: grid !important; place-items: center;
+      border: 0 !important; background: transparent !important;
+    }
+    .terminal-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
     .terminal-row { display: grid; grid-template-columns: 82px 58px 1fr; gap: 9px; padding: 2px 0; }
     .terminal-row time { color: #718096; }
     .terminal-row .info { color: #93c5fd; }
@@ -501,7 +557,9 @@ class WindowsTweaksApp extends LitElement {
       color: #929aa7; background: #e9edf3; border-color: #e1e6ed;
       cursor: default; box-shadow: none; transform: none;
     }
-    .overview-grid,     .cleanup-grid, .app-grid, .visual-grid { display: grid; gap: 16px; }
+    .overview-grid, .cleanup-grid, .app-grid, .visual-grid {
+      display: grid; gap: 16px; max-width: 1440px;
+    }
     .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .cleanup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .app-grid { grid-template-columns: 1fr; }
@@ -511,11 +569,20 @@ class WindowsTweaksApp extends LitElement {
     }
     .app-store-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
+      gap: 14px; max-width: 1440px;
+    }
+    .content-inspector .app-store-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     }
     .app-card {
-      min-height: 235px; display: flex; flex-direction: column; cursor: pointer;
+      min-height: 220px; max-width: 430px; display: flex; flex-direction: column;
+      cursor: pointer; position: relative;
     }
+    .app-card.selected {
+      border-top-color: var(--primary);
+      box-shadow: 0 7px 20px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .app-card:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 35%, transparent); outline-offset: 2px; }
     .app-identity { display: flex; gap: 12px; align-items: center; }
     .app-icon {
       width: 54px; height: 54px; border-radius: 13px; flex: 0 0 54px;
@@ -526,7 +593,11 @@ class WindowsTweaksApp extends LitElement {
     }
     .app-icon img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
     .app-name { min-width: 0; }
-    .app-name h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 3px; }
+    .app-name h3 {
+      margin-bottom: 3px; display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
     .app-name small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .app-card .app-summary {
       margin: 13px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.45;
@@ -534,6 +605,18 @@ class WindowsTweaksApp extends LitElement {
     }
     .app-card .app-stats { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
     .app-card .toolbar { margin: 14px 0 0; margin-top: auto; }
+    .app-card .chip { align-self: flex-start; margin-top: 12px; }
+    .new-indicator {
+      position: absolute; right: 14px; top: 14px; width: 9px; height: 9px;
+      border-radius: 50%; background: #dc2626; box-shadow: 0 0 0 3px color-mix(in srgb, #dc2626 14%, transparent);
+    }
+    .publisher-mark {
+      width: 20px; height: 20px; flex: 0 0 20px; border-radius: 6px;
+      display: inline-grid; place-items: center; color: var(--accent-text);
+      background: var(--primary-soft); font-size: 8px; font-weight: 800;
+    }
+    .publisher-mark svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+    .app-publisher { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .app-actions {
       display: grid; grid-template-columns: repeat(5, 34px);
       justify-content: end; gap: 6px; margin-top: auto; padding-top: 12px;
@@ -586,7 +669,8 @@ class WindowsTweaksApp extends LitElement {
     .card p { margin: 0; color: var(--muted); line-height: 1.5; }
     .card button { margin-top: 16px; }
     .overview-card {
-      min-height: 176px; padding: 16px; display: flex; flex-direction: column;
+      min-height: 166px; padding: 16px; display: flex; flex-direction: column;
+      cursor: pointer;
     }
     .overview-card .overview-icon {
       width: 30px; height: 30px; display: grid; place-items: center;
@@ -604,7 +688,7 @@ class WindowsTweaksApp extends LitElement {
     .overview-card h3 { margin-bottom: 5px; font-size: 14px; }
     .overview-card p { font-size: 12px; line-height: 1.42; }
     .overview-card .overview-summary { color: #344054; font-weight: 600; margin-bottom: 3px; }
-    .overview-card button { align-self: flex-start; margin-top: auto; }
+    .overview-card:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 35%, transparent); outline-offset: 2px; }
     .row-actions { display: inline-flex; gap: 6px; }
     .row-actions .action { min-width: 78px; padding-inline: 10px; }
     .icon-action {
@@ -662,8 +746,8 @@ class WindowsTweaksApp extends LitElement {
     }
     .services-table tbody tr { cursor: pointer; }
     .service-details {
-      margin-top: 14px; padding: 16px 18px; border-radius: 10px;
-      background: var(--surface); box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
+      margin: 0; padding: 16px 18px 20px; border-radius: 10px 0 0 10px;
+      background: var(--surface);
     }
     .service-details h3 { margin: 0 0 7px; font-size: 15px; color: var(--accent-text); }
     .service-detail-header {
@@ -674,22 +758,61 @@ class WindowsTweaksApp extends LitElement {
     .compact-action { min-height: 30px; padding: 5px 10px; font-size: 12px; }
     .service-details p { margin: 5px 0 0; color: var(--muted); line-height: 1.5; }
     .service-detail-grid {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      display: grid; grid-template-columns: 1fr;
       gap: 10px 16px; margin-top: 12px;
     }
     .service-detail-grid span { color: var(--muted); font-size: 11px; }
     .service-detail-grid strong { display: block; margin-top: 3px; font-size: 12px; }
+    .content-inspector {
+      width: 100%; min-width: 0; display: grid;
+      grid-template-columns: minmax(260px, var(--inspector-width)) 6px minmax(0, 1fr);
+      align-items: stretch;
+    }
+    .content-inspector.collapsed { grid-template-columns: 0 0 minmax(0, 1fr); }
+    .content-inspector.collapsed .inspector-panel { display: none; }
+    .content-inspector.collapsed .inspector-divider { display: none; }
+    .inspector-panel {
+      min-width: 0; border: 1px solid #e2e8f0; border-right: 0;
+      border-radius: 10px 0 0 10px; background: var(--surface);
+    }
+    .inspector-panel-header {
+      min-height: 42px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 9px 12px; border-bottom: 1px solid #e2e8f0;
+      color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .inspector-panel-header button { border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+    .inspector-divider {
+      width: 6px; cursor: col-resize; touch-action: none; background: var(--surface-soft);
+      border-block: 1px solid #e2e8f0;
+    }
+    .inspector-divider::after {
+      content: ""; display: block; width: 2px; height: 38px; margin: 12px 2px;
+      border-radius: 999px; background: #c7d0dd;
+    }
+    .inspector-divider:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .inspector-content { overflow: auto; min-width: 0; }
+    .app-detail-block { margin-top: 16px; }
+    .app-detail-block dt { color: var(--muted); font-size: 11px; }
+    .app-detail-block dd { margin: 3px 0 12px; overflow-wrap: anywhere; font-size: 12px; line-height: 1.45; }
+    .inspector-reopen {
+      position: absolute; left: 0; top: 8px; z-index: 3;
+      writing-mode: vertical-rl; transform: rotate(180deg);
+      min-height: 36px; border-radius: 8px 0 0 8px;
+    }
     .registry-table { table-layout: fixed; }
     .registry-table th:nth-child(1), .registry-table td:nth-child(1) { width: 56px; text-align: center; }
     .registry-table th:nth-child(2), .registry-table td:nth-child(2) { width: 21%; }
     .registry-table th:nth-child(3), .registry-table td:nth-child(3) { width: 17%; }
     .registry-table th:nth-child(4), .registry-table td:nth-child(4) { width: 17%; }
     .registry-table th:nth-child(5), .registry-table td:nth-child(5) { width: 28%; }
-    .registry-table th:nth-child(6), .registry-table td:nth-child(6) { width: 72px; text-align: center; }
+    .registry-table th:nth-child(6), .registry-table td:nth-child(6) { width: 112px; text-align: center; }
     .registry-table td, .registry-table th {
       overflow: hidden; text-overflow: ellipsis;
     }
     .registry-table select { display: block; max-width: 180px; margin-top: 6px; }
+    .registry-state-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+    .refresh-row:hover svg, .refresh-row:focus-visible svg { animation: spin .65s linear infinite; }
     .state-mark {
       width: 22px; height: 22px; display: inline-flex; align-items: center;
       justify-content: center; color: var(--muted); border-radius: 50%;
@@ -793,6 +916,40 @@ class WindowsTweaksApp extends LitElement {
     .wizard-review div {
       padding: 10px 12px; border-radius: 8px; background: var(--surface-soft);
     }
+    .setup-complete { max-width: 1100px; }
+    .setup-complete-header {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+      margin-bottom: 22px;
+    }
+    .complete-mark {
+      display: inline-flex; align-items: center; gap: 8px; color: #137333;
+      font-weight: 700; font-size: 13px;
+    }
+    .complete-mark svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+    .device-map {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+      position: relative; margin: 22px 0; padding-top: 42px;
+    }
+    .device-map::before {
+      content: ""; position: absolute; top: 20px; left: 12%; right: 12%;
+      border-top: 2px solid color-mix(in srgb, var(--primary) 32%, #dfe5ed);
+    }
+    .device-node {
+      min-width: 0; padding: 18px 16px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid #dfe5ed; position: relative;
+    }
+    .device-node::before {
+      content: ""; position: absolute; top: -23px; left: 50%; height: 22px;
+      border-left: 2px solid color-mix(in srgb, var(--primary) 32%, #dfe5ed);
+    }
+    .device-node-icon { width: 36px; height: 36px; margin-bottom: 12px; color: var(--accent-text); }
+    .device-node-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; }
+    .device-node h3 { margin-bottom: 5px; font-size: 13px; }
+    .device-node p { font-size: 12px; overflow-wrap: anywhere; }
+    .device-detail-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .device-detail-list div { padding: 10px 12px; border-radius: 8px; background: var(--surface-soft); }
+    .device-detail-list span { display: block; color: var(--muted); font-size: 11px; }
+    .device-detail-list strong { display: block; margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
     .palette-layer { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 64px; background: rgba(32, 33, 36, .04); }
     .palette {
       width: min(760px, calc(100vw - 80px)); max-height: calc(100vh - 130px);
@@ -811,11 +968,14 @@ class WindowsTweaksApp extends LitElement {
       .overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .app-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .device-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 820px) {
       .shell { grid-template-columns: 210px minmax(0, 1fr); }
       main { padding: 24px 20px; }
       .cleanup-grid, .overview-grid, .power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .content-inspector { grid-template-columns: minmax(240px, 42%) 6px minmax(0, 1fr); }
+      .device-map, .device-detail-list { grid-template-columns: 1fr; }
     }
   `;
 
@@ -849,11 +1009,20 @@ class WindowsTweaksApp extends LitElement {
     this.serviceLiveLoading = "";
     this.servicePage = 1;
     this.servicePageSize = 20;
+    this.inspectorOpen = true;
+    this.inspectorWidth = Number.parseInt(
+      localStorage.getItem("wt-inspector-width") || "320",
+      10,
+    );
+    this.selectedAppName = "";
+    this.editingSetup = false;
     this.activityLimit = Number.parseInt(
       localStorage.getItem("wt-activity-limit") || "100",
       10,
     );
     this.activityOpen = false;
+    this.activityActive = false;
+    this.activityTimer = 0;
     try {
       this.activityLog = JSON.parse(
         localStorage.getItem("wt-activity-log") || "[]",
@@ -907,6 +1076,7 @@ class WindowsTweaksApp extends LitElement {
   }
 
   disconnectedCallback() {
+    window.clearTimeout(this.activityTimer);
     window.removeEventListener("keydown", this.handleKey);
     this.systemTheme.removeEventListener?.("change", this.systemThemeChanged);
     super.disconnectedCallback();
@@ -938,6 +1108,11 @@ class WindowsTweaksApp extends LitElement {
     };
     this.activityLog = [...this.activityLog, entry].slice(-this.activityLimit);
     localStorage.setItem("wt-activity-log", JSON.stringify(this.activityLog));
+    this.activityActive = true;
+    window.clearTimeout(this.activityTimer);
+    this.activityTimer = window.setTimeout(() => {
+      this.activityActive = false;
+    }, 1800);
   }
 
   setActivityLimit(limit) {
@@ -949,6 +1124,36 @@ class WindowsTweaksApp extends LitElement {
 
   showActivity() {
     this.activityOpen = !this.activityOpen;
+  }
+
+  toggleInspector() {
+    this.inspectorOpen = !this.inspectorOpen;
+  }
+
+  startInspectorResize(event) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = this.inspectorWidth;
+    const move = (moveEvent) => {
+      this.inspectorWidth = Math.max(260, Math.min(560, startWidth + moveEvent.clientX - startX));
+      localStorage.setItem("wt-inspector-width", String(this.inspectorWidth));
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  }
+
+  resizeInspectorWithKeyboard(event) {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    this.inspectorWidth = Math.max(
+      260,
+      Math.min(560, this.inspectorWidth + (event.key === "ArrowRight" ? 16 : -16)),
+    );
+    localStorage.setItem("wt-inspector-width", String(this.inspectorWidth));
   }
 
   clearActivity() {
@@ -1030,6 +1235,7 @@ class WindowsTweaksApp extends LitElement {
     if (page === "Setup") {
       this.setupStep = 0;
       this.setupReview = null;
+      this.editingSetup = false;
     }
     try {
       this.data = await window.pywebview.api.load_page(page);
@@ -1212,6 +1418,7 @@ class WindowsTweaksApp extends LitElement {
         this.appFirewall.delete(payload.name);
         this.appFirewall = new Map(this.appFirewall);
       }
+      if (action === "save_setup") this.editingSetup = false;
       if (result.update_not_needed) this.updateInfo = null;
       if (result.restart_required) {
         this.status = "Update is running in the background. The GUI will close and restart shortly.";
@@ -1342,16 +1549,79 @@ class WindowsTweaksApp extends LitElement {
       ["Audit log", "audit", "Review local history", "See approved operations and results."],
     ];
     return html`<div class="overview-grid">${cards.map(([page, iconName, summary, text]) => html`
-      <article class="card overview-card">
+      <article class="card overview-card" role="button" tabindex="0"
+        aria-label=${`Open ${page}`}
+        @click=${() => this.load(page)}
+        @keydown=${(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            this.load(page);
+          }
+        }}>
         <div class="overview-icon">${icon(iconName)}</div>
         <h3>${page}</h3><p class="overview-summary">${summary}</p><p>${text}</p>
-        <button class="action" @click=${() => this.load(page)}>Open</button>
       </article>
     `)}</div>`;
   }
 
   renderSetup() {
     const preferences = this.data?.preferences || {};
+    if (this.data?.setup_saved && !this.editingSetup) {
+      const profile = this.data?.device_profile || {};
+      const disks = profile.disks || [];
+      const selectedPreferences = setupSteps
+        .map((step) => `${step.title}: ${Boolean(preferences[step.key]) !== Boolean(step.inverted) ? step.yes : step.no}`);
+      return html`
+        <div class="wizard setup-complete">
+          <div class="setup-complete-header">
+            <div>
+              <div class="complete-mark">${icon("check")} Setup complete</div>
+              <h2>${profile.computer_name || "Your computer"} is ready</h2>
+              <p class="muted">Your preferences are saved. Review the device profile below or revisit setup to adjust choices.</p>
+            </div>
+            <button class="action" @click=${() => {
+              this.editingSetup = true;
+              this.setupStep = 0;
+            }}>Edit setup</button>
+          </div>
+          <div class="device-map">
+            <div class="device-node">
+              <div class="device-node-icon">${icon("windows")}</div>
+              <h3>Operating system</h3>
+              <p>${profile.operating_system || "Windows"}${profile.operating_system_build
+                ? ` · build ${profile.operating_system_build}`
+                : ""}</p>
+            </div>
+            <div class="device-node">
+              <div class="device-node-icon">${icon("cpu")}</div>
+              <h3>Processor</h3>
+              <p>${profile.processor || "Not reported"}</p>
+              <p>${profile.processor_cores || "—"} cores · ${profile.logical_processors || "—"} threads</p>
+            </div>
+            <div class="device-node">
+              <div class="device-node-icon">${icon("memory")}</div>
+              <h3>Memory</h3>
+              <p>${formatBytes(profile.memory_bytes)}</p>
+            </div>
+            <div class="device-node">
+              <div class="device-node-icon">${icon("display")}</div>
+              <h3>Graphics</h3>
+              <p>${(profile.graphics || []).join(", ") || "Not reported"}</p>
+            </div>
+          </div>
+          <div class="device-detail-list">
+            <div><span>Manufacturer</span><strong>${profile.manufacturer || "Not reported"}</strong></div>
+            <div><span>Model</span><strong>${profile.model || "Not reported"}</strong></div>
+            <div><span>Storage</span><strong>${disks.length
+              ? disks.map((disk) => `${disk.name || "Drive"} · ${formatBytes(disk.size_bytes)}${disk.media_type ? ` ${disk.media_type}` : ""}`).join(", ")
+              : "Not reported"}</strong></div>
+            <div><span>Inventory</span><strong>${cacheLabel(profile.inventory_cache) || "Device profile loaded"}</strong></div>
+          </div>
+          <h3 style="margin: 24px 0 10px">Saved protection choices</h3>
+          <div class="wizard-review">${selectedPreferences.map((item) => html`<div>${item}</div>`)}</div>
+        </div>
+      `;
+    }
     if (this.setupStep >= setupSteps.length) {
       return html`
         <div class="wizard">
@@ -1564,18 +1834,76 @@ class WindowsTweaksApp extends LitElement {
                 `)}
               </select>
               ` : ""}
-              <button class="action icon-action" aria-label="Reset registry value"
-                title="Reset to configured default"
+            </td>
+            <td><div class="registry-state-actions">
+              ${stateIcon(row.value.status)}
+              <button class="action icon-action refresh-row" aria-label=${`Reset ${row.value.name || "default"} to configured value`}
+                title=${`Reset ${row.value.name || "default"} to the configured default`}
                 @click=${() => this.perform("reset_registry_value", {
                   tweak_id: row.item.id,
                   name: row.value.name,
                 })}>
                 ${icon("sync")}
               </button>
-            </td>
-            <td>${stateIcon(row.value.status)}</td></tr>
+            </div></td></tr>
         `)}</tbody>
       </table>`;
+  }
+
+  renderInspectorShell(kind, content) {
+    return html`
+      <aside class="inspector-panel" aria-label=${`${kind} details`}>
+        <div class="inspector-panel-header">
+          <span>${kind} details</span>
+          <button aria-label="Collapse details" title="Collapse details"
+            @click=${() => this.toggleInspector()}>${icon("close")}</button>
+        </div>
+        ${content}
+      </aside>
+      <div class="inspector-divider" role="separator" tabindex="0"
+        aria-label="Resize details panel"
+        aria-orientation="vertical"
+        aria-valuemin="260" aria-valuemax="560" aria-valuenow=${this.inspectorWidth}
+        @pointerdown=${(event) => this.startInspectorResize(event)}
+        @keydown=${(event) => this.resizeInspectorWithKeyboard(event)}></div>
+    `;
+  }
+
+  renderAppInspector(app) {
+    if (!app) {
+      return html`<div class="service-details"><p>Select an app to inspect its package details.</p></div>`;
+    }
+    return html`
+      <div class="service-details">
+        <div class="service-detail-header">
+          <div class="service-detail-heading">
+            <h3>${appDisplayName(app)}</h3>
+            <p>${app.manifest_description || app.description || "No description reported."}</p>
+          </div>
+        </div>
+        <dl class="app-detail-block">
+          <dt>Package</dt><dd>${app.name}</dd>
+          <dt>Full package name</dt><dd>${app.package_full_name || "Unknown"}</dd>
+          <dt>Publisher</dt><dd>${appPublisher(app)}</dd>
+          <dt>Version</dt><dd>${app.version || "Unknown"} · ${app.architecture || "Unknown architecture"}</dd>
+          <dt>Installed</dt><dd>${app.installed_at || "Unknown"}</dd>
+          <dt>Storage</dt><dd>${formatBytes((app.install_size_bytes || 0) + (app.data_size_bytes || 0))}
+            across ${app.install_file_count || 0} files</dd>
+          <dt>Applications</dt><dd>${(app.applications || []).map((entry) =>
+            entry.id || entry.executable).filter(Boolean).join(", ") || "None reported"}</dd>
+          <dt>Capabilities</dt><dd>${(app.capabilities || []).join(", ") || "None reported"}</dd>
+          <dt>Extensions</dt><dd>${(app.extensions || []).join(", ") || "None reported"}</dd>
+          <dt>Dependencies</dt><dd>${(app.dependencies || []).map((entry) =>
+            entry.name).join(", ") || "None reported"}</dd>
+          <dt>Supported OS</dt><dd>${app.os_min_version || "Unknown"} – ${app.os_max_version_tested || "Unknown"}</dd>
+          <dt>Install state</dt><dd>${(app.package_users || []).map((entry) =>
+            `${entry.user}: ${entry.state}`).join(", ") || app.package_status || "Unknown"}</dd>
+          <dt>Data locations</dt><dd>${(app.data_locations || []).map((entry) =>
+            `${entry.name}: ${formatBytes(entry.size_bytes)}, ${entry.file_count || 0} files — ${entry.path}`
+          ).join(" · ") || "None reported"}</dd>
+        </dl>
+      </div>
+    `;
   }
 
   renderApps() {
@@ -1617,6 +1945,8 @@ class WindowsTweaksApp extends LitElement {
     this.appPage = Math.min(this.appPage, pageCount);
     const start = (this.appPage - 1) * this.appPageSize;
     const pageApps = visible.slice(start, start + this.appPageSize);
+    const selectedApp = pageApps.find((app) => app.name === this.selectedAppName)
+      || pageApps[0];
     return html`
       <div class="list-controls">
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Apps")}>Refresh</button>
@@ -1674,39 +2004,34 @@ class WindowsTweaksApp extends LitElement {
           </span>
         ` : ""}
       </div>
+      <div class="content-inspector ${this.inspectorOpen ? "" : "collapsed"}"
+        style=${`--inspector-width: ${this.inspectorWidth}px; position: relative`}>
+        ${this.renderInspectorShell("App", this.renderAppInspector(selectedApp))}
+        <div class="inspector-content">
+          ${this.inspectorOpen ? "" : html`
+            <button class="action inspector-reopen" @click=${() => this.toggleInspector()}>
+              Details
+            </button>`}
       <div class="app-store-grid">${pageApps.map((app) => {
-        const display = appNickname(app);
+        const display = appDisplayName(app);
         const samples = this.appSamples.get(app.name) || [];
         const latest = samples.at(-1);
         const cpuMetric = metricValue(samples, "cpu_percent", this.metricMode);
         const memoryMetric = metricValue(samples, "memory_bytes", this.metricMode);
-        const details = () => this.openPalette(
-          app.manifest_display_name || app.name,
-          [
-            `Package: ${app.name}`,
-            `Nickname: ${display}`,
-            `Full name: ${app.package_full_name || "Unknown"}`,
-            `Publisher: ${app.manifest_publisher_display_name || app.publisher || "Unknown"}`,
-            `Version: ${app.version || "Unknown"} (${app.architecture || "Unknown architecture"})`,
-            `Installed: ${app.installed_at || "Unknown"}`,
-            `Install footprint: ${Math.round((app.install_size_bytes || 0) / 1048576)} MB across ${app.install_file_count || 0} files`,
-            `Current-account data: ${Math.round((app.data_size_bytes || 0) / 1048576)} MB`,
-            `Applications: ${(app.applications || []).map((entry) => entry.id || entry.executable).filter(Boolean).join(", ") || "None reported"}`,
-            `Capabilities: ${(app.capabilities || []).join(", ") || "None reported"}`,
-            `Extensions: ${(app.extensions || []).join(", ") || "None reported"}`,
-            `Dependencies: ${(app.dependencies || []).map((entry) => entry.name).join(", ") || "None reported"}`,
-            `OS range: ${app.os_min_version || "Unknown"} - ${app.os_max_version_tested || "Unknown"}`,
-            `Install state: ${(app.package_users || []).map((entry) => `${entry.user}: ${entry.state}`).join(", ") || app.package_status || "Unknown"}`,
-            "Data paths:",
-            ...(app.data_locations || []).map((entry) =>
-              `  ${entry.name}: ${Math.round((entry.size_bytes || 0) / 1048576)} MB, ${entry.file_count || 0} files — ${entry.path}`
-            ),
-            "",
-            app.manifest_description || app.description || "No description reported.",
-          ].join("\n"),
-        );
         return html`
-      <article class="card app-card" @click=${details}>
+      <article class="card app-card ${selectedApp?.name === app.name ? "selected" : ""}"
+        tabindex="0" aria-label=${`Inspect ${display}`}
+        @click=${() => { this.selectedAppName = app.name; this.inspectorOpen = true; }}
+        @keydown=${(event) => {
+          if (event.target === event.currentTarget
+            && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            this.selectedAppName = app.name;
+            this.inspectorOpen = true;
+          }
+        }}>
+        ${app.is_new ? html`<span class="new-indicator" title="New since the previous app inventory"
+          aria-label="New app"></span>` : ""}
         <div class="app-identity">
           <div class="app-icon" style=${`--app-color: ${appColor(app.name)}`}>
             ${app.manifest_logo_base64
@@ -1715,45 +2040,21 @@ class WindowsTweaksApp extends LitElement {
           </div>
           <div class="app-name">
             <h3>${display}</h3>
-            <small>${app.manifest_publisher_display_name || app.publisher || "Unknown publisher"}</small>
+            <small class="app-publisher">
+              <span class="publisher-mark" title=${appPublisher(app)} aria-label=${`Publisher: ${appPublisher(app)}`}>
+                ${publisherIcon(app)}
+              </span>
+              ${app.classification === "protected" ? "Protected" : app.classification}
+            </small>
           </div>
         </div>
-        <span class="chip">${app.is_new ? "new" : app.classification}</span>
-        <p class="app-summary">${app.manifest_description || app.description || app.name}</p>
+        <p class="app-summary">${app.manifest_description || app.description || "No description reported."}</p>
         <div class="app-stats">
-          <span>${app.version || "Unknown"}</span>
-          <span>Package ${Math.round((app.install_size_bytes || 0) / 1048576)} MB</span>
-          <span>Data ${Math.round((app.data_size_bytes || 0) / 1048576)} MB</span>
-          <span>CPU ${cpuMetric === null ? "—" : `${cpuMetric.toFixed(1)}%`}</span>
-          <span>Mem ${memoryMetric === null ? "—" : `${Math.round(memoryMetric / 1048576)} MB`}</span>
+          <span>${formatBytes((app.install_size_bytes || 0) + (app.data_size_bytes || 0))}</span>
+          <span>${latest?.running ? `${latest.process_count} running` : "Idle"}</span>
+          <span>${cpuMetric === null ? "No CPU history" : `${cpuMetric.toFixed(1)}% CPU`}</span>
+          <span>${memoryMetric === null ? "No memory history" : `${Math.round(memoryMetric / 1048576)} MB`}</span>
         </div>
-        ${latest ? html`
-          <div class="spark-grid">
-            <div>
-              <strong>CPU ${latest.cpu_percent == null ? "—" : `${latest.cpu_percent.toFixed(1)}%`}</strong>
-              ${sparkline(samples.map((item) => item.cpu_percent), "#0b57d0")}
-            </div>
-            <div>
-              <strong>Memory ${latest.memory_bytes == null ? "—" : `${Math.round(latest.memory_bytes / 1048576)} MB`}</strong>
-              ${sparkline(samples.map((item) => item.memory_bytes), "#087f8c")}
-            </div>
-            <div>
-              <strong>Disk ${latest.package_bytes == null && latest.data_bytes == null
-                ? "—"
-                : `${Math.round(((latest.package_bytes || 0) + (latest.data_bytes || 0)) / 1048576)} MB`}</strong>
-              ${sparkline(samples.map((item) =>
-                item.package_bytes == null && item.data_bytes == null
-                  ? null
-                  : (item.package_bytes || 0) + (item.data_bytes || 0)
-              ), "#7c3aed")}
-            </div>
-          </div>
-          <div class="live-sample">${latest.running
-            ? `${latest.process_count} process${latest.process_count === 1 ? "" : "es"} sampled`
-            : "No matching process sampled"}
-            · ${samples.length} sample${samples.length === 1 ? "" : "s"} in ${this.appUsageDays} days
-          </div>
-        ` : ""}
         <div class="app-actions">
           <button class="action icon-action ${this.appLiveLoading === app.name ? "button-busy" : ""}"
             ?disabled=${Boolean(this.appLiveLoading)}
@@ -1782,6 +2083,8 @@ class WindowsTweaksApp extends LitElement {
         </div>
       </article>
       `})}</div>
+        </div>
+      </div>
       <div class="pagination">
         <button class="action" ?disabled=${this.appPage <= 1 || this.appDetailsLoading}
           @click=${async () => { this.appPage -= 1; await this.loadAppDetails(
@@ -1829,7 +2132,7 @@ class WindowsTweaksApp extends LitElement {
       : [];
     const latestServiceSample = selectedSamples.at(-1);
     const serviceDetail = selected ? html`
-      <article class="service-details" style="margin: 0 0 14px">
+      <article class="service-details">
         <div class="service-detail-header">
           <div class="service-detail-heading">
             <h3>${selected.display_name || selected.name}</h3>
@@ -1908,7 +2211,14 @@ class WindowsTweaksApp extends LitElement {
         <span class="spacer"></span>
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Services")}>Refresh</button>
       </div>
-      ${serviceDetail}
+      <div class="content-inspector ${this.inspectorOpen ? "" : "collapsed"}"
+        style=${`--inspector-width: ${this.inspectorWidth}px; position: relative`}>
+        ${this.renderInspectorShell("Service", serviceDetail)}
+        <div class="inspector-content">
+          ${this.inspectorOpen ? "" : html`
+            <button class="action inspector-reopen" @click=${() => this.toggleInspector()}>
+              Details
+            </button>`}
       <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>CPU ${this.metricMode}</th><th>Memory ${this.metricMode}</th><th>Dependencies</th><th></th></tr></thead>
       <tbody>${pageItems.map((item) => {
         const samples = this.serviceSamples.get(item.name) || [];
@@ -1926,7 +2236,11 @@ class WindowsTweaksApp extends LitElement {
         );
         return html`
         <tr class=${selected?.name === item.name ? "selected" : ""}
-          @click=${() => { this.selectedServiceName = item.name; this.requestUpdate(); }}>
+          @click=${() => {
+            this.selectedServiceName = item.name;
+            this.inspectorOpen = true;
+            this.requestUpdate();
+          }}>
           <td><input type="radio" name="selected-service" .checked=${selected?.name === item.name}
             aria-label=${`Select ${item.display_name || item.name}`}></td>
           <td>${item.display_name || item.name}</td>
@@ -1946,7 +2260,9 @@ class WindowsTweaksApp extends LitElement {
               </button>
             </span>
           </td></tr>`;
-      })}</tbody></table>`;
+      })}</tbody></table>
+        </div>
+      </div>`;
   }
 
   renderStartup() {
@@ -2311,8 +2627,17 @@ class WindowsTweaksApp extends LitElement {
             </div>
           ` : this.renderPage()}</section>
           <div class="terminal ${this.activityOpen ? "" : "collapsed"}">
-            <div class="terminal-header">
-              <span class="terminal-dot ${this.error ? "error" : this.status ? "success" : ""}"></span>
+            <div class="terminal-header" role="button" tabindex="0"
+              aria-expanded=${this.activityOpen ? "true" : "false"}
+              aria-label=${this.activityOpen ? "Collapse notifications" : "Expand notifications"}
+              @click=${() => this.showActivity()}
+              @keydown=${(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  this.showActivity();
+                }
+              }}>
+              <span class="terminal-dot ${this.error ? "error" : this.status ? "success" : ""} ${this.activityActive ? "" : "inactive"}"></span>
               <span class="terminal-title">Notifications</span>
               <span
                 class="terminal-message ${this.error ? "error" : ""}"
@@ -2322,11 +2647,17 @@ class WindowsTweaksApp extends LitElement {
               ${this.activityLog.length
                 ? html`<span class="terminal-count" title="Recorded notifications">${this.activityLog.length}</span>`
                 : ""}
-              <button @click=${() => this.clearActivity()} ?disabled=${!this.activityLog.length}>Clear</button>
-              <button
-                aria-expanded=${this.activityOpen ? "true" : "false"}
-                @click=${() => this.showActivity()}
-              >${this.activityOpen ? "Collapse" : "Expand"}</button>
+              ${this.activityOpen ? html`
+                <button @click=${(event) => {
+                  event.stopPropagation();
+                  this.clearActivity();
+                }}
+                  @keydown=${(event) => event.stopPropagation()}
+                  ?disabled=${!this.activityLog.length}>Clear</button>
+              ` : ""}
+              <span class="terminal-toggle" aria-hidden="true">
+                ${this.activityOpen ? icon("chevronDown") : icon("chevronUp")}
+              </span>
             </div>
             <div class="terminal-body">
               ${this.activityLog.length

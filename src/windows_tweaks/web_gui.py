@@ -62,6 +62,8 @@ class WebApi:
                 "preferences": preferences,
                 "tweaks": tweaks["tweaks"],
                 "apps": apps["packages"],
+                "setup_saved": choices is not None,
+                "device_profile": self.service.list_device_profile(),
                 "selected_tweaks": selected_tweaks or [
                     item["id"]
                     for item in tweaks["tweaks"]

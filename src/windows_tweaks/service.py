@@ -28,6 +28,7 @@ from .windows import (
     Services,
     VisualEffects,
     current_windows_build,
+    get_device_profile,
     get_hardware_capabilities,
     get_installed_services,
     get_policy_keys,
@@ -334,6 +335,7 @@ class TweaksService:
             "cleanup_cache_ttl": ("WT_CLEANUP_CACHE_TTL", 300),
             "appdata_cache_ttl": ("WT_APPDATA_CACHE_TTL", 600),
             "power_cache_ttl": ("WT_POWER_CACHE_TTL", 15),
+            "device_cache_ttl": ("WT_DEVICE_CACHE_TTL", 300),
         }
         for attribute, (environment, default) in cache_settings.items():
             try:
@@ -604,6 +606,24 @@ class TweaksService:
     def invalidate_inventory_cache(self, *names: str) -> None:
         for name in names:
             (self.state_dir / name).unlink(missing_ok=True)
+
+    def list_device_profile(self, *, refresh: bool = False) -> dict:
+        """Return a cached Windows device-management profile."""
+        cache_name = "device-inventory.json"
+        if not refresh:
+            cache = self._read_inventory_cache(cache_name, self.device_cache_ttl)
+            if cache is not None:
+                return {
+                    **cache["inventory"],
+                    "inventory_cache": cache["metadata"],
+                }
+        inventory = get_device_profile()
+        metadata = self._write_inventory_cache(
+            cache_name,
+            inventory,
+            self.device_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
 
     def _check_tweak_preferences(self, tweaks: list[dict], preferences: dict[str, bool]) -> None:
         for tweak in tweaks:

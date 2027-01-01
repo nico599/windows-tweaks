@@ -148,6 +148,49 @@ def get_hardware_capabilities() -> dict[str, bool]:
         return {}
 
 
+def get_device_profile() -> dict:
+    """Return a compact device-management profile for the local computer."""
+    if os.name != "nt":
+        return {}
+    try:
+        result = _run_powershell(
+            "$computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; "
+            "$processor = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | "
+            "Select-Object -First 1; "
+            "$operatingSystem = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; "
+            "$video = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Name }); "
+            "$disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue | "
+            "Select-Object -Property FriendlyName, MediaType, BusType, Size); "
+            "[ordered]@{ "
+            "computer_name = [string]$computer.Name; "
+            "manufacturer = [string]$computer.Manufacturer; "
+            "model = [string]$computer.Model; "
+            "processor = [string]$processor.Name; "
+            "processor_cores = [int]$processor.NumberOfCores; "
+            "logical_processors = [int]$processor.NumberOfLogicalProcessors; "
+            "memory_bytes = [int64]$computer.TotalPhysicalMemory; "
+            "operating_system = [string]$operatingSystem.Caption; "
+            "operating_system_build = [string]$operatingSystem.BuildNumber; "
+            "graphics = @($video | ForEach-Object { [string]$_.Name }); "
+            "disks = @($disks | ForEach-Object { [ordered]@{ "
+            "name = [string]$_.FriendlyName; "
+            "media_type = [string]$_.MediaType; "
+            "bus_type = [string]$_.BusType; "
+            "size_bytes = [int64]$_.Size "
+            "} }) "
+            "} | ConvertTo-Json -Depth 5 -Compress"
+        )
+        value = _powershell_json(result, empty="device profile")
+        if not isinstance(value, dict):
+            raise ValueError("PowerShell returned invalid device profile data")
+        value["graphics"] = value.get("graphics") or []
+        value["disks"] = value.get("disks") or []
+        return value
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def get_policy_keys() -> list[str]:
     """Return discoverable policy key names below HKLM and HKCU.
 

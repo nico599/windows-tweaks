@@ -317,7 +317,36 @@ def test_windows_requirement_probes_do_not_run_off_windows(monkeypatch):
     assert windows.get_installed_services() == []
     assert windows.get_hardware_capabilities() == {}
     assert windows.get_policy_keys() == []
+    assert windows.get_device_profile() == {}
     run.assert_not_called()
+
+
+def test_device_profile_parses_windows_device_management_poll(monkeypatch):
+    monkeypatch.setattr(windows.os, "name", "nt")
+    monkeypatch.setattr(
+        windows,
+        "_run_powershell",
+        lambda script: SimpleNamespace(
+            returncode=0,
+            stdout=(
+                '{"computer_name":"WORKSTATION","manufacturer":"Contoso",'
+                '"model":"Studio","processor":"Example CPU","processor_cores":8,'
+                '"logical_processors":16,"memory_bytes":34359738368,'
+                '"operating_system":"Windows 11 Pro","operating_system_build":"26100",'
+                '"graphics":["Example GPU"],'
+                '"disks":[{"name":"NVMe disk","media_type":"SSD","bus_type":"NVMe",'
+                '"size_bytes":1000000000000}]}'
+            ),
+            stderr="",
+        ),
+    )
+
+    profile = windows.get_device_profile()
+
+    assert profile["computer_name"] == "WORKSTATION"
+    assert profile["processor_cores"] == 8
+    assert profile["graphics"] == ["Example GPU"]
+    assert profile["disks"][0]["media_type"] == "SSD"
 
 
 def test_registry_read_write_and_missing_value(monkeypatch):
