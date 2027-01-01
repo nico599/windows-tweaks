@@ -163,6 +163,25 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
         relationship = "ahead"
     else:
         relationship = "diverged"
+    current_tree = _git(
+        path, "rev-parse", f"{current}^{{tree}}", timeout=timeout
+    ).stdout.strip()
+    remote_tree = _git(
+        path, "rev-parse", f"{remote_commit}^{{tree}}", timeout=timeout
+    ).stdout.strip()
+    if current != remote_commit and current_tree == remote_tree:
+        relationship = "equivalent"
+    count_output = _git(
+        path,
+        "rev-list",
+        "--left-right",
+        "--count",
+        f"{current}...{remote_commit}",
+        timeout=timeout,
+    ).stdout.split()
+    if len(count_output) != 2 or not all(value.isdigit() for value in count_output):
+        raise UpdateError("Git returned an invalid ahead/behind count.")
+    ahead_by, behind_by = (int(value) for value in count_output)
     commits = []
     if relationship == "behind":
         log = _git(
@@ -193,6 +212,8 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
         "current_commit": current,
         "remote_commit": remote_commit,
         "relationship": relationship,
+        "ahead_by": ahead_by,
+        "behind_by": behind_by,
         "commits": commits,
         "revisions_differ": relationship == "behind",
         "worktree_clean": clean,

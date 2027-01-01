@@ -777,8 +777,9 @@ class WindowsTweaksApp extends LitElement {
         this.status = {
           behind: `Update available on ${result?.branch}: ${local} -> ${remote}. Checkout: ${checkout}`,
           equal: `Up to date on ${result?.branch} at ${local}. Checkout: ${checkout}`,
-          ahead: `Local ${result?.branch} at ${local} is ahead of ${remote}; no remote update is needed. Checkout: ${checkout}`,
-          diverged: `Local ${local} and remote ${remote} diverged on ${result?.branch}; review Git history manually. Checkout: ${checkout}`,
+          ahead: `Local ${result?.branch} is ahead by ${result?.ahead_by || 0} commit(s); no remote update is needed. Your local commit ${local} is newer than remote ${remote}. Checkout: ${checkout}`,
+          diverged: `Both sides changed on ${result?.branch}: ${result?.ahead_by || 0} local-only commit(s) and ${result?.behind_by || 0} remote-only commit(s). The updater will not merge automatically. Compare with 'git log dev..origin/dev' and 'git log origin/dev..dev'. Checkout: ${checkout}`,
+          equivalent: `Git history differs, but the local and remote file trees are identical on ${result?.branch}. No update is needed. Checkout: ${checkout}`,
         }[relationship] || `Unable to determine update status for ${checkout}.`;
       }
     } catch (error) {

@@ -126,7 +126,10 @@ class WebApi:
             if status.get("relationship") == "ahead":
                 return {
                     "scheduled": False,
-                    "message": "Local branch is already ahead of the remote; no update is needed.",
+                    "message": (
+                        f"Local branch is ahead by {status.get('ahead_by', 0)} commit(s); "
+                        "no remote update is needed."
+                    ),
                     "restart_required": False,
                     "update_not_needed": True,
                 }
