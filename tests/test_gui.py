@@ -52,20 +52,17 @@ def wait_for_read(app):
 
 def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     assert app.page.get() == "Overview"
+    assert app.root.cget("menu") == ""
     assert "confirm" in app.message.cget("text")
     assert len(app.overview_cards) == 4
     app.show_page("Setup")
     assert app.page.get() == "Setup"
     assert set(app.navigation_icons) == set(app.navigation_buttons)
-    assert all(icon.cget("text") for icon in app.navigation_icons.values())
+    assert all(icon.find_withtag("icon") for icon in app.navigation_icons.values())
     assert app.navigation_icons["Setup"].cget("background") == THEME["primary_container"]
+    assert app.navigation_icons["Cleanup"].find_withtag("icon")
     assert app.section.cget("text") == "First-run choices"
     wait_for_read(app)
-    view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
-    view.invoke("Batch processing")
-    assert app.page.get() == "Batch processing"
-    assert app.title.cget("text") == "Batch processing"
-    assert app.section.cget("text") == "Not available yet"
     app.show_page("Overview")
     assert app.section.cget("text") == "Your workspace"
     assert app.overview_setup_value.cget("text") == "Choices saved"
@@ -76,6 +73,9 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     )
     assert style.lookup("Primary.TButton", "background") == THEME["primary"]
     assert style.lookup("Primary.TButton", "foreground") == THEME["primary_text"]
+    assert style.lookup("Primary.TButton", "relief", ("active",)) == "raised"
+    assert style.lookup("Secondary.TButton", "relief", ("pressed",)) == "sunken"
+    assert str(style.lookup("Material.Treeview", "rowheight")) == "34"
 
 
 def test_gui_update_notice_is_non_blocking(app, monkeypatch):
@@ -96,19 +96,16 @@ def test_gui_update_notice_is_non_blocking(app, monkeypatch):
     assert "Nothing is downloaded or installed automatically" in dialogs[0][1]
 
 
-def test_menu_navigation_and_exit(app):
-    view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
-    view.invoke("Registry")
+def test_sidebar_navigation_and_exit(app):
+    app.show_page("Registry")
     assert app.page.get() == "Registry"
     wait_for_read(app)
-    help_menu = app.root.nametowidget(app.menu.entrycget("Help", "menu"))
-    help_menu.invoke("About")
+    app.show_page("About")
     assert app.page.get() == "About"
     assert "Python and Tkinter" in app.message.cget("text")
-    file_menu = app.root.nametowidget(app.menu.entrycget("File", "menu"))
     closed = []
     app.root.bind("<Destroy>", lambda event: closed.append(True) if event.widget is app.root else None, add="+")
-    file_menu.invoke("Exit")
+    app._request_close()
     assert closed == [True]
 
 
@@ -153,7 +150,7 @@ def test_exit_waits_for_mutation_and_reports_result(app):
 
     app._start_operation("Applying...", mutate, results.append, done_on_close=True)
     assert started.wait(1)
-    app.root.nametowidget(app.menu.entrycget("File", "menu")).invoke("Exit")
+    app._request_close()
     app.root.update()
     assert not closed
     release.set()
@@ -278,17 +275,28 @@ def test_startup_workspace_surfaces_broken_references(app, monkeypatch):
 
 def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
     monkeypatch.setattr(app.service, "list_cleanup", lambda: {
-        "items": [{
-            "id": "old-user-temp",
-            "name": "Old user temporary files",
-            "description": "Files older than 7 days",
-            "item_count": 4,
-            "size_bytes": 4096,
-            "reversible": False,
-            "supported": True,
-        }],
+        "items": [
+            {
+                "id": "old-user-temp",
+                "name": "Old user temporary files",
+                "description": "Files older than 7 days",
+                "item_count": 4,
+                "size_bytes": 4096,
+                "reversible": False,
+                "supported": True,
+            },
+            {
+                "id": "delivery-optimization",
+                "name": "Delivery Optimization cache",
+                "description": "Windows download cache",
+                "item_count": None,
+                "size_bytes": None,
+                "reversible": False,
+                "supported": False,
+            },
+        ],
         "summary": {
-            "categories": 1,
+            "categories": 2,
             "known_size_bytes": 4096,
             "known_item_count": 4,
         },
@@ -299,14 +307,33 @@ def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
 
     assert not app.table.grid_info()
     assert app.cleanup_cards.grid_info()
-    assert len(app.cleanup_card_body.winfo_children()) == 1
+    cards = app.cleanup_card_body.winfo_children()
+    assert len(cards) == 2
+    assert cards[0].grid_info()["column"] == 0
+    assert cards[1].grid_info()["column"] == 1
     buttons = [
         child
-        for card in app.cleanup_card_body.winfo_children()
+        for card in cards
         for child in card.winfo_children()
         if isinstance(child, ttk.Button)
     ]
-    assert [button.cget("text") for button in buttons] == ["Review cleanup"]
+    assert [button.cget("text") for button in buttons] == ["Run", "Run"]
+    assert not buttons[0].instate(["disabled"])
+    assert buttons[1].instate(["disabled"])
+    icons = [
+        child
+        for card in cards
+        for child in card.winfo_children()
+        if isinstance(child, tk.Canvas)
+    ]
+    assert all(icon.find_withtag("icon") for icon in icons)
+    labels = [
+        child.cget("text")
+        for card in cards
+        for child in card.winfo_children()
+        if isinstance(child, ttk.Label)
+    ]
+    assert "Available" not in labels and "Unavailable" not in labels
 
 
 def test_services_workspace_is_separate_from_maintenance(app, monkeypatch):

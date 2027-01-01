@@ -48,19 +48,6 @@ PAGE_GROUPS = (
     ("RECOVERY", ("Registry backups", "Audit log")),
 )
 
-NAVIGATION_ICONS = {
-    "Overview": "\u2302",
-    "Setup": "\u2699",
-    "Registry": "\u25a6",
-    "Apps": "\u25a3",
-    "Services": "\u25c9",
-    "Startup": "\u25b6",
-    "Cleanup": "\u2726",
-    "Registry backups": "\u21b6",
-    "Audit log": "\u2637",
-    "About": "\u24d8",
-}
-
 PREFERENCE_LABELS = {
     "use_office_365": ("Microsoft 365 and Office", "Keep Office and Office Hub features available."),
     "use_onedrive": ("OneDrive", "Preserve OneDrive and personal folder backup."),
@@ -171,6 +158,159 @@ def _readable_color(root: tk.Tk, background: str, colors: tuple[str, str]) -> st
     return best if contrast(best) >= 4.5 else max(("#000000", "#ffffff"), key=contrast)
 
 
+def _draw_navigation_icon(
+    canvas: tk.Canvas,
+    name: str,
+    color: str = THEME["muted"],
+) -> None:
+    canvas.delete("icon")
+
+    def line(points: list[tuple[int, int]]) -> None:
+        canvas.create_line(
+            *[coordinate for point in points for coordinate in point],
+            fill=color,
+            width=1.8,
+            capstyle="round",
+            joinstyle="round",
+            tags="icon",
+        )
+
+    if name == "Overview":
+        line([(4, 12), (12, 5), (20, 12)])
+        line([(6, 11), (6, 20), (18, 20), (18, 11)])
+        line([(10, 20), (10, 15), (14, 15), (14, 20)])
+    elif name == "Setup":
+        for x, y in ((6, 9), (12, 15), (18, 7)):
+            line([(x, 4), (x, 20)])
+            canvas.create_oval(
+                x - 2, y - 2, x + 2, y + 2,
+                fill=THEME["surface"], outline=color, width=1.8, tags="icon",
+            )
+    elif name == "Registry":
+        canvas.create_rectangle(
+            5, 4, 19, 20, outline=color, width=1.8, tags="icon"
+        )
+        line([(5, 9), (19, 9)])
+        line([(10, 9), (10, 20)])
+        line([(10, 14), (19, 14)])
+    elif name == "Apps":
+        for x0, y0 in ((4, 4), (14, 4), (4, 14), (14, 14)):
+            canvas.create_rectangle(
+                x0, y0, x0 + 6, y0 + 6,
+                outline=color, width=1.6, tags="icon",
+            )
+    elif name == "Services":
+        canvas.create_oval(
+            8, 8, 16, 16, outline=color, width=1.8, tags="icon"
+        )
+        for points in (
+            [(12, 3), (12, 7)],
+            [(12, 17), (12, 21)],
+            [(3, 12), (7, 12)],
+            [(17, 12), (21, 12)],
+            [(6, 6), (9, 9)],
+            [(15, 15), (18, 18)],
+            [(18, 6), (15, 9)],
+            [(9, 15), (6, 18)],
+        ):
+            line(points)
+    elif name == "Startup":
+        canvas.create_oval(
+            4, 4, 20, 20, outline=color, width=1.8, tags="icon"
+        )
+        canvas.create_polygon(
+            10, 8, 17, 12, 10, 16,
+            fill=color, outline=color, tags="icon",
+        )
+    elif name == "Cleanup":
+        line([(5, 20), (12, 13)])
+        canvas.create_polygon(
+            10, 11, 17, 4, 21, 8, 14, 15,
+            fill=THEME["surface"], outline=color, width=1.6, tags="icon",
+        )
+        line([(15, 6), (19, 10)])
+        line([(17, 5), (21, 9)])
+        line([(5, 21), (8, 18)])
+    elif name == "Registry backups":
+        canvas.create_arc(
+            5, 5, 19, 19, start=35, extent=290,
+            style="arc", outline=color, width=1.8, tags="icon",
+        )
+        line([(5, 8), (5, 4), (9, 5)])
+        line([(12, 8), (12, 12), (15, 14)])
+    elif name == "Audit log":
+        canvas.create_rectangle(
+            5, 4, 19, 21, outline=color, width=1.6, tags="icon"
+        )
+        line([(9, 9), (10, 10), (12, 8)])
+        line([(14, 9), (17, 9)])
+        line([(9, 14), (10, 15), (12, 13)])
+        line([(14, 14), (17, 14)])
+        line([(9, 18), (17, 18)])
+    else:
+        canvas.create_oval(
+            4, 4, 20, 20, outline=color, width=1.8, tags="icon"
+        )
+        canvas.create_oval(
+            11.2, 8, 12.8, 9.6, fill=color, outline=color, tags="icon"
+        )
+        line([(12, 12), (12, 17)])
+
+
+def _draw_cleanup_icon(canvas: tk.Canvas, category_id: str, color: str) -> None:
+    canvas.delete("icon")
+
+    def line(points: list[tuple[int, int]]) -> None:
+        canvas.create_line(
+            *[coordinate for point in points for coordinate in point],
+            fill=color,
+            width=1.8,
+            capstyle="round",
+            joinstyle="round",
+            tags="icon",
+        )
+
+    if category_id == "recycle-bin":
+        line([(6, 8), (7, 21), (17, 21), (18, 8)])
+        line([(5, 8), (19, 8)])
+        line([(9, 5), (15, 5), (16, 8), (8, 8), (9, 5)])
+        line([(10, 11), (11, 18)])
+        line([(14, 11), (13, 18)])
+    elif category_id == "delivery-optimization":
+        canvas.create_oval(
+            5, 5, 19, 19, outline=color, width=1.8, tags="icon"
+        )
+        line([(6, 9), (10, 9), (8, 6)])
+        line([(18, 15), (14, 15), (16, 18)])
+        line([(6, 9), (9, 17)])
+        line([(18, 15), (15, 7)])
+    elif category_id == "old-crash-dumps":
+        canvas.create_polygon(
+            6, 3, 15, 3, 19, 7, 19, 21, 6, 21,
+            outline=color, width=1.6, fill="", tags="icon",
+        )
+        line([(15, 3), (15, 8), (19, 8)])
+        line([(9, 10), (16, 17)])
+        line([(16, 10), (9, 17)])
+    elif category_id == "old-windows-temp":
+        canvas.create_rectangle(
+            4, 5, 20, 19, outline=color, width=1.6, tags="icon"
+        )
+        line([(4, 10), (20, 10)])
+        canvas.create_oval(7, 13, 11, 17, outline=color, width=1.6, tags="icon")
+        line([(12, 3), (12, 7)])
+        line([(10, 5), (14, 5)])
+    else:
+        canvas.create_polygon(
+            5, 8, 18, 8, 20, 11, 18, 21, 6, 21,
+            outline=color, width=1.6, fill="", tags="icon",
+        )
+        line([(5, 8), (9, 4), (18, 4), (20, 8)])
+        line([(9, 11), (9, 17)])
+        line([(13, 11), (13, 18)])
+        line([(16, 11), (16, 17)])
+
+
 def _position_window(window: tk.Toplevel, parent: tk.Misc) -> None:
     window.update_idletasks()
     parent.update_idletasks()
@@ -193,6 +333,7 @@ def _position_window(window: tk.Toplevel, parent: tk.Misc) -> None:
     x = max(0, min(x, window.winfo_screenwidth() - width))
     y = max(0, min(y, window.winfo_screenheight() - height))
     window.geometry(f"{width}x{height}+{x}+{y}")
+    _apply_windows_corner_rounding(window)
 
 
 def _enable_windows_dpi_awareness() -> None:
@@ -211,6 +352,52 @@ def _configure_tk_scaling(root: tk.Tk) -> None:
     expected = pixels_per_inch / 72
     if abs(current - expected) >= 0.05:
         root.tk.call("tk", "scaling", expected)
+
+
+def _apply_windows_corner_rounding(window: tk.Misc) -> None:
+    try:
+        preference = ctypes.c_int(3)
+        set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        set_attribute.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_uint,
+        ]
+        set_attribute(
+            ctypes.c_void_p(window.winfo_id()),
+            33,
+            ctypes.byref(preference),
+            ctypes.sizeof(preference),
+        )
+    except (AttributeError, OSError):
+        return
+
+
+def _apply_windows_round_rect(window: tk.Misc, radius: int = 10) -> None:
+    width, height = window.winfo_width(), window.winfo_height()
+    if width < radius * 2 or height < radius * 2:
+        return
+    try:
+        gdi32 = ctypes.windll.gdi32
+        user32 = ctypes.windll.user32
+        create_region = gdi32.CreateRoundRectRgn
+        set_region = user32.SetWindowRgn
+        create_region.argtypes = [
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+        ]
+        create_region.restype = ctypes.c_void_p
+        set_region.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool]
+        region = create_region(0, 0, width + 1, height + 1, radius * 2, radius * 2)
+        if region and not set_region(ctypes.c_void_p(window.winfo_id()), region, True):
+            gdi32.DeleteObject(region)
+    except (AttributeError, OSError):
+        return
 
 
 def _status_tag(status: str, *, protected: bool = False) -> str:
@@ -316,7 +503,7 @@ class WindowsTweaksApp:
         self.page = tk.StringVar(root, value="Overview")
         families = {name.casefold() for name in font.families(root)}
         self.font_family = next(
-            (name for name in ("Segoe UI Variable", "Segoe UI", "Noto Sans", "DejaVu Sans")
+            (name for name in ("Inter", "Segoe UI Variable", "Segoe UI", "Noto Sans", "DejaVu Sans")
              if name.casefold() in families),
             font.nametofont("TkDefaultFont").actual("family"),
         )
@@ -332,30 +519,9 @@ class WindowsTweaksApp:
         self.body_bold_font = font.Font(root, family=self.font_family, size=10, weight="bold")
         self.caption_font = font.Font(root, family=self.font_family, size=9)
         self.nav_font = font.Font(root, family=self.font_family, size=11)
-        icon_family = next(
-            (
-                name for name in ("Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans")
-                if name.casefold() in families
-            ),
-            self.font_family,
-        )
-        self.nav_icon_font = font.Font(root, family=icon_family, size=16)
         self.mono_font = font.Font(root, family=self.mono_family, size=9)
 
-        self.menu = tk.Menu(root)
-        file_menu = tk.Menu(self.menu, tearoff=False)
-        file_menu.add_command(label="Exit", command=self._request_close)
         root.protocol("WM_DELETE_WINDOW", self._request_close)
-        self.menu.add_cascade(label="File", menu=file_menu)
-        view_menu = tk.Menu(self.menu, tearoff=False)
-        for name in PAGES:
-            if name != "About":
-                view_menu.add_command(label=name, command=lambda name=name: self.show_page(name))
-        self.menu.add_cascade(label="View", menu=view_menu)
-        help_menu = tk.Menu(self.menu, tearoff=False)
-        help_menu.add_command(label="About", command=lambda: self.show_page("About"))
-        self.menu.add_cascade(label="Help", menu=help_menu)
-        root.configure(menu=self.menu)
 
         self._configure_theme()
 
@@ -385,16 +551,17 @@ class WindowsTweaksApp:
                 )
                 row.grid(row=nav_row, column=0, sticky="ew", pady=2)
                 row.columnconfigure(1, weight=1)
-                icon = tk.Label(
+                icon = tk.Canvas(
                     row,
-                    text=NAVIGATION_ICONS[name],
+                    width=26,
+                    height=28,
                     background=THEME["surface"],
-                    foreground=THEME["muted"],
-                    font=self.nav_icon_font,
-                    padx=10,
-                    pady=6,
+                    borderwidth=0,
+                    highlightthickness=0,
+                    cursor="hand2",
                 )
-                icon.grid(row=0, column=0, sticky="w")
+                icon.grid(row=0, column=0, sticky="w", padx=(7, 0))
+                _draw_navigation_icon(icon, name)
                 button = tk.Label(
                     row,
                     text=name,
@@ -431,16 +598,17 @@ class WindowsTweaksApp:
         )
         about_row.grid(row=nav_row + 1, column=0, sticky="ew", pady=2)
         about_row.columnconfigure(1, weight=1)
-        about_icon = tk.Label(
+        about_icon = tk.Canvas(
             about_row,
-            text=NAVIGATION_ICONS["About"],
+            width=26,
+            height=28,
             background=THEME["surface"],
-            foreground=THEME["muted"],
-            font=self.nav_icon_font,
-            padx=10,
-            pady=6,
+            borderwidth=0,
+            highlightthickness=0,
+            cursor="hand2",
         )
-        about_icon.grid(row=0, column=0, sticky="w")
+        about_icon.grid(row=0, column=0, sticky="w", padx=(7, 0))
+        _draw_navigation_icon(about_icon, "About")
         about = tk.Label(
             about_row,
             text="About",
@@ -555,17 +723,61 @@ class WindowsTweaksApp:
         ttk.Label(self.table_actions, textvariable=self.selection_count,
                   style="Muted.TLabel").pack(side="left", padx=(16, 0))
         self.context_menu = tk.Menu(root, tearoff=False)
-        self.table = ttk.Treeview(self.results, show="headings", style="Material.Treeview")
-        self.table.grid(row=1, column=0, sticky="nsew")
+        self.table_surface = tk.Canvas(
+            self.results,
+            background=THEME["background"],
+            borderwidth=0,
+            highlightthickness=0,
+        )
+        self.table_surface.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        table_body = ttk.Frame(self.table_surface, style="Page.TFrame")
+        table_body.columnconfigure(0, weight=1)
+        table_body.rowconfigure(0, weight=1)
+        table_window = self.table_surface.create_window(
+            8, 8, window=table_body, anchor="nw"
+        )
+        self.table = ttk.Treeview(table_body, show="headings", style="Material.Treeview")
+        self.table.grid(row=0, column=0, sticky="nsew")
         self.vertical = MaterialScrollbar(
-            self.results, orient="vertical", command=self.table.yview,
-            grid_row=1, grid_column=1, sticky="ns"
+            table_body, orient="vertical", command=self.table.yview,
+            grid_row=0, grid_column=1, sticky="ns"
         )
         self.horizontal = MaterialScrollbar(
-            self.results, orient="horizontal", command=self.table.xview,
-            grid_row=2, grid_column=0, sticky="ew"
+            table_body, orient="horizontal", command=self.table.xview,
+            grid_row=1, grid_column=0, sticky="ew"
         )
         self.table.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
+
+        def resize_table_surface(event: tk.Event) -> None:
+            width, height = max(event.width, 16), max(event.height, 16)
+            self.table_surface.delete("surface")
+            radius = 10
+            self.table_surface.create_rectangle(
+                radius, 0, width - radius, height,
+                fill=THEME["surface"], outline="", tags="surface",
+            )
+            self.table_surface.create_rectangle(
+                0, radius, width, height - radius,
+                fill=THEME["surface"], outline="", tags="surface",
+            )
+            for x0, y0 in (
+                (0, 0),
+                (width - radius * 2, 0),
+                (0, height - radius * 2),
+                (width - radius * 2, height - radius * 2),
+            ):
+                self.table_surface.create_oval(
+                    x0, y0, x0 + radius * 2, y0 + radius * 2,
+                    fill=THEME["surface"], outline="", tags="surface",
+                )
+            self.table_surface.itemconfigure(
+                table_window,
+                width=width - 16,
+                height=height - 16,
+            )
+            self.table_surface.tag_lower("surface")
+
+        self.table_surface.bind("<Configure>", resize_table_surface)
         self.details = tk.StringVar(root)
         details_card = ttk.Frame(self.results, style="Card.TFrame", padding=16)
         details_card.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
@@ -579,6 +791,11 @@ class WindowsTweaksApp:
         self.table.bind("<<TreeviewSelect>>", self._show_details)
         self.table.bind("<Button-3>", self._show_context_menu)
         self.table.bind("<Control-a>", self._select_all_rows)
+        self.table.bind(
+            "<Configure>",
+            lambda _event: _apply_windows_round_rect(self.table),
+            add="+",
+        )
         self.app_cards = ttk.Frame(self.results, style="Page.TFrame")
         self.app_cards.grid(row=1, column=0, columnspan=2, sticky="nsew")
         self.app_cards.columnconfigure(0, weight=1)
@@ -636,7 +853,7 @@ class WindowsTweaksApp:
 
         self.cleanup_card_body.bind("<Configure>", resize_cleanup_cards)
         cleanup_canvas.bind("<Configure>", resize_cleanup_cards)
-        self.cleanup_card_body.columnconfigure(0, weight=1)
+        self.cleanup_card_body.columnconfigure((0, 1), weight=1, uniform="cleanup")
         self.cleanup_cards.grid_remove()
         self.table_primary = ttk.Button(
             self.results, text="Review selected changes", command=self._primary_table_action,
@@ -740,6 +957,7 @@ class WindowsTweaksApp:
         root.bind("<<ThemeChanged>>", self._configure_colors, add="+")
         self._configure_colors()
         self.show_page("Overview")
+        root.after_idle(_apply_windows_corner_rounding, root)
         if check_updates:
             self.root.after(500, self._start_update_check)
 
@@ -757,6 +975,18 @@ class WindowsTweaksApp:
         style.configure("Drawer.TFrame", background=THEME["surface"])
         style.configure("Card.TFrame", background=THEME["surface"], relief="flat", borderwidth=0)
         style.configure("AppCard.TFrame", background=THEME["surface"], relief="flat", borderwidth=0)
+        style.configure(
+            "CleanupCard.TFrame",
+            background=THEME["surface"],
+            relief="flat",
+            borderwidth=0,
+        )
+        style.configure(
+            "CleanupCardUnavailable.TFrame",
+            background=THEME["surface_variant"],
+            relief="flat",
+            borderwidth=0,
+        )
         style.configure("Preference.TFrame", background=THEME["surface_variant"])
         style.configure("Feedback.TFrame", background=THEME["surface_variant"])
         style.configure("ActionBar.TFrame", background=THEME["primary_container"])
@@ -821,6 +1051,30 @@ class WindowsTweaksApp:
             font=self.body_font
         )
         style.configure(
+            "CleanupTitle.TLabel",
+            background=THEME["surface"],
+            foreground=THEME["text"],
+            font=self.body_bold_font,
+        )
+        style.configure(
+            "CleanupTitleUnavailable.TLabel",
+            background=THEME["surface_variant"],
+            foreground=THEME["muted"],
+            font=self.body_bold_font,
+        )
+        style.configure(
+            "CleanupMuted.TLabel",
+            background=THEME["surface"],
+            foreground=THEME["muted"],
+            font=self.caption_font,
+        )
+        style.configure(
+            "CleanupMutedUnavailable.TLabel",
+            background=THEME["surface_variant"],
+            foreground=THEME["muted"],
+            font=self.caption_font,
+        )
+        style.configure(
             "PreferenceTitle.TLabel", background=THEME["surface_variant"],
             foreground=THEME["text"], font=self.body_bold_font
         )
@@ -837,12 +1091,15 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Primary.TButton", background=THEME["primary"], foreground=THEME["primary_text"],
-            padding=(16, 9)
+            padding=(16, 9), borderwidth=0, relief="flat",
+            lightcolor="#6f9fe8", darkcolor="#073f98", bordercolor="#6f9fe8",
         )
         style.map(
             "Primary.TButton",
             background=[("disabled", THEME["surface_high"]), ("active", "#0849af")],
             foreground=[("disabled", THEME["muted"]), ("!disabled", THEME["primary_text"])],
+            relief=[("pressed", "sunken"), ("active", "raised"), ("!active", "flat")],
+            borderwidth=[("active", 1), ("!active", 0)],
         )
         style.configure(
             "Secondary.TButton", background=THEME["surface"], foreground=THEME["primary"],
@@ -858,6 +1115,11 @@ class WindowsTweaksApp:
                 ("disabled", THEME["muted"]),
                 ("!disabled", THEME["primary"]),
             ],
+            relief=[("pressed", "sunken"), ("active", "raised"), ("!active", "flat")],
+            borderwidth=[("active", 1), ("!active", 0)],
+            lightcolor=[("active", THEME["surface"])],
+            darkcolor=[("active", "#b7c6d9")],
+            bordercolor=[("active", "#b7c6d9")],
         )
         style.configure(
             "Secondary.TMenubutton", background=THEME["surface"], foreground=THEME["primary"],
@@ -873,8 +1135,7 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Material.Treeview", background=THEME["surface"], fieldbackground=THEME["surface"],
-            foreground=THEME["text"], rowheight=38, font=self.body_font, borderwidth=0,
-            relief="flat",
+            foreground=THEME["text"], rowheight=34, font=self.body_font, borderwidth=0,
         )
         style.configure(
             "Material.Treeview.Heading", background=THEME["surface_variant"],
@@ -1037,12 +1298,13 @@ class WindowsTweaksApp:
             else THEME["surface_high"] if hover else THEME["surface"]
         )
         foreground = THEME["primary"] if active else THEME["text"]
-        icon_foreground = THEME["primary"] if active else THEME["muted"]
         self.navigation_rows[name].configure(background=background)
         self.navigation_buttons[name].configure(background=background, foreground=foreground)
-        self.navigation_icons[name].configure(
-            background=background,
-            foreground=icon_foreground,
+        self.navigation_icons[name].configure(background=background)
+        _draw_navigation_icon(
+            self.navigation_icons[name],
+            name,
+            THEME["primary"] if active else THEME["muted"],
         )
 
     def show_page(self, name: str) -> None:
@@ -1122,6 +1384,7 @@ class WindowsTweaksApp:
             self.results.grid()
             self.setup.grid_remove()
             if name == "Apps":
+                self.table_surface.grid_remove()
                 self.table.grid_remove()
                 self.vertical.grid_remove()
                 self.horizontal.grid_remove()
@@ -1129,6 +1392,7 @@ class WindowsTweaksApp:
                 self.cleanup_cards.grid_remove()
                 self.app_cards.grid()
             elif name == "Cleanup":
+                self.table_surface.grid_remove()
                 self.table.grid_remove()
                 self.vertical.grid_remove()
                 self.horizontal.grid_remove()
@@ -1138,6 +1402,7 @@ class WindowsTweaksApp:
             else:
                 self.app_cards.grid_remove()
                 self.cleanup_cards.grid_remove()
+                self.table_surface.grid()
                 self.table.grid()
                 self.vertical.grid()
                 self.horizontal.grid()
@@ -1156,6 +1421,7 @@ class WindowsTweaksApp:
             self.results.grid()
             self.app_cards.grid_remove()
             self.cleanup_cards.grid_remove()
+            self.table_surface.grid_remove()
             self.table.grid_remove()
             self.vertical.grid_remove()
             self.horizontal.grid_remove()
@@ -1511,57 +1777,89 @@ class WindowsTweaksApp:
             child.destroy()
         items = data["items"]
         for index, item in enumerate(items):
+            supported = bool(item["supported"])
+            card_style = (
+                "CleanupCard.TFrame"
+                if supported
+                else "CleanupCardUnavailable.TFrame"
+            )
+            title_style = (
+                "CleanupTitle.TLabel"
+                if supported
+                else "CleanupTitleUnavailable.TLabel"
+            )
+            muted_style = (
+                "CleanupMuted.TLabel"
+                if supported
+                else "CleanupMutedUnavailable.TLabel"
+            )
             card = ttk.Frame(
                 self.cleanup_card_body,
-                style="AppCard.TFrame",
-                padding=(20, 18),
+                style=card_style,
+                padding=(16, 14),
             )
-            card.grid(row=index, column=0, sticky="ew", pady=(0, 14))
-            card.columnconfigure(0, weight=1)
+            row, column = divmod(index, 2)
+            card.grid(
+                row=row,
+                column=column,
+                sticky="nsew",
+                padx=(0 if column == 0 else 8, 8 if column == 0 else 0),
+                pady=(0, 12),
+            )
+            card.columnconfigure(1, weight=1)
+            icon_background = (
+                THEME["surface"]
+                if supported
+                else THEME["surface_variant"]
+            )
+            icon = tk.Canvas(
+                card,
+                width=28,
+                height=28,
+                background=icon_background,
+                borderwidth=0,
+                highlightthickness=0,
+            )
+            icon.grid(row=0, column=0, rowspan=3, sticky="n", padx=(0, 12))
+            _draw_cleanup_icon(
+                icon,
+                item["id"],
+                THEME["primary"] if supported else THEME["muted"],
+            )
             ttk.Label(
                 card,
                 text=item["name"],
-                style="AppIdentity.TLabel",
-            ).grid(row=0, column=0, sticky="w")
-            availability = "Available" if item["supported"] else "Unavailable"
-            ttk.Label(
-                card,
-                text=availability,
-                style=(
-                    "NotRunning.TLabel"
-                    if item["supported"]
-                    else "RemovalDecision.TLabel"
-                ),
-            ).grid(row=0, column=1, sticky="e", padx=(12, 0))
+                style=title_style,
+            ).grid(row=0, column=1, sticky="w")
             ttk.Label(
                 card,
                 text=item["description"],
-                style="AppMuted.TLabel",
-                wraplength=660,
+                style=muted_style,
+                wraplength=300,
                 justify="left",
-            ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 14))
+            ).grid(row=1, column=1, sticky="w", pady=(4, 10))
             details = (
                 f"{item['item_count']} items"
                 if item["item_count"] is not None
-                else "Size reported by Windows during cleanup"
+                else "Size reported during cleanup"
             )
             if item["size_bytes"] is not None:
                 details += f" · {self._format_bytes(item['size_bytes'])}"
             ttk.Label(
                 card,
                 text=details,
-                style="CardMuted.TLabel",
-            ).grid(row=2, column=0, sticky="w")
+                style=muted_style,
+            ).grid(row=2, column=1, sticky="w")
             action = ttk.Button(
                 card,
-                text="Review cleanup",
+                text="Run",
                 command=lambda item=item: self._preview_maintenance(
                     [{"kind": "cleanup", **item}]
                 ),
                 style="Primary.TButton",
             )
-            action.grid(row=2, column=1, sticky="e")
-            if not item["supported"]:
+            action.grid(row=3, column=1, sticky="e", pady=(10, 0))
+            if not supported:
                 action.state(["disabled"])
         self.selection_count.set(
             f"{len(items)} cleanup categor{'y' if len(items) == 1 else 'ies'}"
