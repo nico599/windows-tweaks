@@ -65,7 +65,7 @@ var { is: Pe, defineProperty: Ee, getOwnPropertyDescriptor: Le, getOwnPropertyNa
   return t;
 } }, ue = (n, e) => !Pe(n, e), he = { attribute: !0, type: String, converter: Q, reflect: !1, useDefault: !1, hasChanged: ue };
 Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), j.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-var $ = class extends HTMLElement {
+var x = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ??= []).push(e);
   }
@@ -245,12 +245,12 @@ var $ = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-$.elementStyles = [], $.shadowRootOptions = { mode: "open" }, $[z("elementProperties")] = /* @__PURE__ */ new Map(), $[z("finalized")] = /* @__PURE__ */ new Map(), Ie?.({ ReactiveElement: $ }), (j.reactiveElementVersions ??= []).push("2.1.2");
+x.elementStyles = [], x.shadowRootOptions = { mode: "open" }, x[z("elementProperties")] = /* @__PURE__ */ new Map(), x[z("finalized")] = /* @__PURE__ */ new Map(), Ie?.({ ReactiveElement: x }), (j.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
-var ee = globalThis, ge = (n) => n, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, $e = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, De = `<${we}>`, M = document, O = () => M.createComment(""), I = (n) => n === null || typeof n != "object" && typeof n != "function", te = Array.isArray, Ne = (n) => te(n) || typeof n?.[Symbol.iterator] == "function", Y = `[ 	
+var ee = globalThis, ge = (n) => n, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, xe = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, De = `<${we}>`, M = document, O = () => M.createComment(""), I = (n) => n === null || typeof n != "object" && typeof n != "function", te = Array.isArray, Ne = (n) => te(n) || typeof n?.[Symbol.iterator] == "function", Y = `[ 	
 \f\r]`, R = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, be = />/g, S = RegExp(`>|${Y}(?:([^\\s"'>=/]+)(${Y}*=${Y}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, ye = /"/g, ke = /^(?:script|style|textarea|title)$/i, ie = (n) => (e, ...t) => ({ _$litType$: n, strings: e, values: t }), d = ie(1), m = ie(2), Ke = ie(3), C = /* @__PURE__ */ Symbol.for("lit-noChange"), f = /* @__PURE__ */ Symbol.for("lit-nothing"), xe = /* @__PURE__ */ new WeakMap(), A = M.createTreeWalker(M, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, ye = /"/g, ke = /^(?:script|style|textarea|title)$/i, ie = (n) => (e, ...t) => ({ _$litType$: n, strings: e, values: t }), d = ie(1), m = ie(2), Ke = ie(3), C = /* @__PURE__ */ Symbol.for("lit-noChange"), f = /* @__PURE__ */ Symbol.for("lit-nothing"), $e = /* @__PURE__ */ new WeakMap(), A = M.createTreeWalker(M, 129);
 function _e(n, e) {
   if (!te(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return me !== void 0 ? me.createHTML(e) : e;
@@ -261,7 +261,7 @@ var Te = (n, e) => {
     let h = n[p], r, v, l = -1, o = 0;
     for (; o < h.length && (c.lastIndex = o, v = c.exec(h), v !== null); ) o = c.lastIndex, c === R ? v[1] === "!--" ? c = ve : v[1] !== void 0 ? c = be : v[2] !== void 0 ? (ke.test(v[2]) && (a = RegExp("</" + v[2], "g")), c = S) : v[3] !== void 0 && (c = S) : c === S ? v[0] === ">" ? (c = a ?? R, l = -1) : v[1] === void 0 ? l = -2 : (l = c.lastIndex - v[2].length, r = v[1], c = v[3] === void 0 ? S : v[3] === '"' ? ye : fe) : c === ye || c === fe ? c = S : c === ve || c === be ? c = R : (c = S, a = void 0);
     let u = c === S && n[p + 1].startsWith("/>") ? " " : "";
-    s += c === R ? h + De : l >= 0 ? (i.push(r), h.slice(0, l) + $e + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
+    s += c === R ? h + De : l >= 0 ? (i.push(r), h.slice(0, l) + xe + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
   }
   return [_e(n, s + (n[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 }, D = class n {
@@ -275,7 +275,7 @@ var Te = (n, e) => {
     }
     for (; (a = A.nextNode()) !== null && h.length < p; ) {
       if (a.nodeType === 1) {
-        if (a.hasAttributes()) for (let l of a.getAttributeNames()) if (l.endsWith($e)) {
+        if (a.hasAttributes()) for (let l of a.getAttributeNames()) if (l.endsWith(xe)) {
           let o = v[c++], u = a.getAttribute(l).split(k), b = /([.?@])?(.*)/.exec(o);
           h.push({ type: 1, index: s, name: b[2], strings: u, ctor: b[1] === "." ? K : b[1] === "?" ? G : b[1] === "@" ? Z : E }), a.removeAttribute(l);
         } else l.startsWith(k) && (h.push({ type: 6, index: s }), a.removeAttribute(l));
@@ -370,8 +370,8 @@ var J = class {
     }
   }
   _$AC(e) {
-    let t = xe.get(e.strings);
-    return t === void 0 && xe.set(e.strings, t = new D(e)), t;
+    let t = $e.get(e.strings);
+    return t === void 0 && $e.set(e.strings, t = new D(e)), t;
   }
   k(e) {
     te(this._$AH) || (this._$AH = [], this._$AR());
@@ -459,7 +459,7 @@ var Se = (n, e, t) => {
 };
 
 // node_modules/lit-element/lit-element.js
-var ae = globalThis, _ = class extends $ {
+var ae = globalThis, _ = class extends x {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -818,7 +818,7 @@ var re = class extends _ {
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     main {
       min-width: 0; min-height: 0; height: 100vh; overflow: hidden;
-      padding: 32px 32px 24px; display: flex; flex-direction: column;
+      padding: 32px 32px 0; display: flex; flex-direction: column;
     }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
     .header-actions { position: relative; display: flex; align-items: center; gap: 8px; }
@@ -858,27 +858,32 @@ var re = class extends _ {
     h1 { margin: 0; font-size: 28px; letter-spacing: -.025em; }
     .description, .lede { color: var(--muted); line-height: 1.55; }
     .description { margin-top: 6px; }
-    .status {
-      margin: 22px 0 0; padding: 12px 15px; border-radius: 8px;
-      background: var(--surface-soft); min-height: 44px; display: flex; align-items: center;
-      border-left: 3px solid color-mix(in srgb, var(--primary) 60%, transparent);
-      min-height: 42px;
-    }
-    .status-message { flex: 1; min-width: 0; }
-    .status button { flex: 0 0 auto; margin-left: 12px; }
     .terminal {
-      margin-top: 10px; border-radius: 10px; overflow: hidden;
-      color: #dce5f1; background: #101722; border: 1px solid #29374a;
-      box-shadow: 0 7px 20px rgba(0, 0, 0, .12);
+      flex: 0 0 auto; margin: 0 -32px; overflow: hidden;
+      color: #dce5f1; background: #101722;
+      border-top: 1px solid #29374a;
+      box-shadow: 0 -6px 18px rgba(0, 0, 0, .08);
     }
-    .terminal.collapsed { height: 38px; }
+    .terminal.collapsed { height: 42px; }
     .terminal-header {
-      height: 38px; display: flex; align-items: center; gap: 8px;
-      padding: 0 12px; border-bottom: 1px solid #29374a;
-      font-size: 11px; font-weight: 700; letter-spacing: .04em;
-      text-transform: uppercase; color: #9fb0c5;
+      min-height: 42px; display: flex; align-items: center; gap: 10px;
+      padding: 0 18px; border-bottom: 1px solid #29374a;
+      font-size: 11px; color: #9fb0c5;
     }
-    .terminal-header .spacer { flex: 1; }
+    .terminal-title {
+      flex: 0 0 auto; font-weight: 700; letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .terminal-message {
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; color: #c7d2e2; font-size: 12px;
+    }
+    .terminal-message.error { color: #fda4af; }
+    .terminal-count {
+      min-width: 20px; padding: 2px 6px; border-radius: 999px;
+      color: #dce5f1; background: #29374a; text-align: center;
+      font-size: 10px; font-weight: 700;
+    }
     .terminal-dot {
       width: 7px; height: 7px; border-radius: 50%; background: #64748b;
     }
@@ -889,7 +894,7 @@ var re = class extends _ {
       border-radius: 6px; color: #c7d2e2; background: #182230; cursor: pointer;
     }
     .terminal-body {
-      max-height: 160px; overflow: auto; padding: 9px 12px 12px;
+      height: 160px; overflow: auto; padding: 9px 18px 12px;
       font-family: "Cascadia Code", Consolas, monospace; font-size: 11px;
       line-height: 1.55;
     }
@@ -899,8 +904,7 @@ var re = class extends _ {
     .terminal-row .info { color: #93c5fd; }
     .terminal-row .success { color: #6ee7b7; }
     .terminal-row .error { color: #fda4af; }
-    .status.error { color: var(--danger); background: #fce8e6; }
-    .section { margin-top: 28px; min-height: 0; flex: 1; overflow: auto; }
+    .section { margin-top: 28px; padding-bottom: 16px; min-height: 0; flex: 1; overflow: auto; }
     .section h2 { margin: 0 0 8px; font-size: 18px; }
     .lede { margin: 0 0 20px; }
     .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
@@ -1663,8 +1667,8 @@ var re = class extends _ {
       (o) => !(o.item.protected_by || []).length
     ), c = t.filter((o) => this.selected.has(o.key)), p = [...new Set(c.map((o) => o.item.id))], h = (o, u) => {
       let b = new Set(this.selected);
-      for (let x of t)
-        x.item.id === o.id && (u ? b.add(x.key) : b.delete(x.key));
+      for (let $ of t)
+        $.item.id === o.id && (u ? b.add($.key) : b.delete($.key));
       this.selected = b, this.bulkOption = "";
     }, r = (o) => {
       let u = new Set(this.selected);
@@ -2070,7 +2074,7 @@ var re = class extends _ {
       ${v}
       <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>CPU ${this.metricMode}</th><th>Memory ${this.metricMode}</th><th>Dependencies</th><th></th></tr></thead>
       <tbody>${c.map((l) => {
-      let o = this.serviceSamples.get(l.name) || [], u = H(o, "cpu_percent", this.metricMode), b = H(o, "memory_bytes", this.metricMode) ?? l.memory_bytes, x = l.state?.toLowerCase() === "running", g = l.start_mode?.toLowerCase() === "disabled", oe = l.compatibility?.state === "not_applicable", ne = (Me, Ce) => this.openPalette(
+      let o = this.serviceSamples.get(l.name) || [], u = H(o, "cpu_percent", this.metricMode), b = H(o, "memory_bytes", this.metricMode) ?? l.memory_bytes, $ = l.state?.toLowerCase() === "running", g = l.start_mode?.toLowerCase() === "disabled", oe = l.compatibility?.state === "not_applicable", ne = (Me, Ce) => this.openPalette(
         `${Ce} ${l.display_name || l.name}`,
         `Service: ${l.name}
 Current state: ${l.state}
@@ -2092,9 +2096,9 @@ Startup: ${l.start_mode}`,
           <td>${(l.dependencies || []).join(", ") || "None"}</td>
           <td>
             <span class="row-actions">
-              <button class="action" ?disabled=${oe && x}
-                @click=${() => ne(x ? "stop" : "start", x ? "Stop" : "Start")}>
-                ${x ? "Stop" : "Start"}
+              <button class="action" ?disabled=${oe && $}
+                @click=${() => ne($ ? "stop" : "start", $ ? "Stop" : "Start")}>
+                ${$ ? "Stop" : "Start"}
               </button>
               <button class="action" ?disabled=${oe && !g}
                 @click=${() => ne(g ? "enable" : "disable", g ? "Enable startup for" : "Disable")}>
@@ -2444,21 +2448,26 @@ Recent and locked files are excluded.`,
               ` : ""}
             </div>
           </header>
-          <div class="status ${this.error ? "error" : ""}">
-            <span class="status-message">${this.error || this.status || "Ready."}</span>
-            <button class="action" @click=${() => this.showActivity()}>
-              ${this.activityOpen ? "Hide activity" : "Activity"}
-            </button>
-          </div>
+          <section class="section">${this.loading ? d`
+            <div class="loader" role="status" aria-live="polite">
+              Loading ${this.page}...
+            </div>
+          ` : this.renderPage()}</section>
           <div class="terminal ${this.activityOpen ? "" : "collapsed"}">
             <div class="terminal-header">
-              <span class="terminal-dot ${this.error ? "error" : "success"}"></span>
-              <span>Activity terminal</span>
-              <span class="spacer"></span>
-              <button @click=${() => this.clearActivity()}>Clear</button>
-              <button @click=${() => this.showActivity()}>
-                ${this.activityOpen ? "Collapse" : "Expand"}
-              </button>
+              <span class="terminal-dot ${this.error ? "error" : this.status ? "success" : ""}"></span>
+              <span class="terminal-title">Notifications</span>
+              <span
+                class="terminal-message ${this.error ? "error" : ""}"
+                role="status"
+                aria-live="polite"
+              >${this.error || this.status || this.activityLog[this.activityLog.length - 1]?.message || "No recent activity."}</span>
+              ${this.activityLog.length ? d`<span class="terminal-count" title="Recorded notifications">${this.activityLog.length}</span>` : ""}
+              <button @click=${() => this.clearActivity()} ?disabled=${!this.activityLog.length}>Clear</button>
+              <button
+                aria-expanded=${this.activityOpen ? "true" : "false"}
+                @click=${() => this.showActivity()}
+              >${this.activityOpen ? "Collapse" : "Expand"}</button>
             </div>
             <div class="terminal-body">
               ${this.activityLog.length ? [...this.activityLog].reverse().map((e) => d`
@@ -2469,14 +2478,9 @@ Recent and locked files are excluded.`,
                     </span>
                     <span>${e.message}</span>
                   </div>
-                `) : d`<span class="muted">No activity recorded in this browser session yet.</span>`}
+                `) : d`<span class="muted">No notifications recorded yet.</span>`}
             </div>
           </div>
-          <section class="section">${this.loading ? d`
-            <div class="loader" role="status" aria-live="polite">
-              Loading ${this.page}...
-            </div>
-          ` : this.renderPage()}</section>
         </main>
       </div>
       ${this.palette ? d`<div class="palette-layer">

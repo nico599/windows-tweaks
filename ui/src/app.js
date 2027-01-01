@@ -372,7 +372,7 @@ class WindowsTweaksApp extends LitElement {
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     main {
       min-width: 0; min-height: 0; height: 100vh; overflow: hidden;
-      padding: 32px 32px 24px; display: flex; flex-direction: column;
+      padding: 32px 32px 0; display: flex; flex-direction: column;
     }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
     .header-actions { position: relative; display: flex; align-items: center; gap: 8px; }
@@ -412,27 +412,32 @@ class WindowsTweaksApp extends LitElement {
     h1 { margin: 0; font-size: 28px; letter-spacing: -.025em; }
     .description, .lede { color: var(--muted); line-height: 1.55; }
     .description { margin-top: 6px; }
-    .status {
-      margin: 22px 0 0; padding: 12px 15px; border-radius: 8px;
-      background: var(--surface-soft); min-height: 44px; display: flex; align-items: center;
-      border-left: 3px solid color-mix(in srgb, var(--primary) 60%, transparent);
-      min-height: 42px;
-    }
-    .status-message { flex: 1; min-width: 0; }
-    .status button { flex: 0 0 auto; margin-left: 12px; }
     .terminal {
-      margin-top: 10px; border-radius: 10px; overflow: hidden;
-      color: #dce5f1; background: #101722; border: 1px solid #29374a;
-      box-shadow: 0 7px 20px rgba(0, 0, 0, .12);
+      flex: 0 0 auto; margin: 0 -32px; overflow: hidden;
+      color: #dce5f1; background: #101722;
+      border-top: 1px solid #29374a;
+      box-shadow: 0 -6px 18px rgba(0, 0, 0, .08);
     }
-    .terminal.collapsed { height: 38px; }
+    .terminal.collapsed { height: 42px; }
     .terminal-header {
-      height: 38px; display: flex; align-items: center; gap: 8px;
-      padding: 0 12px; border-bottom: 1px solid #29374a;
-      font-size: 11px; font-weight: 700; letter-spacing: .04em;
-      text-transform: uppercase; color: #9fb0c5;
+      min-height: 42px; display: flex; align-items: center; gap: 10px;
+      padding: 0 18px; border-bottom: 1px solid #29374a;
+      font-size: 11px; color: #9fb0c5;
     }
-    .terminal-header .spacer { flex: 1; }
+    .terminal-title {
+      flex: 0 0 auto; font-weight: 700; letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .terminal-message {
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; color: #c7d2e2; font-size: 12px;
+    }
+    .terminal-message.error { color: #fda4af; }
+    .terminal-count {
+      min-width: 20px; padding: 2px 6px; border-radius: 999px;
+      color: #dce5f1; background: #29374a; text-align: center;
+      font-size: 10px; font-weight: 700;
+    }
     .terminal-dot {
       width: 7px; height: 7px; border-radius: 50%; background: #64748b;
     }
@@ -443,7 +448,7 @@ class WindowsTweaksApp extends LitElement {
       border-radius: 6px; color: #c7d2e2; background: #182230; cursor: pointer;
     }
     .terminal-body {
-      max-height: 160px; overflow: auto; padding: 9px 12px 12px;
+      height: 160px; overflow: auto; padding: 9px 18px 12px;
       font-family: "Cascadia Code", Consolas, monospace; font-size: 11px;
       line-height: 1.55;
     }
@@ -453,8 +458,7 @@ class WindowsTweaksApp extends LitElement {
     .terminal-row .info { color: #93c5fd; }
     .terminal-row .success { color: #6ee7b7; }
     .terminal-row .error { color: #fda4af; }
-    .status.error { color: var(--danger); background: #fce8e6; }
-    .section { margin-top: 28px; min-height: 0; flex: 1; overflow: auto; }
+    .section { margin-top: 28px; padding-bottom: 16px; min-height: 0; flex: 1; overflow: auto; }
     .section h2 { margin: 0 0 8px; font-size: 18px; }
     .lede { margin: 0 0 20px; }
     .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
@@ -2301,21 +2305,28 @@ class WindowsTweaksApp extends LitElement {
               ` : ""}
             </div>
           </header>
-          <div class="status ${this.error ? "error" : ""}">
-            <span class="status-message">${this.error || this.status || "Ready."}</span>
-            <button class="action" @click=${() => this.showActivity()}>
-              ${this.activityOpen ? "Hide activity" : "Activity"}
-            </button>
-          </div>
+          <section class="section">${this.loading ? html`
+            <div class="loader" role="status" aria-live="polite">
+              Loading ${this.page}...
+            </div>
+          ` : this.renderPage()}</section>
           <div class="terminal ${this.activityOpen ? "" : "collapsed"}">
             <div class="terminal-header">
-              <span class="terminal-dot ${this.error ? "error" : "success"}"></span>
-              <span>Activity terminal</span>
-              <span class="spacer"></span>
-              <button @click=${() => this.clearActivity()}>Clear</button>
-              <button @click=${() => this.showActivity()}>
-                ${this.activityOpen ? "Collapse" : "Expand"}
-              </button>
+              <span class="terminal-dot ${this.error ? "error" : this.status ? "success" : ""}"></span>
+              <span class="terminal-title">Notifications</span>
+              <span
+                class="terminal-message ${this.error ? "error" : ""}"
+                role="status"
+                aria-live="polite"
+              >${this.error || this.status || this.activityLog[this.activityLog.length - 1]?.message || "No recent activity."}</span>
+              ${this.activityLog.length
+                ? html`<span class="terminal-count" title="Recorded notifications">${this.activityLog.length}</span>`
+                : ""}
+              <button @click=${() => this.clearActivity()} ?disabled=${!this.activityLog.length}>Clear</button>
+              <button
+                aria-expanded=${this.activityOpen ? "true" : "false"}
+                @click=${() => this.showActivity()}
+              >${this.activityOpen ? "Collapse" : "Expand"}</button>
             </div>
             <div class="terminal-body">
               ${this.activityLog.length
@@ -2328,14 +2339,9 @@ class WindowsTweaksApp extends LitElement {
                     <span>${entry.message}</span>
                   </div>
                 `)
-                : html`<span class="muted">No activity recorded in this browser session yet.</span>`}
+                : html`<span class="muted">No notifications recorded yet.</span>`}
             </div>
           </div>
-          <section class="section">${this.loading ? html`
-            <div class="loader" role="status" aria-live="polite">
-              Loading ${this.page}...
-            </div>
-          ` : this.renderPage()}</section>
         </main>
       </div>
       ${this.palette ? html`<div class="palette-layer">
