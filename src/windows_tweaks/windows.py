@@ -297,6 +297,12 @@ class Appx:
                 "$record['ManifestPublisherDisplayName']=[string]$m.Package.Properties.PublisherDisplayName; "
                 "$record['ManifestDescription']=[string]$m.Package.Properties.Description; "
                 "$record['ManifestLogo']=[string]$m.Package.Properties.Logo; "
+                "try { $logoPath=Join-Path $p.InstallLocation $record['ManifestLogo']; "
+                "if (Test-Path -LiteralPath $logoPath -PathType Leaf) { "
+                "$record['ManifestLogoMime']=switch -Regex ([IO.Path]::GetExtension($logoPath).ToLowerInvariant()) "
+                "{ '\\.png$' {'image/png'} '\\.jpe?g$' {'image/jpeg'} default {'image/png'} }; "
+                "$record['ManifestLogoBase64']=[Convert]::ToBase64String("
+                "[IO.File]::ReadAllBytes($logoPath)) } } catch {}; "
                 "$record['ManifestBackgroundColor']=[string]$m.Package.Properties.BackgroundColor; "
                 "$record['OSMinVersion']=[string]$m.Package.Prerequisites.OSMinVersion; "
                 "$record['OSMaxVersionTested']=[string]$m.Package.Prerequisites.OSMaxVersionTested; "
@@ -404,6 +410,12 @@ class Appx:
                         ),
                         "manifest_description": str(item.get("ManifestDescription") or ""),
                         "manifest_logo": str(item.get("ManifestLogo") or ""),
+                        "manifest_logo_base64": str(
+                            item.get("ManifestLogoBase64") or ""
+                        ),
+                        "manifest_logo_mime": str(
+                            item.get("ManifestLogoMime") or "image/png"
+                        ),
                         "manifest_background_color": str(
                             item.get("ManifestBackgroundColor") or ""
                         ),

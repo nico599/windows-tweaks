@@ -600,6 +600,58 @@ def test_appx_inventory_cache_reuses_manifest_scan_and_can_be_invalidated(tmp_pa
     assert backend.calls == [True, True]
 
 
+def test_registry_inventory_cache_reuses_reads_and_refreshes(config, registry, tmp_path):
+    reads = 0
+    original_read = registry.read
+
+    def counted_read(*args, **kwargs):
+        nonlocal reads
+        reads += 1
+        return original_read(*args, **kwargs)
+
+    registry.read = counted_read
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile())
+
+    service.query(all_registry=True)
+    after_first = reads
+    service.query(all_registry=True)
+    assert reads == after_first
+
+    service.query(all_registry=True, refresh_registry=True)
+    assert reads > after_first
+
+
+def test_service_inventory_cache_falls_back_when_refresh_fails(tmp_path, monkeypatch):
+    backend = FakeMaintenance()
+    calls = 0
+
+    def list_services():
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise OSError("service inventory failed")
+        return [{
+            "name": "WSearch",
+            "display_name": "Windows Search",
+            "description": "Search indexer",
+            "state": "Stopped",
+            "start_mode": "Disabled",
+            "delayed_auto": False,
+            "dependencies": [],
+            "service_type": "Win32OwnProcess",
+        }]
+
+    backend.list_services = list_services
+    monkeypatch.setenv("WT_SERVICES_CACHE_TTL", "0")
+    service = TweaksService(state_dir=tmp_path / "state", services=backend)
+
+    assert service.list_services()["items"][0]["start_mode"] == "Disabled"
+    first = service.list_services()
+    assert first["cached"] is True
+    assert first["items"][0]["start_mode"] == "Disabled"
+
+
 def test_appx_inventory_cache_tracks_requested_detail_level(tmp_path):
     class Inventory:
         def __init__(self):

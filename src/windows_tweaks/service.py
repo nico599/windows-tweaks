@@ -317,6 +317,18 @@ class TweaksService:
             raise ValueError("WT_APPX_CACHE_TTL must be an integer") from exc
         if self.appx_cache_ttl < 0:
             raise ValueError("WT_APPX_CACHE_TTL must be non-negative")
+        try:
+            self.registry_cache_ttl = int(os.environ.get("WT_REGISTRY_CACHE_TTL", "120"))
+        except ValueError as exc:
+            raise ValueError("WT_REGISTRY_CACHE_TTL must be an integer") from exc
+        if self.registry_cache_ttl < 0:
+            raise ValueError("WT_REGISTRY_CACHE_TTL must be non-negative")
+        try:
+            self.services_cache_ttl = int(os.environ.get("WT_SERVICES_CACHE_TTL", "30"))
+        except ValueError as exc:
+            raise ValueError("WT_SERVICES_CACHE_TTL must be an integer") from exc
+        if self.services_cache_ttl < 0:
+            raise ValueError("WT_SERVICES_CACHE_TTL must be non-negative")
 
     @property
     def registry(self) -> Registry:
@@ -557,6 +569,7 @@ class TweaksService:
                 "registry_overrides": len(data.get("registry_overrides", [])),
             },
         )
+        self.invalidate_registry_cache()
         return data
 
     def _require_preferences(self) -> dict:
@@ -703,7 +716,27 @@ class TweaksService:
     def query(self, selected_ids: list[str] | None = None, *,
               all_registry: bool = False, all_appx: bool = False,
               include_appx_manifest: bool = True, appx_names: list[str] | None = None,
-              refresh_appx: bool = False) -> dict:
+              refresh_appx: bool = False, refresh_registry: bool = False) -> dict:
+        cache_path = self.state_dir / "registry-inventory.json"
+        if (
+            all_registry
+            and not all_appx
+            and self.registry_cache_ttl > 0
+            and not refresh_registry
+        ):
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                checked_at = datetime.fromisoformat(cached["checked_at"])
+                if (
+                    datetime.now(timezone.utc).timestamp() - checked_at.timestamp()
+                    <= self.registry_cache_ttl
+                    and isinstance(cached.get("registry"), dict)
+                ):
+                    return {"registry": cached["registry"]}
+            except FileNotFoundError:
+                pass
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+                cache_path.unlink(missing_ok=True)
         choices = self._require_preferences()
         if appx_names is not None:
             choices = self._choices({**choices, "selected_appx_names": appx_names})
@@ -823,6 +856,25 @@ class TweaksService:
                 "skipped_disabled": disabled,
                 "backup_path": None,
             }
+            if all_registry and self.registry_cache_ttl > 0:
+                self.state_dir.mkdir(parents=True, exist_ok=True)
+                temporary = cache_path.with_suffix(".json.tmp")
+                try:
+                    with temporary.open("x", encoding="utf-8") as stream:
+                        json.dump(
+                            {
+                                "checked_at": datetime.now(timezone.utc).isoformat(),
+                                "registry": output["registry"],
+                            },
+                            stream,
+                            indent=2,
+                            ensure_ascii=False,
+                        )
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, cache_path)
+                finally:
+                    temporary.unlink(missing_ok=True)
         if all_appx:
             summary = {**_appx_summary(apps), "packages_found": len(packages),
                        **{category: sum(item["classification"] == category for item in packages)
@@ -834,6 +886,9 @@ class TweaksService:
         elif inspect_appx:
             output["appx"] = {"summary": _appx_summary(apps), "results": apps, "backup_available": False}
         return output
+
+    def invalidate_registry_cache(self) -> None:
+        (self.state_dir / "registry-inventory.json").unlink(missing_ok=True)
 
     def _backup(self, tweaks: list[dict]) -> str:
         entries, seen = [], set()
@@ -1030,6 +1085,7 @@ class TweaksService:
             for item in combined_results
             if "compatibility" in item
         ])
+        self.invalidate_registry_cache()
         pending_apps = [item for item in plan["appx"]["results"] if item["status"] == "pending"]
         if any(item["status"] == "failed" for item in results):
             for item in pending_apps:
@@ -1534,10 +1590,35 @@ class TweaksService:
         }
 
     def list_services(self) -> dict:
+        path = self.state_dir / "services-inventory.json"
+        previous = None
+        if path.is_file():
+            try:
+                previous = json.loads(path.read_text(encoding="utf-8"))
+                checked_at = datetime.fromisoformat(previous["checked_at"])
+                if (
+                    self.services_cache_ttl > 0
+                    and datetime.now(timezone.utc).timestamp() - checked_at.timestamp()
+                    <= self.services_cache_ttl
+                ):
+                    return previous["inventory"]
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+                previous = None
         choices = self.preferences()
         preferences = choices["preferences"] if choices else dict(PREFERENCES)
         items = []
-        for item in self.services.list_services():
+        try:
+            discovered = self.services.list_services()
+        except (OSError, ValueError, TypeError):
+            if previous and isinstance(previous.get("inventory"), dict):
+                inventory = previous["inventory"]
+                return {
+                    **inventory,
+                    "cached": True,
+                    "cache_warning": "Using the last successful service inventory.",
+                }
+            raise
+        for item in discovered:
             protected = []
             name = item["name"].casefold()
             if name == "wsearch" and preferences["use_windows_search"]:
@@ -1560,7 +1641,16 @@ class TweaksService:
                 )
             )
             items.append({**item, "compatibility": compatibility})
-        return {
+        if previous and isinstance(previous.get("inventory"), dict):
+            discovered_names = {item["name"].casefold() for item in discovered}
+            for item in previous["inventory"].get("items", []):
+                if item.get("name", "").casefold() not in discovered_names:
+                    items.append({
+                        **item,
+                        "observed": False,
+                        "state": item.get("state") or "Not observed",
+                    })
+        inventory = {
             "items": items,
             "summary": {
                 "services": len(items),
@@ -1571,6 +1661,25 @@ class TweaksService:
                 ),
             },
         }
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(
+                    {
+                        "checked_at": datetime.now(timezone.utc).isoformat(),
+                        "inventory": inventory,
+                    },
+                    stream,
+                    indent=2,
+                    ensure_ascii=False,
+                )
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return inventory
 
     def set_service(self, name: str, action: str) -> dict:
         inventory = {item["name"].casefold(): item for item in self.list_services()["items"]}

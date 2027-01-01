@@ -81,6 +81,25 @@ class WebApi:
             }
         raise ValueError(f"Unknown page: {page}")
 
+    def refresh_page(self, page: str) -> dict:
+        if page == "Registry":
+            self.service.invalidate_registry_cache()
+            return self.service.query(
+                all_registry=True,
+                refresh_registry=True,
+            )["registry"]
+        if page == "Services":
+            path = self.service.state_dir / "services-inventory.json"
+            path.unlink(missing_ok=True)
+            return self.service.list_services()
+        if page == "Apps":
+            return self.service.query(
+                all_appx=True,
+                include_appx_manifest=True,
+                refresh_appx=True,
+            )["appx"]
+        return self.load_page(page)
+
     def app_version(self) -> str:
         return current_version()
 
