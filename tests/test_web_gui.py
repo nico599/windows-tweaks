@@ -237,6 +237,30 @@ def test_web_api_tolerates_checkout_catching_up_before_update(service, monkeypat
     launched.assert_not_called()
 
 
+def test_web_api_tolerates_local_branch_ahead_of_remote(service, monkeypatch):
+    status = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "relationship": "ahead",
+        "revisions_differ": False,
+        "worktree_clean": True,
+    }
+    monkeypatch.setattr(
+        "windows_tweaks.web_gui.updater.check_update",
+        lambda branch: status,
+    )
+    launched = Mock()
+    monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
+
+    result = WebApi(service).perform("update", {"expected": status})
+
+    assert result["update_not_needed"] is True
+    assert "ahead" in result["message"]
+    launched.assert_not_called()
+
+
 def test_web_api_surfaces_update_helper_result(service):
     result = {
         "updated": False,

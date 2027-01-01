@@ -97,6 +97,7 @@ def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, mon
     status = updater.check_update()
     assert status["current_commit"] == before and status["remote_commit"] == target
     assert status["revisions_differ"] and status["worktree_clean"]
+    assert status["relationship"] == "behind"
     assert status["current_branch"] == status["branch"] == "main"
     assert git("-C", project, "rev-parse", "HEAD") == before
     assert not (project / ".git" / "FETCH_HEAD").exists() and not calls
@@ -141,9 +142,23 @@ def test_update_rejects_branch_mismatch_and_divergence(checkout, monkeypatch):
     local_commit = git("-C", project, "rev-parse", "HEAD")
     advance(seed)
     status = updater.check_update()
-    with pytest.raises(updater.UpdateError, match="not a fast-forward"):
+    with pytest.raises(updater.UpdateError, match="diverged"):
         updater.update("main", expected=status)
     assert git("-C", project, "rev-parse", "HEAD") == local_commit and not calls
+
+
+def test_check_reports_local_branch_ahead_without_offering_update(checkout):
+    project, _ = checkout
+    (project / "local-file").write_text("local commit", encoding="utf-8")
+    git("-C", project, "add", "local-file")
+    git("-C", project, "commit", "-m", "local ahead")
+
+    status = updater.check_update()
+
+    assert status["relationship"] == "ahead"
+    assert status["revisions_differ"] is False
+    with pytest.raises(updater.UpdateError, match="ahead"):
+        updater.validate_update(status)
 
 
 def test_update_rejects_detached_head_and_does_not_refresh_unchanged_checkout(checkout, monkeypatch):
@@ -318,7 +333,7 @@ def test_update_rechecks_branch_and_origin_after_fetch(checkout, monkeypatch, ch
         if fetched and change == "origin" and args == ("remote", "get-url", "origin"):
             return subprocess.CompletedProcess(["git"], 0, "https://example.invalid/repo\n", "")
         result = original_git(path, *args, **kwargs)
-        if args[:1] == ("fetch",):
+        if args == ("fetch", "--no-tags", "origin", "main"):
             fetched = True
             if change == "branch":
                 git("-C", project, "checkout", "-b", "other")

@@ -123,6 +123,13 @@ class WebApi:
             if not isinstance(expected, dict) or not isinstance(expected.get("branch"), str):
                 raise ValueError("Invalid update preview")
             status = updater.check_update(expected["branch"])
+            if status.get("relationship") == "ahead":
+                return {
+                    "scheduled": False,
+                    "message": "Local branch is already ahead of the remote; no update is needed.",
+                    "restart_required": False,
+                    "update_not_needed": True,
+                }
             updater.validate_update(status)
             if not status["revisions_differ"]:
                 return {

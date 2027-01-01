@@ -127,10 +127,55 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
     fields = remote_lines[0].split()
     if len(fields) != 2 or fields[1] != ref or not _COMMIT.fullmatch(fields[0]):
         raise UpdateError(f"Git returned an invalid remote {branch} commit.")
-    return {"installation": "editable", "version": version, "checkout": str(path), "remote": remote,
-            "branch": branch, "current_branch": current_branch.stdout.strip(),
-            "current_commit": current, "remote_commit": fields[0],
-            "revisions_differ": current != fields[0], "worktree_clean": clean}
+    remote_commit = fields[0]
+    _git(
+        path,
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "origin",
+        branch,
+        timeout=timeout,
+    )
+    local_is_ancestor = not _git(
+        path,
+        "merge-base",
+        "--is-ancestor",
+        current,
+        remote_commit,
+        allowed=(0, 1),
+        timeout=timeout,
+    ).returncode
+    remote_is_ancestor = not _git(
+        path,
+        "merge-base",
+        "--is-ancestor",
+        remote_commit,
+        current,
+        allowed=(0, 1),
+        timeout=timeout,
+    ).returncode
+    if current == remote_commit:
+        relationship = "equal"
+    elif local_is_ancestor:
+        relationship = "behind"
+    elif remote_is_ancestor:
+        relationship = "ahead"
+    else:
+        relationship = "diverged"
+    return {
+        "installation": "editable",
+        "version": version,
+        "checkout": str(path),
+        "remote": remote,
+        "branch": branch,
+        "current_branch": current_branch.stdout.strip(),
+        "current_commit": current,
+        "remote_commit": remote_commit,
+        "relationship": relationship,
+        "revisions_differ": relationship == "behind",
+        "worktree_clean": clean,
+    }
 
 
 def check_current_update(*, timeout: int = 10) -> dict:
@@ -219,6 +264,15 @@ def validate_update(status: dict) -> None:
         raise UpdateError(f"Checkout is on '{status['current_branch']}'; update its current branch explicitly.")
     if not status["worktree_clean"]:
         raise UpdateError("Checkout has local changes or untracked files; resolve them before updating.")
+    relationship = status.get("relationship")
+    if relationship == "ahead":
+        raise UpdateError(
+            "Local branch is ahead of the remote branch; there is no update to install."
+        )
+    if relationship == "diverged":
+        raise UpdateError(
+            "Local and remote branches have diverged; review and reconcile the Git history manually."
+        )
 
 
 def update(branch: str, expected: dict, *, include_diagnostics: bool = False) -> dict:
