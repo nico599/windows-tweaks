@@ -106,8 +106,8 @@ function icon(name) {
     backup: svg`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
     audit: svg`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
     about: svg`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
-    github: svg`<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>`,
-    star: svg`<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>`,
+    github: svg`<path fill="currentColor" stroke="none" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/>`,
+    star: svg`<path fill="currentColor" stroke="none" d="M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.328.668A.75.75 0 0 1 12 .25Zm0 2.445L9.44 7.882a.75.75 0 0 1-.565.41l-5.725.832 4.143 4.038a.748.748 0 0 1 .215.664l-.978 5.702 5.121-2.692a.75.75 0 0 1 .698 0l5.12 2.692-.977-5.702a.748.748 0 0 1 .215-.664l4.143-4.038-5.725-.831a.75.75 0 0 1-.565-.41L12 2.694Z"/>`,
     more: svg`<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`,
   };
   return svg`<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.about}</svg>`;
@@ -166,6 +166,35 @@ class WindowsTweaksApp extends LitElement {
     :host([data-theme="dark"]) tbody tr:hover { background: #202b3a; }
     :host([data-theme="dark"]) tbody tr.selected { background: #203657; }
     :host([data-theme="dark"]) .card { box-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
+    :host([data-theme="dark"]) button.action:not(.primary) {
+      color: #dce5f1; background: #1f2a39; border-color: #43536a;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .22);
+    }
+    :host([data-theme="dark"]) button.action:not(.primary):hover:not(:disabled) {
+      color: #fff; background: #29384b; border-color: color-mix(in srgb, var(--primary) 55%, #7f8da2);
+    }
+    :host([data-theme="dark"]) button.action:disabled {
+      color: #778497; background: #202936; border-color: #2d3847;
+    }
+    :host([data-theme="dark"]) input, :host([data-theme="dark"]) select {
+      color: var(--text); background: #1d2735; border-color: #46556b;
+    }
+    :host([data-theme="dark"]) .chip {
+      color: #c7d1df; background: #273342;
+    }
+    :host([data-theme="dark"]) .settings-button {
+      color: #b9c5d5; background: #1f2a39; border-color: #43536a;
+    }
+    :host([data-theme="dark"]) .settings-popover,
+    :host([data-theme="dark"]) .service-details,
+    :host([data-theme="dark"]) .wizard,
+    :host([data-theme="dark"]) .palette {
+      background: var(--surface);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .42);
+    }
+    :host([data-theme="dark"]) .update-button {
+      color: #ffe4a3; background: #3c3119; border-color: #665126;
+    }
     * { box-sizing: border-box; }
     button, input, select { font: inherit; }
     .shell {
@@ -188,7 +217,7 @@ class WindowsTweaksApp extends LitElement {
     }
     .preview {
       align-self: center; margin: 0 10px 18px; padding: 5px 9px;
-      color: var(--primary); background: var(--primary-soft); border-radius: 6px;
+      color: var(--accent-text); background: var(--primary-soft); border-radius: 6px;
       font-size: 11px; font-weight: 700; letter-spacing: .05em;
     }
     .github-footer {
@@ -202,7 +231,7 @@ class WindowsTweaksApp extends LitElement {
       transition: color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
     }
     .github-footer button:hover {
-      color: var(--primary); background: #f6f9ff; transform: translateY(-1px);
+      color: var(--accent-text); background: var(--primary-soft); transform: translateY(-1px);
       box-shadow: 0 4px 12px rgba(24, 34, 48, .12);
     }
     .github-footer svg {
@@ -221,7 +250,7 @@ class WindowsTweaksApp extends LitElement {
       box-shadow: 0 2px 7px rgba(27, 39, 57, .08);
       transform: translateY(-1px);
     }
-    nav button.active { color: var(--primary); background: var(--primary-soft); }
+    nav button.active { color: var(--accent-text); background: var(--primary-soft); }
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     main {
       min-width: 0; min-height: 0; height: 100vh; overflow: hidden;
@@ -234,7 +263,10 @@ class WindowsTweaksApp extends LitElement {
       display: grid; place-items: center; color: var(--muted); background: var(--surface);
       cursor: pointer; box-shadow: 0 1px 2px rgba(24, 34, 48, .05);
     }
-    .settings-button svg { width: 18px; height: 18px; }
+    .settings-button svg {
+      width: 18px; height: 18px; fill: none; stroke: currentColor;
+      stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    }
     .settings-popover {
       position: absolute; right: 0; top: 44px; z-index: 30; width: 250px;
       padding: 16px; border-radius: 12px; color: var(--text); background: var(--surface);
@@ -252,7 +284,7 @@ class WindowsTweaksApp extends LitElement {
       color: var(--text); background: var(--surface); cursor: pointer;
     }
     .theme-options button.active {
-      color: var(--primary); border-color: var(--primary); background: var(--primary-soft);
+      color: var(--accent-text); border-color: var(--primary); background: var(--primary-soft);
     }
     .accent-options button {
       width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent;
@@ -265,6 +297,7 @@ class WindowsTweaksApp extends LitElement {
     .status {
       margin: 22px 0 0; padding: 12px 15px; border-radius: 8px;
       background: var(--surface-soft); min-height: 44px; display: flex; align-items: center;
+      border-left: 3px solid color-mix(in srgb, var(--primary) 60%, transparent);
     }
     .status.error { color: var(--danger); background: #fce8e6; }
     .section { margin-top: 28px; min-height: 0; flex: 1; overflow: auto; }
@@ -324,9 +357,13 @@ class WindowsTweaksApp extends LitElement {
     .card {
       background: var(--surface); border-radius: 12px; padding: 20px;
       box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
+      border-top: 2px solid transparent;
       transition: box-shadow .18s ease, transform .18s ease;
     }
-    .card:hover { box-shadow: 0 7px 20px rgba(24, 34, 48, .08); transform: translateY(-1px); }
+    .card:hover {
+      border-top-color: color-mix(in srgb, var(--primary) 48%, transparent);
+      box-shadow: 0 7px 20px rgba(24, 34, 48, .08); transform: translateY(-1px);
+    }
     .card h3 { margin: 0 0 7px; font-size: 15px; }
     .card p { margin: 0; color: var(--muted); line-height: 1.5; }
     .card button { margin-top: 16px; }
@@ -335,8 +372,8 @@ class WindowsTweaksApp extends LitElement {
     }
     .overview-card .overview-icon {
       width: 30px; height: 30px; display: grid; place-items: center;
-      margin-bottom: 11px; color: var(--primary); border-radius: 8px;
-      background: #edf4ff;
+      margin-bottom: 11px; color: var(--accent-text); border-radius: 8px;
+      background: var(--primary-soft);
     }
     .overview-card .overview-icon svg {
       width: 18px; height: 18px; fill: none; stroke: currentColor;
@@ -353,7 +390,7 @@ class WindowsTweaksApp extends LitElement {
       position: relative; height: 190px; min-height: 190px; overflow: visible;
     }
     .cleanup-card.unavailable { background: var(--surface-soft); color: var(--muted); box-shadow: none; }
-    .cleanup-card .icon { width: 28px; height: 28px; color: var(--primary); margin-bottom: 9px; }
+    .cleanup-card .icon { width: 28px; height: 28px; color: var(--accent-text); margin-bottom: 9px; }
     .cleanup-card .icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .cleanup-card.unavailable .icon { color: var(--muted); }
     .cleanup-card .details { margin-top: 9px; color: var(--muted); font-size: 12px; }
@@ -390,7 +427,7 @@ class WindowsTweaksApp extends LitElement {
       margin-top: 14px; padding: 16px 18px; border-radius: 10px;
       background: var(--surface); box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
     }
-    .service-details h3 { margin: 0 0 7px; font-size: 15px; }
+    .service-details h3 { margin: 0 0 7px; font-size: 15px; color: var(--accent-text); }
     .service-details p { margin: 5px 0 0; color: var(--muted); line-height: 1.5; }
     .service-detail-grid {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -435,6 +472,7 @@ class WindowsTweaksApp extends LitElement {
     }
     table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
+    th { border-bottom: 2px solid color-mix(in srgb, var(--primary) 28%, transparent); }
     td { padding: 10px 12px; border-top: 1px solid #edf0f4; vertical-align: top; font-size: 13px; }
     tbody tr:hover { background: #f8faff; }
     tbody tr.selected { background: #eef4ff; }
@@ -460,7 +498,7 @@ class WindowsTweaksApp extends LitElement {
     }
     .wizard-progress span { height: 4px; border-radius: 999px; background: #dfe5ed; }
     .wizard-progress span.complete { background: var(--primary); }
-    .wizard-step { color: var(--primary); font-size: 12px; font-weight: 650; }
+    .wizard-step { color: var(--accent-text); font-size: 12px; font-weight: 650; }
     .wizard h2 { margin: 8px 0; font-size: 23px; letter-spacing: -.02em; }
     .wizard > p { color: var(--muted); line-height: 1.6; max-width: 620px; }
     .wizard-choices {
@@ -477,7 +515,7 @@ class WindowsTweaksApp extends LitElement {
       border-color: #92b4ec; box-shadow: 0 4px 14px rgba(24, 34, 48, .08);
     }
     .wizard-choice.active {
-      border-color: var(--primary); background: #edf4ff; color: var(--primary);
+      border-color: var(--primary); background: var(--primary-soft); color: var(--accent-text);
     }
     .wizard-actions {
       display: flex; justify-content: space-between; align-items: center;
@@ -567,14 +605,15 @@ class WindowsTweaksApp extends LitElement {
       || this.themeMode === "system" && this.systemTheme.matches;
     this.setAttribute("data-theme", dark ? "dark" : "light");
     const swatches = {
-      blue: ["#0b57d0", "#0849af", "#dce8ff"],
-      indigo: ["#5b5bd6", "#4646b8", "#e8e8ff"],
-      teal: ["#087f8c", "#066772", "#dcf5f7"],
+      blue: ["#0b57d0", "#0849af", "#dce8ff", "#193a68", "#8ab4f8"],
+      indigo: ["#5b5bd6", "#4646b8", "#e8e8ff", "#34346f", "#b8b7ff"],
+      teal: ["#087f8c", "#066772", "#dcf5f7", "#17464d", "#7bd5dc"],
     };
-    const [primary, hover, soft] = swatches[this.accent] || swatches.blue;
+    const [primary, hover, lightSoft, darkSoft, darkText] = swatches[this.accent] || swatches.blue;
     this.style.setProperty("--primary", primary);
     this.style.setProperty("--primary-hover", hover);
-    this.style.setProperty("--primary-soft", soft);
+    this.style.setProperty("--primary-soft", dark ? darkSoft : lightSoft);
+    this.style.setProperty("--accent-text", dark ? darkText : primary);
   }
 
   setTheme(themeMode) {
