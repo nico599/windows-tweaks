@@ -186,8 +186,8 @@ def test_web_api_applies_update_and_restarts(service, monkeypatch):
     launched = Mock()
     monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
     window = Mock()
+    monkeypatch.setattr("windows_tweaks.web_gui._ACTIVE_WINDOW", window)
     api = WebApi(service)
-    api.window = window
 
     result = api.perform("update", {"expected": expected})
     api.restart()
@@ -195,6 +195,12 @@ def test_web_api_applies_update_and_restarts(service, monkeypatch):
     assert result["restart_required"] is True
     launched.assert_called_once()
     window.destroy.assert_called_once_with()
+
+
+def test_web_api_does_not_expose_native_window_to_bridge(service):
+    api = WebApi(service)
+
+    assert not hasattr(api, "window")
 
 
 def test_web_api_opens_only_known_repository_urls(service, monkeypatch):

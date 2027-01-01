@@ -13,6 +13,8 @@ from . import update as updater
 from .service import PREFERENCES, TweaksService
 from .windows import relaunch_gui_as_admin, require_admin
 
+_ACTIVE_WINDOW: Any = None
+
 
 class WebApi:
     def __init__(self, service: TweaksService | None = None) -> None:
@@ -235,12 +237,13 @@ class WebApi:
             close_fds=True,
             creationflags=creation_flags,
         )
-        if getattr(self, "window", None) is not None:
-            self.window.destroy()
+        if _ACTIVE_WINDOW is not None:
+            _ACTIVE_WINDOW.destroy()
         return {"restarting": True}
 
 
 def main() -> None:
+    global _ACTIVE_WINDOW
     try:
         require_admin()
     except OSError as exc:
@@ -264,7 +267,7 @@ def main() -> None:
             min_size=(900, 620),
             background_color="#f5f7fa",
         )
-        api.window = window
+        _ACTIVE_WINDOW = window
         webview.start(
             debug=os.environ.get("WT_WEBVIEW_DEBUG") == "1",
         )
