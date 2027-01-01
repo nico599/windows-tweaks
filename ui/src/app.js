@@ -721,6 +721,7 @@ class WindowsTweaksApp extends LitElement {
       this.error = "";
       const result = await window.pywebview.api.perform(action, payload);
       this.status = result.message || "Operation complete.";
+      if (result.update_not_needed) this.updateInfo = null;
       if (result.restart_required) {
         this.status = "Update installed. Restarting Windows Tweaks...";
         window.setTimeout(async () => {

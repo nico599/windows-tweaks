@@ -124,6 +124,13 @@ class WebApi:
                 raise ValueError("Invalid update preview")
             status = updater.check_update(expected["branch"])
             updater.validate_update(status)
+            if not status["revisions_differ"]:
+                return {
+                    "scheduled": False,
+                    "message": "Windows Tweaks is already up to date.",
+                    "restart_required": False,
+                    "update_not_needed": True,
+                }
             if status != expected:
                 raise updater.UpdateError(
                     "Checkout or remote branch changed; review the update and try again."

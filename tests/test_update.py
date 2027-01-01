@@ -176,7 +176,12 @@ def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
     monkeypatch.setattr(
         updater,
         "_git",
-        lambda *args, **kwargs: subprocess.CompletedProcess([], 0, "dev\n", ""),
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("dev\n" if "symbolic-ref" in args else f"{status['current_commit']}\n"),
+            "",
+        ),
     )
     assert updater.update_notice() == status
     assert updater.update_notice() == status
@@ -210,13 +215,58 @@ def test_update_notice_discards_cache_after_branch_switch(monkeypatch, tmp_path)
     monkeypatch.setattr(
         updater,
         "_git",
-        lambda *args, **kwargs: subprocess.CompletedProcess([], 0, "main\n", ""),
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("main\n" if "symbolic-ref" in args else f"{current['current_commit']}\n"),
+            "",
+        ),
     )
     monkeypatch.setattr(
         updater,
         "check_current_update",
         lambda **kwargs: current,
     )
+
+    assert updater.update_notice() == current
+
+
+def test_update_notice_discards_cache_after_manual_fast_forward(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    old = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    current = {
+        **old,
+        "current_commit": "b" * 40,
+        "revisions_differ": False,
+    }
+    path = tmp_path / "state" / "update-notice.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": old,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("dev\n" if "symbolic-ref" in args else f"{current['current_commit']}\n"),
+            "",
+        ),
+    )
+    monkeypatch.setattr(updater, "check_current_update", lambda **kwargs: current)
 
     assert updater.update_notice() == current
 

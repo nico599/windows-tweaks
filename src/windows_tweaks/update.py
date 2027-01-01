@@ -175,11 +175,19 @@ def update_notice(*, force: bool = False, max_age: int = _UPDATE_NOTICE_MAX_AGE)
                     allowed=(0, 1),
                     timeout=2,
                 ).stdout.strip()
+                current_commit = _git(
+                    source,
+                    "rev-parse",
+                    "--verify",
+                    "HEAD",
+                    timeout=2,
+                ).stdout.strip()
                 if (
                     current_branch != status.get("current_branch")
                     or current_branch != status.get("branch")
+                    or current_commit != status.get("current_commit")
                 ):
-                    raise ValueError("Cached update belongs to another branch")
+                    raise ValueError("Cached update belongs to another checkout state")
             if datetime.now(timezone.utc).timestamp() - checked_at.timestamp() < max_age:
                 return status
         except (OSError, UpdateError, ValueError, TypeError, KeyError, json.JSONDecodeError):

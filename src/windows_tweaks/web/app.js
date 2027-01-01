@@ -1124,7 +1124,7 @@ var te = class extends w {
     try {
       this.loading = !0, this.error = "";
       let s = await window.pywebview.api.perform(e, t);
-      return this.status = s.message || "Operation complete.", s.restart_required ? (this.status = "Update installed. Restarting Windows Tweaks...", window.setTimeout(async () => {
+      return this.status = s.message || "Operation complete.", s.update_not_needed && (this.updateInfo = null), s.restart_required ? (this.status = "Update installed. Restarting Windows Tweaks...", window.setTimeout(async () => {
         try {
           await window.pywebview.api.restart();
         } catch (i) {
