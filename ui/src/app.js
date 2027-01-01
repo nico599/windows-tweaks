@@ -123,6 +123,8 @@ class WindowsTweaksApp extends LitElement {
     palette: { type: Object },
     status: { type: String },
     updateInfo: { type: Object },
+    updateChecking: { type: Boolean },
+    updateInstalling: { type: Boolean },
     setupStep: { type: Number },
     setupReview: { type: Object },
     settingsOpen: { type: Boolean },
@@ -130,6 +132,7 @@ class WindowsTweaksApp extends LitElement {
     accent: { type: String },
     appData: { type: Object },
     appDataLoading: { type: Boolean },
+    appVersion: { type: String },
   };
 
   static styles = css`
@@ -624,6 +627,8 @@ class WindowsTweaksApp extends LitElement {
     this.appData = null;
     this.appDataLoading = false;
     this.updateInfo = null;
+    this.updateChecking = false;
+    this.updateInstalling = false;
     this.palette = null;
     this.setupStep = 0;
     this.setupReview = null;
@@ -631,6 +636,7 @@ class WindowsTweaksApp extends LitElement {
     this.themeMode = localStorage.getItem("wt-theme") || "system";
     this.accent = localStorage.getItem("wt-accent") || "blue";
     this.systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    this.appVersion = "";
     this.systemThemeChanged = () => {
       if (this.themeMode === "system") this.applyAppearance();
     };
@@ -646,8 +652,14 @@ class WindowsTweaksApp extends LitElement {
     this.applyAppearance();
     this.systemTheme.addEventListener?.("change", this.systemThemeChanged);
     window.addEventListener("keydown", this.handleKey);
-    if (window.pywebview?.api) this.load(this.page);
-    else window.addEventListener("pywebviewready", () => this.load(this.page), { once: true });
+    const start = () => {
+      this.load(this.page);
+      window.pywebview.api.app_version()
+        .then((version) => { this.appVersion = version; })
+        .catch(() => {});
+    };
+    if (window.pywebview?.api) start();
+    else window.addEventListener("pywebviewready", start, { once: true });
     const check = () => {
       if (window.pywebview?.api) this.checkForUpdates();
       else window.addEventListener("pywebviewready", () => this.checkForUpdates(), { once: true });
@@ -722,6 +734,7 @@ class WindowsTweaksApp extends LitElement {
   }
 
   async perform(action, payload = {}) {
+    if (action === "update") this.updateInstalling = true;
     try {
       this.loading = true;
       this.error = "";
@@ -729,13 +742,13 @@ class WindowsTweaksApp extends LitElement {
       this.status = result.message || "Operation complete.";
       if (result.update_not_needed) this.updateInfo = null;
       if (result.restart_required) {
-        this.status = "Update installed. Restarting Windows Tweaks...";
+        this.status = "Update is running in the background. The GUI will close and restart shortly.";
         window.setTimeout(async () => {
           try {
             await window.pywebview.api.restart();
           } catch (error) {
-            this.error = String(error);
-            this.status = "The update installed, but automatic restart failed.";
+            this.error = "";
+            this.status = "Update completed, but the automatic restart could not be started. Reopen Windows Tweaks manually.";
           }
         }, 600);
         return result;
@@ -743,24 +756,34 @@ class WindowsTweaksApp extends LitElement {
       await this.load(this.page);
       return result;
     } catch (error) {
-      this.error = String(error);
-      this.status = "Operation failed.";
+      if (action === "update") {
+        this.error = "";
+        this.status = "Update could not start automatically. Your current installation was left unchanged.";
+      } else {
+        this.error = String(error);
+        this.status = "Operation failed.";
+      }
       return null;
     } finally {
       this.loading = false;
+      if (action === "update") this.updateInstalling = false;
     }
   }
 
   async checkForUpdates(force = false) {
+    if (this.updateChecking || this.updateInstalling) return;
+    this.updateChecking = true;
     if (!force) {
       try {
         const helperResult = await window.pywebview.api.update_result();
         if (helperResult) {
-          this.error = helperResult.error || "";
-          this.status = helperResult.message || "Update completed.";
+          this.error = "";
+          this.status = helperResult.error
+            ? "Update did not finish. Your current installation is still available; try again later."
+            : helperResult.message || "Update completed.";
         }
       } catch (error) {
-        this.error = String(error);
+        this.error = "";
       }
     }
     try {
@@ -776,18 +799,20 @@ class WindowsTweaksApp extends LitElement {
         const remote = (result?.remote_commit || "").slice(0, 8);
         this.status = {
           behind: `Update available on ${result?.branch}: ${local} -> ${remote}. Checkout: ${checkout}`,
-          equal: `Up to date on ${result?.branch} at ${local}. Checkout: ${checkout}`,
-          ahead: `Local ${result?.branch} is ahead by ${result?.ahead_by || 0} commit(s); no remote update is needed. Your local commit ${local} is newer than remote ${remote}. Checkout: ${checkout}`,
-          diverged: `Both sides changed on ${result?.branch}: ${result?.ahead_by || 0} local-only commit(s) and ${result?.behind_by || 0} remote-only commit(s). The updater will not merge automatically. Compare with 'git log dev..origin/dev' and 'git log origin/dev..dev'. Checkout: ${checkout}`,
-          equivalent: `Git history differs, but the local and remote file trees are identical on ${result?.branch}. No update is needed. Checkout: ${checkout}`,
+          equal: "Windows Tweaks is up to date.",
+          ahead: "This installation already contains local changes; no remote update is needed.",
+          diverged: "This checkout cannot update automatically. Your current installation was left unchanged.",
+          equivalent: "Windows Tweaks is up to date.",
         }[relationship] || `Unable to determine update status for ${checkout}.`;
       }
     } catch (error) {
       this.updateInfo = null;
       if (force) {
-        this.error = String(error);
-        this.status = "Update check failed.";
+        this.error = "";
+        this.status = "Update check is temporarily unavailable. Try again later.";
       }
+    } finally {
+      this.updateChecking = false;
     }
   }
 
@@ -1461,7 +1486,10 @@ class WindowsTweaksApp extends LitElement {
       <div class="shell">
         <aside>
           <img class="brand-icon" src="./brand-icon.png" alt="">
-          <div class="brand">Windows Tweaks</div><div class="preview">DESKTOP PREVIEW</div>
+          <div class="brand">Windows Tweaks</div>
+          <div class="preview">
+            DESKTOP PREVIEW${this.appVersion ? ` · v${this.appVersion}` : ""}
+          </div>
           ${this.renderNavigation()}
           <div class="github-footer">
             <button type="button" aria-label="Open Windows Tweaks on GitHub"

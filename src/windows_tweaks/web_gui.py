@@ -12,6 +12,7 @@ from typing import Any
 
 from . import update as updater
 from .service import PREFERENCES, TweaksService
+from .version import current_version
 from .windows import relaunch_gui_as_admin, require_admin
 
 _ACTIVE_WINDOW: Any = None
@@ -79,6 +80,9 @@ class WebApi:
                 "window": "pywebview",
             }
         raise ValueError(f"Unknown page: {page}")
+
+    def app_version(self) -> str:
+        return current_version()
 
     def update_notice(self) -> dict | None:
         return updater.update_notice()

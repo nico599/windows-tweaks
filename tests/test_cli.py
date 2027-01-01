@@ -174,7 +174,7 @@ def test_update_failure_shows_diagnostics_only_when_requested(monkeypatch):
 
 def test_banner_and_version_show_environment_without_contaminating_json(config, registry, tmp_path, monkeypatch):
     monkeypatch.setenv("WT_ENV", "testing")
-    monkeypatch.setattr(cli, "distribution_version", lambda name: "5.1.2")
+    monkeypatch.setattr(cli, "current_version", lambda: "5.1.2")
     service = TweaksService(config, tmp_path / "state", registry=registry)
     service.save_preferences(service.profile())
     monkeypatch.setattr(cli, "TweaksService", lambda path=None: service)

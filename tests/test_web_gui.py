@@ -179,6 +179,12 @@ def test_web_api_reports_update_notices(service, monkeypatch):
     assert WebApi(service).update_notice() == notice
 
 
+def test_web_api_reports_package_version(service, monkeypatch):
+    monkeypatch.setattr("windows_tweaks.web_gui.current_version", lambda: "0.3.0")
+
+    assert WebApi(service).app_version() == "0.3.0"
+
+
 def test_web_api_applies_update_and_restarts(service, monkeypatch):
     expected = {
         "branch": "dev",
