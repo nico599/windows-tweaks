@@ -35,6 +35,11 @@ function icon(name) {
     services: svg`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
     startup: svg`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
     cleanup: svg`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
+    files: svg`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
+    windows: svg`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
+    trash: svg`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
+    sync: svg`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
+    crash: svg`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
     backup: svg`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
     audit: svg`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
     about: svg`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
@@ -75,19 +80,26 @@ class WindowsTweaksApp extends LitElement {
     }
     * { box-sizing: border-box; }
     button, input, select { font: inherit; }
-    .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+    .shell {
+      display: grid; grid-template-columns: 248px minmax(0, 1fr);
+      height: 100vh; overflow: hidden;
+    }
     aside {
       display: flex; flex-direction: column; padding: 22px 20px 18px;
       background: rgba(255, 255, 255, .96); border-right: 1px solid #e4e8ee;
+      overflow-y: auto;
     }
     .brand-icon {
-      display: block; width: 62px; height: 62px; object-fit: contain;
-      margin: 0 10px 8px;
+      display: block; width: 74px; height: 74px; object-fit: contain;
+      margin: 0 auto 8px;
       filter: drop-shadow(0 3px 5px rgba(3, 60, 125, .12));
     }
-    .brand { font-size: 15px; font-weight: 750; margin: 0 10px 6px; }
+    .brand {
+      font-size: 15px; font-weight: 750; margin: 0 10px 6px;
+      text-align: center;
+    }
     .preview {
-      align-self: flex-start; margin: 0 10px 18px; padding: 5px 9px;
+      align-self: center; margin: 0 10px 18px; padding: 5px 9px;
       color: var(--primary); background: var(--primary-soft); border-radius: 6px;
       font-size: 11px; font-weight: 700; letter-spacing: .05em;
     }
@@ -105,7 +117,10 @@ class WindowsTweaksApp extends LitElement {
     }
     nav button.active { color: var(--primary); background: var(--primary-soft); }
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-    main { min-width: 0; padding: 32px 32px 24px; display: flex; flex-direction: column; }
+    main {
+      min-width: 0; min-height: 0; height: 100vh; overflow: hidden;
+      padding: 32px 32px 24px; display: flex; flex-direction: column;
+    }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
     h1 { margin: 0; font-size: 28px; letter-spacing: -.025em; }
     .description, .lede { color: var(--muted); line-height: 1.55; }
@@ -166,11 +181,39 @@ class WindowsTweaksApp extends LitElement {
     .card p { margin: 0; color: var(--muted); line-height: 1.5; }
     .card button { margin-top: 16px; }
     .cleanup-card { padding: 15px; display: flex; flex-direction: column; min-height: 190px; }
+    .cleanup-card {
+      position: relative; height: 190px; min-height: 190px; overflow: visible;
+    }
     .cleanup-card.unavailable { background: var(--surface-soft); color: var(--muted); box-shadow: none; }
-    .cleanup-card .icon { width: 24px; height: 24px; color: var(--primary); margin-bottom: 9px; }
+    .cleanup-card .icon { width: 28px; height: 28px; color: var(--primary); margin-bottom: 9px; }
+    .cleanup-card .icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .cleanup-card.unavailable .icon { color: var(--muted); }
     .cleanup-card .details { margin-top: 9px; color: var(--muted); font-size: 12px; }
+    .cleanup-card h3 { min-height: 36px; line-height: 1.3; }
     .cleanup-card button { margin-top: auto; align-self: flex-end; }
+    .cleanup-info {
+      position: absolute; top: 13px; right: 13px; width: 20px; height: 20px;
+      display: grid; place-items: center; border-radius: 50%; border: 1px solid #cfd7e3;
+      color: var(--muted); background: var(--surface); font-size: 11px; font-weight: 700;
+      cursor: help;
+    }
+    .cleanup-info .tooltip {
+      position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 4;
+      width: 210px; padding: 9px 10px; border-radius: 8px;
+      color: #fff; background: #243247; box-shadow: 0 8px 22px rgba(24, 34, 48, .2);
+      font-size: 11px; font-weight: 450; line-height: 1.45;
+      opacity: 0; transform: translateY(4px); pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
+    }
+    .cleanup-info:hover .tooltip, .cleanup-info:focus-visible .tooltip {
+      opacity: 1; transform: translateY(0);
+    }
+    .service-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .service-controls input, .service-controls select {
+      min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px;
+      padding: 7px 10px; color: var(--text); background: var(--surface);
+    }
+    .service-controls input { min-width: 260px; }
     table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
     td { padding: 10px 12px; border-top: 1px solid #edf0f4; vertical-align: top; font-size: 13px; }
@@ -217,6 +260,8 @@ class WindowsTweaksApp extends LitElement {
     this.status = "";
     this.selected = new Set();
     this.bulkOption = "";
+    this.serviceQuery = "";
+    this.serviceState = "";
     this.palette = null;
     this.handleKey = (event) => {
       if (!this.palette) return;
@@ -246,6 +291,15 @@ class WindowsTweaksApp extends LitElement {
     this.bulkOption = "";
     try {
       this.data = await window.pywebview.api.load_page(page);
+      if (page === "Registry") {
+        this.selected = new Set(
+          (this.data.results || []).flatMap((item) =>
+            item.selected_for_apply
+              ? (item.values || []).map((value) => `${item.id}\u0000${value.name}`)
+              : [],
+          ),
+        );
+      }
       this.status = `Loaded ${page}.`;
     } catch (error) {
       this.error = String(error);
@@ -272,7 +326,7 @@ class WindowsTweaksApp extends LitElement {
     }
   }
 
-  openPalette(title, text, action, payload) {
+  openPalette(title, text, action = null, payload = {}) {
     this.palette = { title, text, action, payload };
   }
 
@@ -284,6 +338,7 @@ class WindowsTweaksApp extends LitElement {
     if (!this.palette) return;
     const { action, payload } = this.palette;
     this.palette = null;
+    if (!action) return;
     await this.perform(action, payload);
   }
 
@@ -339,7 +394,6 @@ class WindowsTweaksApp extends LitElement {
 
   renderRegistry() {
     const results = this.data?.results || [];
-    const applicableResults = results.filter((item) => item.selected_for_apply);
     const rows = results.flatMap((item) =>
       (item.values || []).map((value) => ({
         key: `${item.id}\u0000${value.name}`,
@@ -357,11 +411,25 @@ class WindowsTweaksApp extends LitElement {
           ),
         )
       : [];
-    const toggleRow = (key) => {
-      if (this.selected.has(key)) this.selected.delete(key);
-      else this.selected.add(key);
-      this.selected = new Set(this.selected);
+    const selectedIds = [...new Set(selectedRows.map((row) => row.item.id))];
+    const setIncluded = (item, selected) => {
+      const next = new Set(this.selected);
+      for (const row of rows) {
+        if (row.item.id !== item.id) continue;
+        if (selected) next.add(row.key);
+        else next.delete(row.key);
+      }
+      this.selected = next;
       this.bulkOption = "";
+      this.perform("registry_selection", { ids: [item.id], selected });
+    };
+    const setAllIncluded = (selected) => {
+      this.selected = selected ? new Set(rows.map((row) => row.key)) : new Set();
+      this.bulkOption = "";
+      this.perform("registry_selection", {
+        ids: [...new Set(rows.map((row) => row.item.id))],
+        selected,
+      });
     };
     const setRowValue = (row, value) => {
       this.perform("set_registry_values", {
@@ -375,16 +443,8 @@ class WindowsTweaksApp extends LitElement {
     return html`
       <div class="toolbar">
         <button class="action" @click=${() => this.load("Registry")}>Refresh</button>
-        <button class="action" ?disabled=${!selectedRows.length} @click=${() => this.perform(
-          "registry_selection",
-          { ids: [...new Set(selectedRows.map((row) => row.item.id))], selected: true },
-        )}>Include selected</button>
-        <button class="action" ?disabled=${!selectedRows.length} @click=${() => this.perform(
-          "registry_selection",
-          { ids: [...new Set(selectedRows.map((row) => row.item.id))], selected: false },
-        )}>Exclude selected</button>
         ${selectedRows.length ? html`
-          <span class="muted">${selectedRows.length} selected</span>
+          <span class="muted">${selectedIds.length} tweak${selectedIds.length === 1 ? "" : "s"} selected</span>
           <select ?disabled=${!commonOptions.length}
             @change=${(event) => { this.bulkOption = event.target.value; this.requestUpdate(); }}>
             <option value="">Choose common option</option>
@@ -404,28 +464,28 @@ class WindowsTweaksApp extends LitElement {
           )}>Apply option</button>
         ` : ""}
         <span class="spacer"></span>
-        <button class="action primary" ?disabled=${!applicableResults.length} @click=${() => this.openPalette(
-          "Apply registry selection",
-          applicableResults.map((item) => `${item.id}: ${item.status}`).join("\n"),
+        <button class="action primary" ?disabled=${!selectedIds.length} @click=${() => this.openPalette(
+          "Apply selected registry changes",
+          results
+            .filter((item) => selectedIds.includes(item.id))
+            .map((item) => `${item.id}: ${item.status}`)
+            .join("\n"),
           "apply_registry",
-          { ids: applicableResults.map((item) => item.id) },
-        )}>Preview and apply</button>
+          { ids: selectedIds },
+        )}>Review selected</button>
       </div>
       <table><thead><tr>
         <th><input type="checkbox"
           .checked=${rows.length > 0 && this.selected.size === rows.length}
-          @change=${(event) => {
-            this.selected = event.target.checked
-              ? new Set(rows.map((row) => row.key))
-              : new Set();
-            this.bulkOption = "";
-          }}></th>
+          aria-label="Apply all registry tweaks"
+          @change=${(event) => setAllIncluded(event.target.checked)}> Apply</th>
         <th>Tweak</th><th>Value</th><th>Current</th><th>Configured</th><th>Option</th><th>Status</th>
       </tr></thead>
         <tbody>${rows.map((row) => html`
           <tr class=${this.selected.has(row.key) ? "selected" : ""}>
             <td><input type="checkbox" .checked=${this.selected.has(row.key)}
-              @change=${() => toggleRow(row.key)}></td>
+              aria-label=${`Include ${row.item.id} in apply plan`}
+              @change=${(event) => setIncluded(row.item, event.target.checked)}></td>
             <td>${row.item.description || row.item.id}</td><td>${row.value.name || "(Default)"}</td>
             <td>${JSON.stringify(row.value.current)}</td><td>${JSON.stringify(row.value.desired)}</td>
             <td>${row.value.options?.length ? html`
@@ -458,11 +518,44 @@ class WindowsTweaksApp extends LitElement {
   }
 
   renderServices() {
-    return html`<table><thead><tr><th>Service</th><th>Description</th><th>Startup</th><th>State</th><th>Dependencies</th></tr></thead>
-      <tbody>${(this.data?.items || []).map((item) => html`
+    const items = this.data?.items || [];
+    const query = this.serviceQuery.trim().toLowerCase();
+    const visible = items.filter((item) => {
+      const text = `${item.display_name || ""} ${item.name || ""} ${item.description || ""}`.toLowerCase();
+      return (!query || text.includes(query))
+        && (!this.serviceState || item.state?.toLowerCase() === this.serviceState);
+    });
+    return html`
+      <div class="service-controls">
+        <input type="search" placeholder="Search services" value=${this.serviceQuery}
+          @input=${(event) => { this.serviceQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.serviceState = event.target.value; this.requestUpdate(); }}>
+          <option value="">All states</option>
+          <option value="running">Running</option>
+          <option value="stopped">Stopped</option>
+        </select>
+        <span class="muted">${visible.length} of ${items.length} services</span>
+        <span class="spacer"></span>
+        <button class="action" @click=${() => this.load("Services")}>Refresh</button>
+      </div>
+      <table><thead><tr><th>Service</th><th>Description</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
+      <tbody>${visible.map((item) => html`
         <tr><td>${item.display_name || item.name}</td><td>${item.description || "No description reported."}</td>
           <td>${item.start_mode}</td><td>${item.state}${item.delayed_auto ? " · delayed auto" : ""}</td>
-          <td>${(item.dependencies || []).join(", ") || "None"}</td></tr>
+          <td>${(item.dependencies || []).join(", ") || "None"}</td>
+          <td><button class="action" @click=${() => this.openPalette(
+            item.display_name || item.name,
+            [
+              `Name: ${item.name}`,
+              `Type: ${item.service_type || "Unknown"}`,
+              `State: ${item.state}`,
+              `Startup: ${item.start_mode}${item.delayed_auto ? " · delayed auto" : ""}`,
+              `Dependencies: ${(item.dependencies || []).join(", ") || "None"}`,
+              `Compatibility: ${item.compatibility?.reason || "No compatibility notes."}`,
+              "",
+              item.description || "No description reported.",
+            ].join("\n"),
+          )}>Details</button></td></tr>
       `)}</tbody></table>`;
   }
 
@@ -497,8 +590,21 @@ class WindowsTweaksApp extends LitElement {
       </div>
       <div class="cleanup-grid">${items.map((item) => html`
         <article class="card cleanup-card ${item.supported ? "" : "unavailable"}">
-          <div class="icon">${icon(item.id === "recycle-bin" ? "cleanup" : item.id === "delivery-optimization" ? "services" : "cleanup")}</div>
-          <h3>${item.name}</h3><p>${item.description}</p>
+          <span class="cleanup-info" tabindex="0" aria-label=${item.description}>i
+            <span class="tooltip">${item.description}</span>
+          </span>
+          <div class="icon">${icon(
+            item.id === "recycle-bin"
+              ? "trash"
+              : item.id === "delivery-optimization"
+                ? "sync"
+                : item.id === "old-windows-temp"
+                  ? "windows"
+                  : item.id === "old-crash-dumps"
+                    ? "crash"
+                    : "files",
+          )}</div>
+          <h3>${item.name}</h3>
           <div class="details">${item.item_count == null ? "Size reported during cleanup" : `${item.item_count} items`}
             ${item.size_bytes == null ? "" : ` · ${Math.round(item.size_bytes / 1048576)} MB`}</div>
           <button class="action primary" ?disabled=${!item.supported} @click=${() => run([item])}>Run</button>
@@ -558,8 +664,12 @@ class WindowsTweaksApp extends LitElement {
           <header><h2>${this.palette.title}</h2><kbd>Esc cancel</kbd></header>
           <div class="palette-content">${this.palette.text}</div>
           <div class="actions">
-            <button class="action" @click=${() => this.cancelPalette()}>Cancel</button>
-            <button class="action primary" @click=${() => this.confirmPalette()}>Confirm</button>
+            ${this.palette.action ? html`
+              <button class="action" @click=${() => this.cancelPalette()}>Cancel</button>
+              <button class="action primary" @click=${() => this.confirmPalette()}>Confirm</button>
+            ` : html`
+              <button class="action primary" @click=${() => this.cancelPalette()}>Close</button>
+            `}
           </div>
         </div>
       </div>` : ""}
