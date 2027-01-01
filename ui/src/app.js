@@ -613,11 +613,14 @@ class WindowsTweaksApp extends LitElement {
     this.bulkOption = "";
     this.serviceQuery = "";
     this.serviceState = "";
+    this.serviceSearchField = "name";
     this.selectedServiceName = "";
     this.registryQuery = "";
     this.registryStatus = "";
+    this.registrySearchField = "name";
     this.appQuery = "";
     this.appCategory = "";
+    this.appSearchField = "name";
     this.appData = null;
     this.appDataLoading = false;
     this.updateInfo = null;
@@ -698,7 +701,10 @@ class WindowsTweaksApp extends LitElement {
     if (page === "Apps") {
       this.appQuery = "";
       this.appCategory = "";
+      this.appSearchField = "name";
     }
+    if (page === "Registry") this.registrySearchField = "name";
+    if (page === "Services") this.serviceSearchField = "name";
     if (page === "Cleanup") this.appData = null;
     if (page === "Setup") {
       this.setupStep = 0;
@@ -914,7 +920,15 @@ class WindowsTweaksApp extends LitElement {
     );
     const query = this.registryQuery.trim().toLowerCase();
     const visibleRows = rows.filter((row) => {
-      const text = `${row.item.description || ""} ${row.item.id} ${row.value.name || ""}`.toLowerCase();
+      const fields = {
+        name: `${row.item.description || ""} ${row.item.id}`,
+        description: row.item.description || "",
+        id: row.item.id || "",
+        value: row.value.name || "",
+        path: `${row.item.hive || ""} ${row.item.subkey || ""}`,
+        all: `${row.item.description || ""} ${row.item.id || ""} ${row.value.name || ""} ${row.item.hive || ""} ${row.item.subkey || ""}`,
+      };
+      const text = fields[this.registrySearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.registryStatus || row.value.status === this.registryStatus);
     });
@@ -981,6 +995,14 @@ class WindowsTweaksApp extends LitElement {
           @input=${(event) => { this.registryQuery = event.target.value; this.requestUpdate(); }}
           style="min-width: 220px; min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px; padding: 7px 10px;"
         >
+        <select @change=${(event) => { this.registrySearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.registrySearchField === "name"}>Name</option>
+          <option value="description" ?selected=${this.registrySearchField === "description"}>Description</option>
+          <option value="id" ?selected=${this.registrySearchField === "id"}>Tweak ID</option>
+          <option value="value" ?selected=${this.registrySearchField === "value"}>Value name</option>
+          <option value="path" ?selected=${this.registrySearchField === "path"}>Registry path</option>
+          <option value="all" ?selected=${this.registrySearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.registryStatus = event.target.value; this.requestUpdate(); }}>
           <option value="">All states</option>
           <option value="differs">Differs</option>
@@ -1040,7 +1062,28 @@ class WindowsTweaksApp extends LitElement {
     const apps = this.data?.packages || [];
     const query = this.appQuery.trim().toLowerCase();
     const visible = apps.filter((app) => {
-      const text = `${app.manifest_display_name || ""} ${app.name || ""} ${app.manifest_description || ""} ${app.description || ""}`.toLowerCase();
+      const fields = {
+        name: app.manifest_display_name || app.name || "",
+        package: app.name || "",
+        description: app.manifest_description || app.description || "",
+        publisher: app.manifest_publisher_display_name || app.publisher || "",
+        identity: app.package_full_name || app.family || "",
+        all: [
+          app.manifest_display_name,
+          app.name,
+          app.manifest_description,
+          app.description,
+          app.manifest_publisher_display_name,
+          app.publisher,
+          app.package_full_name,
+          app.family,
+          app.version,
+          ...(app.capabilities || []),
+          ...(app.extensions || []),
+          ...(app.dependencies || []).map((item) => item.name),
+        ].filter(Boolean).join(" "),
+      };
+      const text = fields[this.appSearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.appCategory || app.classification === this.appCategory);
     });
@@ -1048,6 +1091,14 @@ class WindowsTweaksApp extends LitElement {
       <div class="list-controls">
         <input type="search" placeholder="Search apps" value=${this.appQuery}
           @input=${(event) => { this.appQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.appSearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.appSearchField === "name"}>Display name</option>
+          <option value="package" ?selected=${this.appSearchField === "package"}>Package name</option>
+          <option value="description" ?selected=${this.appSearchField === "description"}>Description</option>
+          <option value="publisher" ?selected=${this.appSearchField === "publisher"}>Publisher</option>
+          <option value="identity" ?selected=${this.appSearchField === "identity"}>Package identity</option>
+          <option value="all" ?selected=${this.appSearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.appCategory = event.target.value; this.requestUpdate(); }}>
           <option value="">All categories</option>
           <option value="recommended">Recommended</option>
@@ -1104,7 +1155,19 @@ class WindowsTweaksApp extends LitElement {
     const items = this.data?.items || [];
     const query = this.serviceQuery.trim().toLowerCase();
     const visible = items.filter((item) => {
-      const text = `${item.display_name || ""} ${item.name || ""} ${item.description || ""}`.toLowerCase();
+      const fields = {
+        name: item.display_name || item.name || "",
+        service: item.name || "",
+        description: item.description || "",
+        dependencies: (item.dependencies || []).join(" "),
+        all: [
+          item.display_name,
+          item.name,
+          item.description,
+          ...(item.dependencies || []),
+        ].filter(Boolean).join(" "),
+      };
+      const text = fields[this.serviceSearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.serviceState || item.state?.toLowerCase() === this.serviceState);
     });
@@ -1113,6 +1176,13 @@ class WindowsTweaksApp extends LitElement {
       <div class="service-controls list-controls">
         <input type="search" placeholder="Search services" value=${this.serviceQuery}
           @input=${(event) => { this.serviceQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.serviceSearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.serviceSearchField === "name"}>Display name</option>
+          <option value="service" ?selected=${this.serviceSearchField === "service"}>Service name</option>
+          <option value="description" ?selected=${this.serviceSearchField === "description"}>Description</option>
+          <option value="dependencies" ?selected=${this.serviceSearchField === "dependencies"}>Dependencies</option>
+          <option value="all" ?selected=${this.serviceSearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.serviceState = event.target.value; this.requestUpdate(); }}>
           <option value="">All states</option>
           <option value="running">Running</option>
