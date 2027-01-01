@@ -185,6 +185,8 @@ class WindowsTweaksApp extends LitElement {
     .card h3 { margin: 0 0 7px; font-size: 15px; }
     .card p { margin: 0; color: var(--muted); line-height: 1.5; }
     .card button { margin-top: 16px; }
+    .row-actions { display: inline-flex; gap: 6px; }
+    .row-actions .action { min-width: 78px; padding-inline: 10px; }
     .cleanup-card { padding: 15px; display: flex; flex-direction: column; min-height: 190px; }
     .cleanup-card {
       position: relative; height: 190px; min-height: 190px; overflow: visible;
@@ -349,16 +351,12 @@ class WindowsTweaksApp extends LitElement {
   }
 
   async perform(action, payload = {}) {
-    const selected = new Set(this.selected);
-    const preserveSelection = action === "registry_selection"
-      || action === "set_registry_values";
     try {
       this.loading = true;
       this.error = "";
       const result = await window.pywebview.api.perform(action, payload);
       this.status = result.message || "Operation complete.";
       await this.load(this.page);
-      if (preserveSelection) this.selected = selected;
       return result;
     } catch (error) {
       this.error = String(error);
@@ -415,7 +413,11 @@ class WindowsTweaksApp extends LitElement {
       ["Setup", this.data?.setup_saved ? "Choices saved" : "Setup required", "Protect the features you use and choose optional app removals."],
       ["Registry", `${this.data?.selected_tweaks || 0} tweaks selected`, "Compare current values with configured changes."],
       ["Apps", `${this.data?.selected_apps || 0} apps selected`, "Keep, protect, or mark removable apps for review."],
+      ["Services", "Inspect service state", "Review startup modes, dependencies, and local service details."],
+      ["Startup", "Review startup entries", "Separate registry, shortcut, and scheduled-task startup sources."],
+      ["Cleanup", "Review cleanup categories", "Run only supported, explicitly reviewed cleanup operations."],
       ["Registry backups", `${this.data?.backups || 0} complete`, "Inspect recovery points and restore when needed."],
+      ["Audit log", "Review local history", "See which approved operations ran and what changed."],
     ];
     return html`<div class="overview-grid">${cards.map(([page, summary, text]) => html`
       <article class="card"><h3>${page}</h3><p class="muted">${summary}</p><p>${text}</p>
@@ -463,15 +465,6 @@ class WindowsTweaksApp extends LitElement {
       (row) => !(row.item.protected_by || []).length,
     );
     const selectedRows = rows.filter((row) => this.selected.has(row.key));
-    const commonOptions = selectedRows.length
-      ? (selectedRows[0].value.options || []).filter((option) =>
-          selectedRows.every((row) =>
-            (row.value.options || []).some(
-              (candidate) => JSON.stringify(candidate.value) === JSON.stringify(option.value),
-            ),
-          ),
-        )
-      : [];
     const selectedIds = [...new Set(selectedRows.map((row) => row.item.id))];
     const setIncluded = (item, selected) => {
       const next = new Set(this.selected);
@@ -482,7 +475,6 @@ class WindowsTweaksApp extends LitElement {
       }
       this.selected = next;
       this.bulkOption = "";
-      this.perform("registry_selection", { ids: [item.id], selected });
     };
     const setAllIncluded = (selected) => {
       const next = new Set(this.selected);
@@ -492,19 +484,23 @@ class WindowsTweaksApp extends LitElement {
       }
       this.selected = next;
       this.bulkOption = "";
-      this.perform("registry_selection", {
-        ids: [...new Set(selectableRows.map((row) => row.item.id))],
-        selected,
-      });
     };
-    const setRowValue = (row, value) => {
-      this.perform("set_registry_values", {
-        values: [{
-          tweak_id: row.item.id,
-          name: row.value.name,
-          value,
-        }],
-      });
+    const setRowValue = async (row, value) => {
+      row.value.desired = value;
+      this.requestUpdate();
+      try {
+        await window.pywebview.api.perform("set_registry_values", {
+          values: [{
+            tweak_id: row.item.id,
+            name: row.value.name,
+            value,
+          }],
+        });
+        this.status = `Saved option for ${row.item.id}.`;
+      } catch (error) {
+        this.error = String(error);
+        await this.load("Registry");
+      }
     };
     const stateIcon = (state) => {
       if (state === "already_set") {
@@ -535,26 +531,7 @@ class WindowsTweaksApp extends LitElement {
           <option value="pending">Pending</option>
           <option value="failed">Failed</option>
         </select>
-        ${selectedRows.length ? html`
-          <span class="muted">${selectedIds.length} tweak${selectedIds.length === 1 ? "" : "s"} selected</span>
-          <select ?disabled=${!commonOptions.length}
-            @change=${(event) => { this.bulkOption = event.target.value; this.requestUpdate(); }}>
-            <option value="">Choose common option</option>
-            ${commonOptions.map((option) => html`
-              <option value=${JSON.stringify(option.value)}>${option.label}</option>
-            `)}
-          </select>
-          <button class="action" ?disabled=${!this.bulkOption} @click=${() => this.perform(
-            "set_registry_values",
-            {
-              values: selectedRows.map((row) => ({
-                tweak_id: row.item.id,
-                name: row.value.name,
-                value: JSON.parse(this.bulkOption),
-              })),
-            },
-          )}>Apply option</button>
-        ` : ""}
+        <span class="muted">${selectedIds.length} tweak${selectedIds.length === 1 ? "" : "s"} selected</span>
         <span class="spacer"></span>
         <button class="action primary" ?disabled=${!selectedIds.length} @click=${() => this.openPalette(
           "Apply selected registry changes",
@@ -653,27 +630,29 @@ class WindowsTweaksApp extends LitElement {
           <td>${item.start_mode}</td><td>${item.state}${item.delayed_auto ? " · delayed auto" : ""}</td>
           <td>${(item.dependencies || []).join(", ") || "None"}</td>
           <td>
-            <button class="action" ?disabled=${protectedByPreference && running}
-              @click=${() => action(running ? "stop" : "start", running ? "Stop" : "Start")}>
-              ${running ? "Stop" : "Start"}
-            </button>
-            <button class="action" ?disabled=${protectedByPreference && !disabled}
-              @click=${() => action(disabled ? "enable" : "disable", disabled ? "Enable startup for" : "Disable")}>
-              ${disabled ? "Enable" : "Disable"}
-            </button>
-            <button class="action" @click=${() => this.openPalette(
-              item.display_name || item.name,
-              [
-                `Name: ${item.name}`,
-                `Type: ${item.service_type || "Unknown"}`,
-                `State: ${item.state}`,
-                `Startup: ${item.start_mode}${item.delayed_auto ? " · delayed auto" : ""}`,
-                `Dependencies: ${(item.dependencies || []).join(", ") || "None"}`,
-                `Compatibility: ${item.compatibility?.reason || "No compatibility notes."}`,
-                "",
-                item.description || "No description reported.",
-              ].join("\n"),
-            )}>Details</button>
+            <span class="row-actions">
+              <button class="action" ?disabled=${protectedByPreference && running}
+                @click=${() => action(running ? "stop" : "start", running ? "Stop" : "Start")}>
+                ${running ? "Stop" : "Start"}
+              </button>
+              <button class="action" ?disabled=${protectedByPreference && !disabled}
+                @click=${() => action(disabled ? "enable" : "disable", disabled ? "Enable startup for" : "Disable")}>
+                ${disabled ? "Enable" : "Disable"}
+              </button>
+              <button class="action" @click=${() => this.openPalette(
+                item.display_name || item.name,
+                [
+                  `Name: ${item.name}`,
+                  `Type: ${item.service_type || "Unknown"}`,
+                  `State: ${item.state}`,
+                  `Startup: ${item.start_mode}${item.delayed_auto ? " · delayed auto" : ""}`,
+                  `Dependencies: ${(item.dependencies || []).join(", ") || "None"}`,
+                  `Compatibility: ${item.compatibility?.reason || "No compatibility notes."}`,
+                  "",
+                  item.description || "No description reported.",
+                ].join("\n"),
+              )}>Details</button>
+            </span>
           </td></tr>`;
       })}</tbody></table>`;
   }
@@ -696,7 +675,12 @@ class WindowsTweaksApp extends LitElement {
                 `${item.command || ""}\nSource: ${item.source}`,
                 "startup",
                 { id: item.id, enabled: !item.enabled },
-              )}>${item.enabled ? "Disable" : "Enable"}</button>` : html`<span class="chip">Read only</span>`}</td></tr>
+              )}>${item.enabled ? "Disable" : "Enable"}</button>` : html`
+                <span class="chip" tabindex="0"
+                  title="Startup-folder shortcuts are shown for inspection. This release cannot safely toggle the shortcut provider without moving or deleting the shortcut file.">
+                  Read only
+                </span>
+              `}</td></tr>
           `)}</tbody>
         </table>
       </section>
