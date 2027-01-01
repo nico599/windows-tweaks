@@ -57,7 +57,7 @@ class WebApi:
         if page == "Apps":
             return self.service.query(
                 all_appx=True,
-                include_appx_manifest=True,
+                include_appx_manifest=False,
             )["appx"]
         if page == "Services":
             return self.service.list_services()
@@ -91,13 +91,25 @@ class WebApi:
         if page == "Services":
             path = self.service.state_dir / "services-inventory.json"
             path.unlink(missing_ok=True)
-            return self.service.list_services()
+            return self.service.list_services(refresh=True)
         if page == "Apps":
             return self.service.query(
                 all_appx=True,
                 include_appx_manifest=True,
                 refresh_appx=True,
             )["appx"]
+        if page == "Startup":
+            self.service.invalidate_inventory_cache("startup-inventory.json")
+            return self.service.list_startup()
+        if page == "Cleanup":
+            self.service.invalidate_inventory_cache(
+                "cleanup-inventory-7.json",
+                "appdata-inventory-30.json",
+            )
+            return self.service.list_cleanup()
+        if page == "Power & sleep":
+            self.service.invalidate_inventory_cache("power-inventory.json")
+            return self.service.list_power_settings()
         return self.load_page(page)
 
     def app_version(self) -> str:
@@ -135,12 +147,40 @@ class WebApi:
     def analyze_app_data(self) -> dict:
         return self.service.analyze_app_data()
 
+    def app_details(self, names: list[str]) -> dict:
+        return self.service.list_appx_details(names)
+
+    def app_live(self, name: str) -> dict:
+        return self.service.inspect_appx_live(name)
+
+    def app_live_histories(self, names: list[str], days: int = 7) -> dict:
+        return self.service.list_app_live_history(names, days)
+
+    def app_firewall(self, name: str) -> dict:
+        return self.service.list_app_firewall(name)
+
+    def service_live(self, name: str) -> dict:
+        return self.service.inspect_service_live(name)
+
+    def set_app_firewall(self, name: str, blocked: bool) -> dict:
+        return self.service.set_app_firewall(name, blocked)
+
     def open_repository(self, stargazers: bool = False) -> bool:
         path = "/stargazers" if stargazers else ""
         return webbrowser.open(f"https://github.com/nico599/windows-tweaks{path}")
 
     def perform(self, action: str, payload: dict[str, Any] | None = None) -> dict:
         data = payload or {}
+        if action == "app_firewall":
+            name = data.get("name")
+            blocked = data.get("blocked")
+            if not isinstance(name, str) or not isinstance(blocked, bool):
+                raise ValueError("Invalid application firewall change")
+            result = self.set_app_firewall(name, blocked)
+            return {
+                **result,
+                "message": f"{'Blocked' if blocked else 'Allowed'} outbound network access for {name}.",
+            }
         if action == "update":
             expected = data.get("expected")
             if not isinstance(expected, dict) or not isinstance(expected.get("branch"), str):

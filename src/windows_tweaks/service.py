@@ -1,4 +1,4 @@
-"""The operations shared by the CLI and future GUI."""
+"""Operations shared by the CLI and desktop interfaces."""
 
 from __future__ import annotations
 
@@ -329,6 +329,20 @@ class TweaksService:
             raise ValueError("WT_SERVICES_CACHE_TTL must be an integer") from exc
         if self.services_cache_ttl < 0:
             raise ValueError("WT_SERVICES_CACHE_TTL must be non-negative")
+        cache_settings = {
+            "startup_cache_ttl": ("WT_STARTUP_CACHE_TTL", 30),
+            "cleanup_cache_ttl": ("WT_CLEANUP_CACHE_TTL", 300),
+            "appdata_cache_ttl": ("WT_APPDATA_CACHE_TTL", 600),
+            "power_cache_ttl": ("WT_POWER_CACHE_TTL", 15),
+        }
+        for attribute, (environment, default) in cache_settings.items():
+            try:
+                value = int(os.environ.get(environment, str(default)))
+            except ValueError as exc:
+                raise ValueError(f"{environment} must be an integer") from exc
+            if value < 0:
+                raise ValueError(f"{environment} must be non-negative")
+            setattr(self, attribute, value)
 
     @property
     def registry(self) -> Registry:
@@ -528,6 +542,68 @@ class TweaksService:
             if key in choices:
                 result[key] = value
         return result
+
+    def _read_inventory_cache(self, name: str, ttl: int) -> dict | None:
+        if ttl <= 0:
+            return None
+        path = self.state_dir / name
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            checked_at = datetime.fromisoformat(payload["checked_at"])
+            if (
+                datetime.now(timezone.utc).timestamp() - checked_at.timestamp()
+                <= ttl
+                and isinstance(payload.get("inventory"), dict)
+            ):
+                return {
+                    "inventory": payload["inventory"],
+                    "metadata": {
+                        "cached": True,
+                        "checked_at": payload["checked_at"],
+                        "ttl_seconds": ttl,
+                    },
+                }
+        except FileNotFoundError:
+            pass
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+            path.unlink(missing_ok=True)
+        return None
+
+    def _write_inventory_cache(
+        self,
+        name: str,
+        inventory: dict,
+        ttl: int,
+    ) -> dict:
+        checked_at = datetime.now(timezone.utc).isoformat()
+        metadata = {
+            "cached": False,
+            "checked_at": checked_at,
+            "ttl_seconds": ttl,
+        }
+        if ttl <= 0:
+            return metadata
+        path = self.state_dir / name
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(
+                    {"checked_at": checked_at, "inventory": inventory},
+                    stream,
+                    indent=2,
+                    ensure_ascii=False,
+                )
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return metadata
+
+    def invalidate_inventory_cache(self, *names: str) -> None:
+        for name in names:
+            (self.state_dir / name).unlink(missing_ok=True)
 
     def _check_tweak_preferences(self, tweaks: list[dict], preferences: dict[str, bool]) -> None:
         for tweak in tweaks:
@@ -1408,8 +1484,30 @@ class TweaksService:
         user_safe = {name.casefold() for name in choices.get("appx_safe_to_remove_names", [])} if choices else set()
         results = []
         packages = self._appx_inventory(include_manifest, refresh=refresh)
+        inventory_cache = getattr(self, "_last_appx_cache_status", {
+            "cached": False,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "ttl_seconds": self.appx_cache_ttl,
+        })
+        observations = self._app_observations()
+        now = datetime.now(timezone.utc).isoformat()
         for package in packages:
             name = package["name"]
+            previous = observations.get(name.casefold())
+            package = {
+                **package,
+                "is_new": previous is None or (
+                    datetime.now(timezone.utc).timestamp()
+                    - datetime.fromisoformat(previous["first_seen_at"]).timestamp()
+                    <= 24 * 60 * 60
+                ),
+                "first_seen_at": previous.get("first_seen_at") if previous else now,
+            }
+            observations[name.casefold()] = {
+                "name": name,
+                "first_seen_at": package["first_seen_at"],
+                "last_seen_at": now,
+            }
             system = any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)
             user = _user_protected_app(name, prefs)
             protected = name.casefold() in user_protected
@@ -1438,7 +1536,137 @@ class TweaksService:
                                     *(["user"] if name.casefold() in user_safe else []),
                                 ] if classification == "recommended" else []),
                                 "selected_for_removal": name.casefold() in selected})
-        return {"packages_found": len(results), "packages": results}
+        self._save_app_observations(observations)
+        return {
+            "packages_found": len(results),
+            "packages": results,
+            "inventory_cache": inventory_cache,
+        }
+
+    def _app_observations_path(self) -> Path:
+        return self.state_dir / "app-observations.json"
+
+    def _app_observations(self) -> dict:
+        try:
+            data = json.loads(
+                self._app_observations_path().read_text(encoding="utf-8")
+            )
+        except FileNotFoundError:
+            return {}
+        except (OSError, json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(f"Invalid AppX observation cache: {exc}") from exc
+        return data if isinstance(data, dict) else {}
+
+    def _save_app_observations(self, observations: dict) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        path = self._app_observations_path()
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(observations, stream, indent=2, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def list_appx_details(self, names: list[str]) -> dict:
+        if not isinstance(names, list) or not all(
+            isinstance(name, str) and name for name in names
+        ):
+            raise ValueError("AppX detail names must be a list of strings")
+        by_name = {item["name"].casefold(): item for item in
+                   self.appx.list(include_manifest=True, names=names)}
+        return {
+            "packages": [
+                by_name[name.casefold()]
+                for name in names
+                if name.casefold() in by_name
+            ]
+        }
+
+    def inspect_appx_live(self, name: str) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact AppX package name")
+        sample = self.appx.live_details(name)
+        self._save_app_live_sample(name, sample)
+        return sample
+
+    def list_app_firewall(self, name: str) -> dict:
+        return self.appx.firewall(name)
+
+    def set_app_firewall(self, name: str, blocked: bool) -> dict:
+        result = self.appx.firewall(name, blocked=blocked)
+        self._audit(
+            "appx_firewall_changed",
+            "complete",
+            changes=result,
+        )
+        return result
+
+    def _app_live_history_path(self) -> Path:
+        return self.state_dir / "app-live-history.json"
+
+    def _save_app_live_sample(self, name: str, sample: dict) -> None:
+        history = {}
+        path = self._app_live_history_path()
+        try:
+            history = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            pass
+        except (OSError, json.JSONDecodeError, TypeError):
+            history = {}
+        samples = history.get(name, []) if isinstance(history, dict) else []
+        samples = [
+            item for item in samples
+            if isinstance(item, dict) and isinstance(item.get("sampled_at"), str)
+        ]
+        samples.append(sample)
+        cutoff = datetime.now(timezone.utc).timestamp() - 90 * 24 * 60 * 60
+        samples = [
+            item for item in samples
+            if datetime.fromisoformat(item["sampled_at"]).timestamp() >= cutoff
+        ][-1000:]
+        history[name] = samples
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(history, stream, indent=2, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def list_app_live_history(
+        self,
+        names: list[str],
+        days: int = 7,
+    ) -> dict:
+        if (
+            not isinstance(names, list)
+            or not all(isinstance(name, str) and name for name in names)
+            or days not in (7, 30, 90)
+        ):
+            raise ValueError("Invalid AppX live history request")
+        try:
+            history = json.loads(self._app_live_history_path().read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            history = {}
+        except (OSError, json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(f"Invalid AppX live history: {exc}") from exc
+        cutoff = datetime.now(timezone.utc).timestamp() - days * 24 * 60 * 60
+        result = {}
+        for name in names:
+            result[name] = [
+                item
+                for item in history.get(name, [])
+                if isinstance(item, dict)
+                and isinstance(item.get("sampled_at"), str)
+                and datetime.fromisoformat(item["sampled_at"]).timestamp() >= cutoff
+            ]
+        return {"days": days, "samples": result}
 
     def _appx_inventory_cache_path(self) -> Path:
         return self.state_dir / "appx-inventory.json"
@@ -1466,6 +1694,11 @@ class TweaksService:
                     and isinstance(packages, list)
                     and all(isinstance(item, dict) for item in packages)
                 ):
+                    self._last_appx_cache_status = {
+                        "cached": True,
+                        "checked_at": cached["checked_at"],
+                        "ttl_seconds": self.appx_cache_ttl,
+                    }
                     return packages
             except FileNotFoundError:
                 pass
@@ -1477,6 +1710,12 @@ class TweaksService:
             if include_manifest
             else self.appx.list()
         )
+        checked_at = datetime.now(timezone.utc).isoformat()
+        self._last_appx_cache_status = {
+            "cached": False,
+            "checked_at": checked_at,
+            "ttl_seconds": self.appx_cache_ttl,
+        }
         if self.appx_cache_ttl > 0:
             self.state_dir.mkdir(parents=True, exist_ok=True)
             payload = {
@@ -1540,6 +1779,12 @@ class TweaksService:
             temporary.unlink(missing_ok=True)
 
     def list_startup(self) -> dict:
+        cache = self._read_inventory_cache(
+            "startup-inventory.json",
+            self.startup_cache_ttl,
+        )
+        if cache is not None:
+            return {**cache["inventory"], "inventory_cache": cache["metadata"]}
         active = self.maintenance.list_startup()
         disabled = self._disabled_startup()
         active_ids = {item["id"] for item in active}
@@ -1579,7 +1824,7 @@ class TweaksService:
                     "size": item["size"],
                 })
         items.sort(key=lambda item: (not item["enabled"], item["name"].casefold(), item["source"]))
-        return {
+        inventory = {
             "items": items,
             "summary": {
                 "startup_items": len(items),
@@ -1588,8 +1833,14 @@ class TweaksService:
                 "broken_references": sum(item.get("target_exists") is False for item in items),
             },
         }
+        metadata = self._write_inventory_cache(
+            "startup-inventory.json",
+            inventory,
+            self.startup_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
 
-    def list_services(self) -> dict:
+    def list_services(self, *, refresh: bool = False) -> dict:
         path = self.state_dir / "services-inventory.json"
         previous = None
         if path.is_file():
@@ -1597,6 +1848,8 @@ class TweaksService:
                 previous = json.loads(path.read_text(encoding="utf-8"))
                 checked_at = datetime.fromisoformat(previous["checked_at"])
                 if (
+                    not refresh
+                    and
                     self.services_cache_ttl > 0
                     and datetime.now(timezone.utc).timestamp() - checked_at.timestamp()
                     <= self.services_cache_ttl
@@ -1661,25 +1914,17 @@ class TweaksService:
                 ),
             },
         }
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".json.tmp")
-        try:
-            with temporary.open("x", encoding="utf-8") as stream:
-                json.dump(
-                    {
-                        "checked_at": datetime.now(timezone.utc).isoformat(),
-                        "inventory": inventory,
-                    },
-                    stream,
-                    indent=2,
-                    ensure_ascii=False,
-                )
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
-        return inventory
+        metadata = self._write_inventory_cache(
+            "services-inventory.json",
+            inventory,
+            self.services_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
+
+    def inspect_service_live(self, name: str) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact service name")
+        return self.services.live_details(name)
 
     def set_service(self, name: str, action: str) -> dict:
         inventory = {item["name"].casefold(): item for item in self.list_services()["items"]}
@@ -1728,10 +1973,23 @@ class TweaksService:
         return result
 
     def list_power_settings(self) -> dict:
-        return self.power_settings.list()
+        cache = self._read_inventory_cache(
+            "power-inventory.json",
+            self.power_cache_ttl,
+        )
+        if cache is not None:
+            return {**cache["inventory"], "inventory_cache": cache["metadata"]}
+        inventory = self.power_settings.list()
+        metadata = self._write_inventory_cache(
+            "power-inventory.json",
+            inventory,
+            self.power_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
 
     def set_power_plan(self, plan_id: str) -> dict:
         self.power_settings.set_plan(plan_id)
+        self.invalidate_inventory_cache("power-inventory.json")
         result = {"plan": plan_id}
         self._audit("power_plan_changed", "complete", changes=result)
         return result
@@ -1743,6 +2001,7 @@ class TweaksService:
         dc_minutes: int,
     ) -> dict:
         self.power_settings.set_timeout(setting_id, ac_minutes, dc_minutes)
+        self.invalidate_inventory_cache("power-inventory.json")
         result = {
             "id": setting_id,
             "ac_minutes": ac_minutes,
@@ -1945,6 +2204,7 @@ class TweaksService:
         else:
             raise ValueError("This startup provider cannot be changed")
         result = {"id": item_id, "enabled": enabled}
+        self.invalidate_inventory_cache("startup-inventory.json")
         self._audit("startup_item_changed", "complete", changes=result)
         return result
 
@@ -1957,8 +2217,12 @@ class TweaksService:
         return digest.hexdigest()
 
     def list_cleanup(self, days: int = 7) -> dict:
+        cache_key = f"cleanup-inventory-{days}.json"
+        cache = self._read_inventory_cache(cache_key, self.cleanup_cache_ttl)
+        if cache is not None:
+            return {**cache["inventory"], "inventory_cache": cache["metadata"]}
         items = self.maintenance.list_cleanup(days)
-        return {
+        inventory = {
             "items": items,
             "summary": {
                 "categories": len(items),
@@ -1966,10 +2230,20 @@ class TweaksService:
                 "known_item_count": sum(item["item_count"] or 0 for item in items),
             },
         }
+        metadata = self._write_inventory_cache(
+            cache_key,
+            inventory,
+            self.cleanup_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
 
     def analyze_app_data(self, limit: int = 30) -> dict:
+        cache_key = f"appdata-inventory-{limit}.json"
+        cache = self._read_inventory_cache(cache_key, self.appdata_cache_ttl)
+        if cache is not None:
+            return {**cache["inventory"], "inventory_cache": cache["metadata"]}
         items = self.maintenance.analyze_app_data(limit)
-        return {
+        inventory = {
             "items": items,
             "summary": {
                 "items": len(items),
@@ -1979,6 +2253,12 @@ class TweaksService:
                 ),
             },
         }
+        metadata = self._write_inventory_cache(
+            cache_key,
+            inventory,
+            self.appdata_cache_ttl,
+        )
+        return {**inventory, "inventory_cache": metadata}
 
     def clean(self, category_ids: list[str], days: int = 7) -> dict:
         if not isinstance(category_ids, list) or not category_ids:
@@ -1991,6 +2271,10 @@ class TweaksService:
         if unavailable:
             raise ValueError(f"Cleanup is unavailable: {', '.join(unavailable)}")
         result = {"results": self.maintenance.clean(category_ids, days)}
+        self.invalidate_inventory_cache(
+            f"cleanup-inventory-{days}.json",
+            "appdata-inventory-30.json",
+        )
         self._audit(
             "temporary_data_cleaned",
             "complete",

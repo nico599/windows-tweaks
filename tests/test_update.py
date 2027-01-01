@@ -2,8 +2,6 @@ import json
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
-
 import pytest
 
 from windows_tweaks import update as updater

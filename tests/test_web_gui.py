@@ -185,6 +185,37 @@ def test_web_api_reports_package_version(service, monkeypatch):
     assert WebApi(service).app_version() == "0.3.0"
 
 
+def test_web_api_loads_only_requested_app_details(service):
+    service.list_appx_details.return_value = {
+        "packages": [{"name": "Contoso.App", "install_size_bytes": 42}]
+    }
+
+    result = WebApi(service).app_details(["Contoso.App"])
+
+    assert result["packages"][0]["install_size_bytes"] == 42
+    service.list_appx_details.assert_called_once_with(["Contoso.App"])
+    service.inspect_appx_live.return_value = {
+        "running": True,
+        "process_count": 1,
+        "memory_bytes": 1024,
+        "cpu_percent": 1.25,
+        "package_bytes": 2048,
+        "data_bytes": 512,
+        "sampled_at": "2027-01-01T00:00:00Z",
+    }
+
+    assert WebApi(service).app_live("Contoso.App")["cpu_percent"] == 1.25
+    service.list_app_live_history.return_value = {
+        "days": 30,
+        "samples": {"Contoso.App": []},
+    }
+    assert WebApi(service).app_live_histories(["Contoso.App"], 30)["days"] == 30
+    service.list_app_firewall.return_value = {"blocked": False, "rules": [], "executables": []}
+    assert WebApi(service).app_firewall("Contoso.App")["blocked"] is False
+    WebApi(service).set_app_firewall("Contoso.App", True)
+    service.set_app_firewall.assert_called_once_with("Contoso.App", True)
+
+
 def test_web_api_applies_update_and_restarts(service, monkeypatch):
     expected = {
         "branch": "dev",

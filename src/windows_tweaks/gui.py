@@ -77,7 +77,6 @@ TABLE_WIDTHS = {
     "Version": 90, "Category": 100, "Complete": 90, "Kind": 90, "Item": 220,
     "Context": 180, "State": 130, "Impact": 290, "Time": 210,
     "Service": 220, "Description": 320, "Startup": 110, "Dependencies": 220,
-    "Source": 260,
     "Operation": 210, "Result": 100, "Changes": 420,
     "Created": 190, "Source": 90, "Values": 80,
 }

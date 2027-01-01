@@ -1,5 +1,6 @@
 import json
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -600,6 +601,21 @@ def test_appx_inventory_cache_reuses_manifest_scan_and_can_be_invalidated(tmp_pa
     assert backend.calls == [True, True]
 
 
+def test_appx_listing_reports_cache_age(tmp_path, monkeypatch):
+    backend = type("Inventory", (), {
+        "list": lambda self, **kwargs: [{"name": "Contoso.App"}],
+    })()
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+
+    first = service.list_appx(include_manifest=True)
+    second = service.list_appx(include_manifest=True)
+
+    assert first["inventory_cache"]["cached"] is False
+    assert second["inventory_cache"]["cached"] is True
+    assert second["inventory_cache"]["ttl_seconds"] == 300
+
+
 def test_registry_inventory_cache_reuses_reads_and_refreshes(config, registry, tmp_path):
     reads = 0
     original_read = registry.read
@@ -622,7 +638,7 @@ def test_registry_inventory_cache_reuses_reads_and_refreshes(config, registry, t
     assert reads > after_first
 
 
-def test_service_inventory_cache_falls_back_when_refresh_fails(tmp_path, monkeypatch):
+def test_service_inventory_cache_falls_back_when_refresh_fails(tmp_path):
     backend = FakeMaintenance()
     calls = 0
 
@@ -643,13 +659,41 @@ def test_service_inventory_cache_falls_back_when_refresh_fails(tmp_path, monkeyp
         }]
 
     backend.list_services = list_services
-    monkeypatch.setenv("WT_SERVICES_CACHE_TTL", "0")
     service = TweaksService(state_dir=tmp_path / "state", services=backend)
 
     assert service.list_services()["items"][0]["start_mode"] == "Disabled"
-    first = service.list_services()
+    first = service.list_services(refresh=True)
     assert first["cached"] is True
     assert first["items"][0]["start_mode"] == "Disabled"
+
+
+def test_appx_first_observation_is_marked_new_once(tmp_path, monkeypatch):
+    backend = type("Inventory", (), {
+        "list": lambda self, **kwargs: [{"name": "Contoso.App"}],
+    })()
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+
+    first = service.list_appx()
+    second = service.list_appx()
+
+    assert first["packages"][0]["is_new"] is True
+    assert second["packages"][0]["is_new"] is True
+    assert second["packages"][0]["first_seen_at"] == first["packages"][0]["first_seen_at"]
+
+
+def test_appx_firewall_actions_are_audited(tmp_path):
+    backend = Mock()
+    backend.firewall.side_effect = [
+        {"name": "Contoso.App", "blocked": False, "executables": [], "rules": []},
+        {"name": "Contoso.App", "blocked": True},
+    ]
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+
+    assert service.list_app_firewall("Contoso.App")["blocked"] is False
+    assert service.set_app_firewall("Contoso.App", True)["blocked"] is True
+    backend.firewall.assert_called_with("Contoso.App", blocked=True)
+    assert service.list_audit()["entries"][0]["operation"] == "appx_firewall_changed"
 
 
 def test_appx_inventory_cache_tracks_requested_detail_level(tmp_path):
@@ -854,6 +898,78 @@ def test_appx_inspection_parses_package_and_manifest_metadata():
     assert packages[0]["manifest_publisher_display_name"] == "Example Publisher"
     assert packages[0]["capabilities"] == ["internetClient", "runFullTrust"]
     assert packages[1]["manifest_error"] == "Access denied"
+
+
+def test_appx_live_sampling_parses_usage_metrics():
+    output = json.dumps({
+        "running": True,
+        "process_count": 2,
+        "memory_bytes": 4096,
+        "cpu_percent": 3.5,
+        "package_bytes": 8192,
+        "data_bytes": 2048,
+        "sampled_at": "2027-01-01T00:00:00Z",
+    })
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.return_value = subprocess.CompletedProcess([], 0, output, "")
+        result = Appx().live_details("Example.App")
+
+    assert result["cpu_percent"] == 3.5
+    assert result["package_bytes"] == 8192
+    assert "Start-Sleep -Milliseconds 1000" in run.call_args.args[0][-1]
+
+
+def test_appx_firewall_queries_and_reverses_rules():
+    with patch("windows_tweaks.windows.subprocess.run") as run:
+        run.side_effect = [
+            subprocess.CompletedProcess(
+                [],
+                0,
+                json.dumps({
+                    "executables": [r"C:\Apps\Example.exe"],
+                    "rules": [{
+                        "name": "Windows Tweaks - Block Example.App - 1",
+                        "enabled": True,
+                        "action": "Block",
+                        "program": r"C:\Apps\Example.exe",
+                    }],
+                }),
+                "",
+            ),
+            subprocess.CompletedProcess([], 0, '"ok"', ""),
+            subprocess.CompletedProcess([], 0, '"ok"', ""),
+        ]
+        appx = Appx()
+
+        state = appx.firewall("Example.App")
+        assert state["blocked"] is True
+        assert appx.firewall("Example.App", blocked=True)["blocked"] is True
+        assert appx.firewall("Example.App", blocked=False)["blocked"] is False
+        scripts = [call.args[0][-1] for call in run.call_args_list]
+        assert "New-NetFirewallRule" in scripts[1]
+        assert "Remove-NetFirewallRule" in scripts[2]
+
+
+def test_appx_live_history_persists_and_filters_by_range(tmp_path):
+    backend = Mock()
+    recent = {
+        "sampled_at": datetime.now(timezone.utc).isoformat(),
+        "cpu_percent": 2.5,
+    }
+    old = {
+        "sampled_at": (datetime.now(timezone.utc) - timedelta(days=20)).isoformat(),
+        "cpu_percent": 1.0,
+    }
+    backend.live_details.return_value = recent
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+
+    service.inspect_appx_live("Contoso.App")
+    history = service.list_app_live_history(["Contoso.App"], 7)
+    assert history["samples"]["Contoso.App"] == [recent]
+
+    path = service._app_live_history_path()
+    path.write_text(json.dumps({"Contoso.App": [recent, old]}), encoding="utf-8")
+    assert len(service.list_app_live_history(["Contoso.App"], 30)["samples"]["Contoso.App"]) == 2
 
 
 def test_appx_inspection_rejects_malformed_manifest_data():

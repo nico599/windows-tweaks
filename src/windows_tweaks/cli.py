@@ -78,7 +78,7 @@ def _update_notice_lines(status: dict) -> list[str]:
     return lines
 
 
-def _show_version(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+def _show_version(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
     if value and not ctx.resilient_parsing:
         click.echo(f"wintweaks, version {_version()}")
         ctx.exit()

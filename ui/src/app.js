@@ -146,6 +146,44 @@ function appColor(name) {
   return palette[Math.abs(hash) % palette.length];
 }
 
+function sparkline(values, color) {
+  if (!values.length) return html`<span class="muted">No samples yet</span>`;
+  const width = 120;
+  const height = 30;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const range = Math.max(max - min, 1);
+  const points = values.map((value, index) => {
+    const x = values.length === 1 ? width / 2 : index * width / (values.length - 1);
+    const y = height - ((value - min) / range) * (height - 4) - 2;
+    return `${x},${y}`;
+  }).join(" ");
+  return html`
+    <svg class="sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+      <line x1="0" y1="1" x2="${width}" y2="1"
+        stroke="currentColor" stroke-width=".5" opacity=".16"></line>
+      <line x1="0" y1="${height / 2}" x2="${width}" y2="${height / 2}"
+        stroke="currentColor" stroke-width=".5" opacity=".14"></line>
+      <line x1="0" y1="${height - 1}" x2="${width}" y2="${height - 1}"
+        stroke="currentColor" stroke-width=".5" opacity=".16"></line>
+      <polyline points=${points} fill="none" stroke=${color} stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"></polyline>
+    </svg>
+  `;
+}
+
+function cacheLabel(cache) {
+  if (!cache) return "";
+  const ageSeconds = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(cache.checked_at).getTime()) / 1000),
+  );
+  const age = ageSeconds < 60
+    ? `${ageSeconds}s`
+    : `${Math.floor(ageSeconds / 60)}m`;
+  return `${cache.cached ? "Cached" : "Fresh"} · ${age} old`;
+}
+
 class WindowsTweaksApp extends LitElement {
   static properties = {
     page: { type: String },
@@ -166,6 +204,19 @@ class WindowsTweaksApp extends LitElement {
     appData: { type: Object },
     appDataLoading: { type: Boolean },
     appVersion: { type: String },
+    appPage: { type: Number },
+    appPageSize: { type: Number },
+    appDetailsLoading: { type: Boolean },
+    appLiveLoading: { type: String },
+    appSamples: { type: Object },
+    appFirewall: { type: Object },
+    appUsageDays: { type: Number },
+    serviceSamples: { type: Object },
+    serviceLiveLoading: { type: String },
+    activityLog: { type: Array },
+    activityLimit: { type: Number },
+    servicePage: { type: Number },
+    servicePageSize: { type: Number },
   };
 
   static styles = css`
@@ -350,6 +401,8 @@ class WindowsTweaksApp extends LitElement {
       background: var(--surface-soft); min-height: 44px; display: flex; align-items: center;
       border-left: 3px solid color-mix(in srgb, var(--primary) 60%, transparent);
     }
+    .status-message { flex: 1; min-width: 0; }
+    .status button { flex: 0 0 auto; margin-left: 12px; }
     .status.error { color: var(--danger); background: #fce8e6; }
     .section { margin-top: 28px; min-height: 0; flex: 1; overflow: auto; }
     .section h2 { margin: 0 0 8px; font-size: 18px; }
@@ -423,6 +476,21 @@ class WindowsTweaksApp extends LitElement {
     }
     .app-card .app-stats { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
     .app-card .toolbar { margin: 14px 0 0; margin-top: auto; }
+    .spark-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px; margin: 10px 0 2px;
+    }
+    .spark-grid div {
+      min-width: 0; padding: 7px; border-radius: 7px; background: var(--surface-soft);
+    }
+    .spark-grid strong {
+      display: block; margin-bottom: 3px; color: var(--muted);
+      font-size: 10px; font-weight: 650;
+    }
+    .sparkline { display: block; width: 100%; height: 30px; }
+    .live-sample {
+      color: var(--muted); font-size: 11px; margin-top: 6px;
+    }
     .visual-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .power-plan { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
     .power-plan select { min-width: 280px; }
@@ -526,6 +594,12 @@ class WindowsTweaksApp extends LitElement {
       background: var(--surface); box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
     }
     .service-details h3 { margin: 0 0 7px; font-size: 15px; color: var(--accent-text); }
+    .service-detail-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .service-detail-header p { margin: 3px 0 0; }
+    .service-detail-heading { min-width: 0; }
+    .compact-action { min-height: 30px; padding: 5px 10px; font-size: 12px; }
     .service-details p { margin: 5px 0 0; color: var(--muted); line-height: 1.5; }
     .service-detail-grid {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -682,18 +756,40 @@ class WindowsTweaksApp extends LitElement {
     this.status = "";
     this.selected = new Set();
     this.bulkOption = "";
-    this.serviceQuery = "";
-    this.serviceState = "";
-    this.serviceSearchField = "name";
+    this.serviceQuery = localStorage.getItem("wt-filter-serviceQuery") || "";
+    this.serviceState = localStorage.getItem("wt-filter-serviceState") || "";
+    this.serviceSearchField = localStorage.getItem("wt-filter-serviceSearchField") || "name";
     this.selectedServiceName = "";
-    this.registryQuery = "";
-    this.registryStatus = "";
-    this.registrySearchField = "name";
-    this.appQuery = "";
-    this.appCategory = "";
-    this.appSearchField = "name";
+    this.registryQuery = localStorage.getItem("wt-filter-registryQuery") || "";
+    this.registryStatus = localStorage.getItem("wt-filter-registryStatus") || "";
+    this.registrySearchField = localStorage.getItem("wt-filter-registrySearchField") || "name";
+    this.appQuery = localStorage.getItem("wt-filter-appQuery") || "";
+    this.appCategory = localStorage.getItem("wt-filter-appCategory") || "";
+    this.appSearchField = localStorage.getItem("wt-filter-appSearchField") || "name";
     this.appData = null;
     this.appDataLoading = false;
+    this.appPage = 1;
+    this.appPageSize = 12;
+    this.appDetailsLoading = false;
+    this.appLiveLoading = "";
+    this.appSamples = new Map();
+    this.serviceSamples = new Map();
+    this.serviceLiveLoading = "";
+    this.servicePage = 1;
+    this.servicePageSize = 20;
+    this.activityLimit = Number.parseInt(
+      localStorage.getItem("wt-activity-limit") || "100",
+      10,
+    );
+    try {
+      this.activityLog = JSON.parse(
+        localStorage.getItem("wt-activity-log") || "[]",
+      );
+    } catch (_error) {
+      this.activityLog = [];
+    }
+    this.appFirewall = new Map();
+    this.appUsageDays = Number.parseInt(localStorage.getItem("wt-app-usage-days") || "7", 10);
     this.updateInfo = null;
     this.updateChecking = false;
     this.updateInstalling = false;
@@ -742,6 +838,67 @@ class WindowsTweaksApp extends LitElement {
     super.disconnectedCallback();
   }
 
+  updated(changed) {
+    if (changed.has("status") || changed.has("error")) {
+      const message = this.error || this.status;
+      if (
+        message
+        && message !== this.lastActivityMessage
+      ) {
+        this.lastActivityMessage = message;
+        this.recordActivity(message, this.error ? "error" : "info");
+      }
+    }
+  }
+
+  recordActivity(message, level) {
+    const entry = {
+      at: new Date().toISOString(),
+      level,
+      message,
+    };
+    this.activityLog = [...this.activityLog, entry].slice(-this.activityLimit);
+    localStorage.setItem("wt-activity-log", JSON.stringify(this.activityLog));
+  }
+
+  setActivityLimit(limit) {
+    this.activityLimit = limit;
+    localStorage.setItem("wt-activity-limit", String(limit));
+    this.activityLog = this.activityLog.slice(-limit);
+    localStorage.setItem("wt-activity-log", JSON.stringify(this.activityLog));
+  }
+
+  showActivity() {
+    const lines = [...this.activityLog].reverse().map((entry) =>
+      `${new Date(entry.at).toLocaleString()} · ${entry.level.toUpperCase()}\n${entry.message}`
+    );
+    this.openPalette(
+      "Recent activity",
+      lines.length ? lines.join("\n\n") : "No activity has been recorded yet.",
+    );
+  }
+
+  clearSavedFilters() {
+    for (const key of [
+      "serviceQuery", "serviceState", "serviceSearchField",
+      "registryQuery", "registryStatus", "registrySearchField",
+      "appQuery", "appCategory", "appSearchField",
+    ]) {
+      localStorage.removeItem(`wt-filter-${key}`);
+    }
+    this.serviceQuery = "";
+    this.serviceState = "";
+    this.serviceSearchField = "name";
+    this.registryQuery = "";
+    this.registryStatus = "";
+    this.registrySearchField = "name";
+    this.appQuery = "";
+    this.appCategory = "";
+    this.appSearchField = "name";
+    this.status = "Saved list filters were reset.";
+    this.requestUpdate();
+  }
+
   applyAppearance() {
     const dark = this.themeMode === "dark"
       || this.themeMode === "system" && this.systemTheme.matches;
@@ -772,6 +929,17 @@ class WindowsTweaksApp extends LitElement {
     this.applyAppearance();
   }
 
+  setListFilter(key, value) {
+    this[key] = value;
+    localStorage.setItem(`wt-filter-${key}`, value);
+    if (key.startsWith("app")) {
+      this.appPage = 1;
+      queueMicrotask(() => this.ensureAppPageDetails());
+    }
+    if (key.startsWith("service")) this.servicePage = 1;
+    this.requestUpdate();
+  }
+
   async load(page) {
     const sequence = ++this.loadSequence;
     this.page = page;
@@ -780,13 +948,6 @@ class WindowsTweaksApp extends LitElement {
     this.status = `Loading ${page}...`;
     this.selected = new Set();
     this.bulkOption = "";
-    if (page === "Apps") {
-      this.appQuery = "";
-      this.appCategory = "";
-      this.appSearchField = "name";
-    }
-    if (page === "Registry") this.registrySearchField = "name";
-    if (page === "Services") this.serviceSearchField = "name";
     if (page === "Cleanup") this.appData = null;
     if (page === "Setup") {
       this.setupStep = 0;
@@ -796,6 +957,14 @@ class WindowsTweaksApp extends LitElement {
       this.data = await window.pywebview.api.load_page(page);
       if (sequence !== this.loadSequence || this.page !== page) return;
       this.status = `Loaded ${page}.`;
+      if (page === "Apps") this.ensureAppPageDetails();
+      if (
+        page === "Services"
+        && !this.selectedServiceName
+        && this.data?.items?.length
+      ) {
+        this.selectedServiceName = this.data.items[0].name;
+      }
     } catch (error) {
       if (sequence !== this.loadSequence || this.page !== page) return;
       this.error = String(error);
@@ -815,6 +984,7 @@ class WindowsTweaksApp extends LitElement {
       this.data = await window.pywebview.api.refresh_page(page);
       if (sequence !== this.loadSequence || this.page !== page) return;
       this.status = `Refreshed ${page}.`;
+      if (page === "Apps") this.ensureAppPageDetails();
     } catch (error) {
       if (sequence !== this.loadSequence || this.page !== page) return;
       this.error = String(error);
@@ -824,6 +994,127 @@ class WindowsTweaksApp extends LitElement {
     }
   }
 
+  async loadAppDetails(apps) {
+    const names = apps.map((app) => app.name);
+    if (!names.length || this.appDetailsLoading) return;
+    this.appDetailsLoading = true;
+    try {
+      const result = await window.pywebview.api.app_details(names);
+      const detailed = new Map(
+        (result.packages || []).map((item) => [item.name.toLowerCase(), item]),
+      );
+      this.data.packages = (this.data.packages || []).map((item) =>
+        detailed.has(item.name.toLowerCase())
+          ? { ...item, ...detailed.get(item.name.toLowerCase()) }
+          : item
+      );
+      await this.loadAppHistories(names);
+      this.requestUpdate();
+    } catch (error) {
+      this.error = String(error);
+    } finally {
+      this.appDetailsLoading = false;
+    }
+  }
+
+  async loadAppHistories(names) {
+    if (!names.length) return;
+    const history = await window.pywebview.api.app_live_histories(
+      names,
+      this.appUsageDays,
+    );
+    for (const name of names) {
+      const samples = history.samples?.[name] || [];
+      if (samples.length) this.appSamples.set(name, samples);
+    }
+    this.appSamples = new Map(this.appSamples);
+  }
+
+  async setAppUsageDays(days) {
+    this.appUsageDays = days;
+    localStorage.setItem("wt-app-usage-days", String(days));
+    const apps = this.data?.packages || [];
+    await this.loadAppHistories(apps.slice(
+      (this.appPage - 1) * this.appPageSize,
+      this.appPage * this.appPageSize,
+    ).map((app) => app.name));
+    this.requestUpdate();
+  }
+
+  async sampleAppUsage(app) {
+    if (this.appLiveLoading) return;
+    this.appLiveLoading = app.name;
+    try {
+      const sample = await window.pywebview.api.app_live(app.name);
+      const history = this.appSamples.get(app.name) || [];
+      this.appSamples.set(app.name, [...history, sample].slice(-20));
+      this.appSamples = new Map(this.appSamples);
+      this.status = `${app.manifest_display_name || app.name}: sampled at ${new Date(sample.sampled_at).toLocaleTimeString()}.`;
+    } catch (error) {
+      this.error = String(error);
+      this.status = "Live sample failed.";
+    } finally {
+      this.appLiveLoading = "";
+    }
+  }
+
+  async sampleServiceUsage(service) {
+    if (this.serviceLiveLoading) return;
+    this.serviceLiveLoading = service.name;
+    try {
+      const sample = await window.pywebview.api.service_live(service.name);
+      const history = this.serviceSamples.get(service.name) || [];
+      this.serviceSamples.set(service.name, [...history, sample].slice(-20));
+      this.serviceSamples = new Map(this.serviceSamples);
+    } catch (error) {
+      this.error = String(error);
+    } finally {
+      this.serviceLiveLoading = "";
+    }
+  }
+
+  async showAppNetwork(app) {
+    try {
+      let firewall = this.appFirewall.get(app.name);
+      if (!firewall) {
+        firewall = await window.pywebview.api.app_firewall(app.name);
+        this.appFirewall.set(app.name, firewall);
+      }
+      const nextBlocked = !firewall.blocked;
+      this.openPalette(
+        `${nextBlocked ? "Block" : "Allow"} outbound network access`,
+        [
+          app.manifest_display_name || app.name,
+          "",
+          `Current state: ${firewall.blocked ? "Blocked by Windows Tweaks" : "Not blocked by Windows Tweaks"}`,
+          `Executables: ${(firewall.executables || []).join(", ") || "None reported"}`,
+          `Existing rules: ${(firewall.rules || []).length}`,
+          "",
+          nextBlocked
+            ? "This creates reversible outbound-block firewall rules for the packaged executables."
+            : "This removes only the outbound-block rules created by Windows Tweaks for this package.",
+        ].join("\n"),
+        "app_firewall",
+        { name: app.name, blocked: nextBlocked },
+      );
+    } catch (error) {
+      this.error = String(error);
+    }
+  }
+
+  ensureAppPageDetails() {
+    const apps = this.data?.packages || [];
+    const start = (this.appPage - 1) * this.appPageSize;
+    const pageApps = apps.slice(start, start + this.appPageSize);
+    this.loadAppDetails(
+      pageApps.filter((app) =>
+        !app.manifest_display_name
+        && !app.manifest_logo_base64
+        && !app.install_size_bytes
+      ),
+    );
+  }
+
   async perform(action, payload = {}) {
     if (action === "update") this.updateInstalling = true;
     try {
@@ -831,6 +1122,10 @@ class WindowsTweaksApp extends LitElement {
       this.error = "";
       const result = await window.pywebview.api.perform(action, payload);
       this.status = result.message || "Operation complete.";
+      if (action === "app_firewall") {
+        this.appFirewall.delete(payload.name);
+        this.appFirewall = new Map(this.appFirewall);
+      }
       if (result.update_not_needed) this.updateInfo = null;
       if (result.restart_required) {
         this.status = "Update is running in the background. The GUI will close and restart shortly.";
@@ -1123,10 +1418,10 @@ class WindowsTweaksApp extends LitElement {
           type="search"
           placeholder="Filter tweaks or values"
           value=${this.registryQuery}
-          @input=${(event) => { this.registryQuery = event.target.value; this.requestUpdate(); }}
+          @input=${(event) => this.setListFilter("registryQuery", event.target.value)}
           style="min-width: 220px; min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px; padding: 7px 10px;"
         >
-        <select @change=${(event) => { this.registrySearchField = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => this.setListFilter("registrySearchField", event.target.value)}>
           <option value="name" ?selected=${this.registrySearchField === "name"}>Name</option>
           <option value="description" ?selected=${this.registrySearchField === "description"}>Description</option>
           <option value="id" ?selected=${this.registrySearchField === "id"}>Tweak ID</option>
@@ -1134,7 +1429,7 @@ class WindowsTweaksApp extends LitElement {
           <option value="path" ?selected=${this.registrySearchField === "path"}>Registry path</option>
           <option value="all" ?selected=${this.registrySearchField === "all"}>All fields</option>
         </select>
-        <select @change=${(event) => { this.registryStatus = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => this.setListFilter("registryStatus", event.target.value)}>
           <option value="">All states</option>
           <option value="differs">Differs</option>
           <option value="already_set">Already set</option>
@@ -1191,6 +1486,10 @@ class WindowsTweaksApp extends LitElement {
 
   renderApps() {
     const apps = this.data?.packages || [];
+    const cache = this.data?.inventory_cache;
+    const cacheAge = cache?.checked_at
+      ? Math.max(0, Math.floor((Date.now() - new Date(cache.checked_at).getTime()) / 1000))
+      : 0;
     const query = this.appQuery.trim().toLowerCase();
     const visible = apps.filter((app) => {
       const fields = {
@@ -1216,14 +1515,20 @@ class WindowsTweaksApp extends LitElement {
       };
       const text = fields[this.appSearchField].toLowerCase();
       return (!query || text.includes(query))
-        && (!this.appCategory || app.classification === this.appCategory);
+        && (!this.appCategory
+          || app.is_new && this.appCategory === "new"
+          || !app.is_new && app.classification === this.appCategory);
     });
+    const pageCount = Math.max(1, Math.ceil(visible.length / this.appPageSize));
+    this.appPage = Math.min(this.appPage, pageCount);
+    const start = (this.appPage - 1) * this.appPageSize;
+    const pageApps = visible.slice(start, start + this.appPageSize);
     return html`
       <div class="list-controls">
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Apps")}>Refresh</button>
         <input type="search" placeholder="Search apps" value=${this.appQuery}
-          @input=${(event) => { this.appQuery = event.target.value; this.requestUpdate(); }}>
-        <select @change=${(event) => { this.appSearchField = event.target.value; this.requestUpdate(); }}>
+          @input=${(event) => this.setListFilter("appQuery", event.target.value)}>
+        <select @change=${(event) => this.setListFilter("appSearchField", event.target.value)}>
           <option value="name" ?selected=${this.appSearchField === "name"}>Display name</option>
           <option value="package" ?selected=${this.appSearchField === "package"}>Package name</option>
           <option value="description" ?selected=${this.appSearchField === "description"}>Description</option>
@@ -1231,17 +1536,48 @@ class WindowsTweaksApp extends LitElement {
           <option value="identity" ?selected=${this.appSearchField === "identity"}>Package identity</option>
           <option value="all" ?selected=${this.appSearchField === "all"}>All fields</option>
         </select>
-        <select @change=${(event) => { this.appCategory = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => this.setListFilter("appCategory", event.target.value)}>
           <option value="">All categories</option>
+          <option value="new">New</option>
           <option value="recommended">Recommended</option>
           <option value="candidate">Candidate</option>
           <option value="protected">Protected</option>
           <option value="other">Other</option>
         </select>
+        <select aria-label="Usage history range"
+          @change=${(event) => this.setAppUsageDays(Number.parseInt(event.target.value, 10))}>
+          <option value="7" ?selected=${this.appUsageDays === 7}>Usage: 7 days</option>
+          <option value="30" ?selected=${this.appUsageDays === 30}>Usage: 30 days</option>
+          <option value="90" ?selected=${this.appUsageDays === 90}>Usage: 90 days</option>
+        </select>
         <span class="count">${visible.length} of ${apps.length} apps</span>
+        <span class="count">Page ${this.appPage} of ${pageCount}</span>
+        <button class="action" ?disabled=${this.appPage <= 1 || this.appDetailsLoading}
+          @click=${async () => { this.appPage -= 1; await this.loadAppDetails(
+            visible.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+          ); }}>
+          Previous
+        </button>
+        <button class="action" ?disabled=${this.appPage >= pageCount || this.appDetailsLoading}
+          @click=${async () => { this.appPage += 1; await this.loadAppDetails(
+            visible.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+          ); }}>
+          Next
+        </button>
+        ${this.appDetailsLoading ? html`<span class="count">Loading page details...</span>` : ""}
+        ${cache ? html`
+          <span class="count">
+            ${cache.cached ? "Cached" : "Fresh"} · ${cacheAge < 60
+              ? `${cacheAge}s`
+              : `${Math.floor(cacheAge / 60)}m`} old
+            · refreshes after ${cache.ttl_seconds / 60}m
+          </span>
+        ` : ""}
       </div>
-      <div class="app-store-grid">${visible.map((app) => {
+      <div class="app-store-grid">${pageApps.map((app) => {
         const display = appNickname(app);
+        const samples = this.appSamples.get(app.name) || [];
+        const latest = samples.at(-1);
         const details = () => this.openPalette(
           app.manifest_display_name || app.name,
           [
@@ -1280,14 +1616,45 @@ class WindowsTweaksApp extends LitElement {
             <small>${app.manifest_publisher_display_name || app.publisher || "Unknown publisher"}</small>
           </div>
         </div>
-        <span class="chip">${app.classification}</span>
+        <span class="chip">${app.is_new ? "new" : app.classification}</span>
         <p class="app-summary">${app.manifest_description || app.description || app.name}</p>
         <div class="app-stats">
           <span>${app.version || "Unknown"}</span>
           <span>Package ${Math.round((app.install_size_bytes || 0) / 1048576)} MB</span>
           <span>Data ${Math.round((app.data_size_bytes || 0) / 1048576)} MB</span>
         </div>
+        ${latest ? html`
+          <div class="spark-grid">
+            <div>
+              <strong>CPU ${latest.cpu_percent.toFixed(1)}%</strong>
+              ${sparkline(samples.map((item) => item.cpu_percent), "#0b57d0")}
+            </div>
+            <div>
+              <strong>Memory ${Math.round(latest.memory_bytes / 1048576)} MB</strong>
+              ${sparkline(samples.map((item) => item.memory_bytes), "#087f8c")}
+            </div>
+            <div>
+              <strong>Disk ${(latest.package_bytes + latest.data_bytes > 0
+                ? Math.round((latest.package_bytes + latest.data_bytes) / 1048576)
+                : 0)} MB</strong>
+              ${sparkline(samples.map((item) => item.package_bytes + item.data_bytes), "#7c3aed")}
+            </div>
+          </div>
+          <div class="live-sample">${latest.running
+            ? `${latest.process_count} process${latest.process_count === 1 ? "" : "es"} sampled`
+            : "No matching process sampled"}
+            · ${samples.length} sample${samples.length === 1 ? "" : "s"} in ${this.appUsageDays} days
+          </div>
+        ` : ""}
         <div class="toolbar"><span class="spacer"></span>
+          <button class="action ${this.appLiveLoading === app.name ? "button-busy" : ""}"
+            ?disabled=${Boolean(this.appLiveLoading)}
+            @click=${(event) => { event.stopPropagation(); this.sampleAppUsage(app); }}>
+            ${this.appLiveLoading === app.name ? "Sampling" : "Sample"}
+          </button>
+          <button class="action" @click=${(event) => { event.stopPropagation(); this.showAppNetwork(app); }}>
+            Network
+          </button>
           <button class="action" @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "deselect" }); }}>Keep</button>
           <button class="action" @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "select" }); }}>Remove</button>
         </div>
@@ -1315,29 +1682,92 @@ class WindowsTweaksApp extends LitElement {
       return (!query || text.includes(query))
         && (!this.serviceState || item.state?.toLowerCase() === this.serviceState);
     });
+    const pageCount = Math.max(1, Math.ceil(visible.length / this.servicePageSize));
+    this.servicePage = Math.min(this.servicePage, pageCount);
+    const start = (this.servicePage - 1) * this.servicePageSize;
+    const pageItems = visible.slice(start, start + this.servicePageSize);
     const selected = visible.find((item) => item.name === this.selectedServiceName);
+    const selectedSamples = selected
+      ? this.serviceSamples.get(selected.name) || []
+      : [];
+    const latestServiceSample = selectedSamples.at(-1);
+    const serviceDetail = selected ? html`
+      <article class="service-details" style="margin: 0 0 14px">
+        <div class="service-detail-header">
+          <div class="service-detail-heading">
+            <h3>${selected.display_name || selected.name}</h3>
+            <p>${selected.description || "No description reported."}</p>
+          </div>
+          <button class="action compact-action ${this.serviceLiveLoading === selected.name ? "button-busy" : ""}"
+            ?disabled=${Boolean(this.serviceLiveLoading)}
+            @click=${() => this.sampleServiceUsage(selected)}>
+            ${this.serviceLiveLoading === selected.name ? "Sampling" : "Sample CPU"}
+          </button>
+        </div>
+        <div class="service-detail-grid">
+          <div><span>Name</span><strong>${selected.name}</strong></div>
+          <div><span>Type</span><strong>${selected.service_type || "Unknown"}</strong></div>
+          <div><span>Dependencies</span><strong>${(selected.dependencies || []).join(", ") || "None"}</strong></div>
+          <div><span>Compatibility</span><strong>${selected.compatibility?.reason || "Available"}</strong></div>
+          <div><span>Process</span><strong>${selected.process_id
+            ? `${selected.process_id}${selected.shared_process ? " · shared host" : ""}`
+            : "Not running"}</strong></div>
+          <div><span>Memory</span><strong>${Math.round((selected.memory_bytes || 0) / 1048576)} MB</strong></div>
+          <div><span>Executable</span><strong>${selected.executable_bytes
+            ? `${Math.round(selected.executable_bytes / 1048576)} MB`
+            : "Not reported"}</strong></div>
+        </div>
+        <p class="muted">${latestServiceSample
+          ? latestServiceSample.shared_process
+            ? "Shared host process: CPU/memory may include other services."
+            : "Process usage sampled."
+          : "CPU requires a one-second on-demand sample."}</p>
+        ${latestServiceSample ? html`
+          <div class="spark-grid">
+            <div>
+              <strong>CPU ${latestServiceSample.cpu_percent.toFixed(1)}%</strong>
+              ${sparkline(selectedSamples.map((item) => item.cpu_percent), "#0b57d0")}
+            </div>
+            <div>
+              <strong>Memory ${Math.round(latestServiceSample.memory_bytes / 1048576)} MB</strong>
+              ${sparkline(selectedSamples.map((item) => item.memory_bytes), "#087f8c")}
+            </div>
+            <div>
+              <strong>Executable ${Math.round(latestServiceSample.executable_bytes / 1048576)} MB</strong>
+              ${sparkline(selectedSamples.map((item) => item.executable_bytes), "#7c3aed")}
+            </div>
+          </div>
+        ` : ""}
+      </article>
+    ` : html``;
     return html`
       <div class="service-controls list-controls">
         <input type="search" placeholder="Search services" value=${this.serviceQuery}
-          @input=${(event) => { this.serviceQuery = event.target.value; this.requestUpdate(); }}>
-        <select @change=${(event) => { this.serviceSearchField = event.target.value; this.requestUpdate(); }}>
+          @input=${(event) => this.setListFilter("serviceQuery", event.target.value)}>
+        <select @change=${(event) => this.setListFilter("serviceSearchField", event.target.value)}>
           <option value="name" ?selected=${this.serviceSearchField === "name"}>Display name</option>
           <option value="service" ?selected=${this.serviceSearchField === "service"}>Service name</option>
           <option value="description" ?selected=${this.serviceSearchField === "description"}>Description</option>
           <option value="dependencies" ?selected=${this.serviceSearchField === "dependencies"}>Dependencies</option>
           <option value="all" ?selected=${this.serviceSearchField === "all"}>All fields</option>
         </select>
-        <select @change=${(event) => { this.serviceState = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => this.setListFilter("serviceState", event.target.value)}>
           <option value="">All states</option>
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </select>
         <span class="muted">${visible.length} of ${items.length} services</span>
+        <span class="muted">Page ${this.servicePage} of ${pageCount}</span>
+        <button class="action" ?disabled=${this.servicePage <= 1}
+          @click=${() => { this.servicePage -= 1; }}>Previous</button>
+        <button class="action" ?disabled=${this.servicePage >= pageCount}
+          @click=${() => { this.servicePage += 1; }}>Next</button>
         <span class="spacer"></span>
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Services")}>Refresh</button>
       </div>
+      ${serviceDetail}
       <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
-      <tbody>${visible.map((item) => {
+      <tbody>${pageItems.map((item) => {
         const running = item.state?.toLowerCase() === "running";
         const disabled = item.start_mode?.toLowerCase() === "disabled";
         const protectedByPreference = item.compatibility?.state === "not_applicable";
@@ -1367,19 +1797,7 @@ class WindowsTweaksApp extends LitElement {
               </button>
             </span>
           </td></tr>`;
-      })}</tbody></table>
-      <article class="service-details">
-        ${selected ? html`
-          <h3>${selected.display_name || selected.name}</h3>
-          <p>${selected.description || "No description reported."}</p>
-          <div class="service-detail-grid">
-            <div><span>Name</span><strong>${selected.name}</strong></div>
-            <div><span>Type</span><strong>${selected.service_type || "Unknown"}</strong></div>
-            <div><span>Dependencies</span><strong>${(selected.dependencies || []).join(", ") || "None"}</strong></div>
-            <div><span>Compatibility</span><strong>${selected.compatibility?.reason || "Available"}</strong></div>
-          </div>
-        ` : html`<span class="muted">Select a service to inspect its description and compatibility details.</span>`}
-      </article>`;
+      })}</tbody></table>`;
   }
 
   renderStartup() {
@@ -1388,7 +1806,12 @@ class WindowsTweaksApp extends LitElement {
       ["Startup items", items.filter((item) => item.provider !== "task")],
       ["Task Scheduler", items.filter((item) => item.provider === "task")],
     ];
-    return html`${groups.map(([title, group]) => html`
+    return html`
+      <div class="toolbar">
+        <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Startup")}>Refresh</button>
+        <span class="count">${cacheLabel(this.data?.inventory_cache)}</span>
+      </div>
+      ${groups.map(([title, group]) => html`
       <section style="margin-bottom: 24px">
         <h2>${title}</h2>
         <table><thead><tr><th>Item</th><th>Context</th><th>State</th><th>Source</th><th></th></tr></thead>
@@ -1437,6 +1860,10 @@ class WindowsTweaksApp extends LitElement {
     const plans = this.data?.plans || [];
     const settings = this.data?.settings || [];
     return html`
+      <div class="toolbar">
+        <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Power & sleep")}>Refresh</button>
+        <span class="count">${cacheLabel(this.data?.inventory_cache)}</span>
+      </div>
       <div class="card power-plan">
         <div>
           <h3>Active power plan</h3>
@@ -1501,12 +1928,12 @@ class WindowsTweaksApp extends LitElement {
       }
     };
     return html`
-      <div class="toolbar"><button class="action" @click=${() => this.load("Cleanup")}>Refresh</button>
+      <div class="toolbar"><button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Cleanup")}>Refresh</button>
         <button class="action primary" ?disabled=${!compatible.length} @click=${() => run(compatible)}>Run all</button>
         <button class="action" ?disabled=${this.appDataLoading} @click=${analyze}>
           ${this.appDataLoading ? "Analyzing..." : "Analyze app data"}
         </button>
-        <span>${compatible.length} compatible categories</span>
+        <span>${compatible.length} compatible categories · ${cacheLabel(this.data?.inventory_cache)}</span>
       </div>
       <div class="cleanup-grid">${items.map((item) => html`
         <article class="card cleanup-card ${item.supported ? "" : "unavailable"}">
@@ -1679,11 +2106,41 @@ class WindowsTweaksApp extends LitElement {
                       `)}
                     </div>
                   </fieldset>
+                  <fieldset>
+                    <legend>Usage history</legend>
+                    <select @change=${(event) => this.setAppUsageDays(
+                      Number.parseInt(event.target.value, 10)
+                    )}>
+                      <option value="7" ?selected=${this.appUsageDays === 7}>7 days</option>
+                      <option value="30" ?selected=${this.appUsageDays === 30}>30 days</option>
+                      <option value="90" ?selected=${this.appUsageDays === 90}>90 days</option>
+                    </select>
+                  </fieldset>
+                  <fieldset>
+                    <legend>Activity history</legend>
+                    <select @change=${(event) => this.setActivityLimit(
+                      Number.parseInt(event.target.value, 10)
+                    )}>
+                      ${[25, 50, 100, 250].map((limit) => html`
+                        <option value=${limit} ?selected=${this.activityLimit === limit}>
+                          ${limit} entries
+                        </option>
+                      `)}
+                    </select>
+                  </fieldset>
+                  <button class="action" @click=${() => this.clearSavedFilters()}>
+                    Reset list filters
+                  </button>
                 </div>
               ` : ""}
             </div>
           </header>
-          <div class="status ${this.error ? "error" : ""}">${this.error || this.status || "Ready."}</div>
+          <div class="status ${this.error ? "error" : ""}">
+            <span class="status-message">${this.error || this.status || "Ready."}</span>
+            <button class="action" @click=${() => this.showActivity()}>
+              Activity
+            </button>
+          </div>
           <section class="section">${this.loading ? html`
             <div class="loader" role="status" aria-live="polite">
               Loading ${this.page}...

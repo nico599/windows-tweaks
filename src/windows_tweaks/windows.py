@@ -288,7 +288,27 @@ class Appx:
     def _run(self, script: str) -> subprocess.CompletedProcess:
         return _run_powershell(script)
 
-    def list(self, *, include_manifest: bool = False) -> list[dict]:
+    def list(
+        self,
+        *,
+        include_manifest: bool = False,
+        names: list[str] | None = None,
+    ) -> list[dict]:
+        if names is not None and (
+            not isinstance(names, list)
+            or not all(isinstance(name, str) and name for name in names)
+        ):
+            raise ValueError("AppX names must be a list of strings")
+        filter_names = ""
+        if names is not None:
+            if not names:
+                return []
+            quoted_names = ",".join(
+                _powershell_quote(name) for name in dict.fromkeys(names)
+            )
+            filter_names = (
+                f"$names=@({quoted_names}); "
+            )
         manifest = ""
         if include_manifest:
             manifest = (
@@ -348,7 +368,10 @@ class Appx:
                 "size_bytes=$stateSize; file_count=[int]$stateFiles.Count } }; "
             )
         result = self._run(
-            "$records=@(Get-AppxPackage -AllUsers -ErrorAction Stop | ForEach-Object { "
+            filter_names
+            + "$records=@(Get-AppxPackage -AllUsers -ErrorAction Stop | "
+            + ("Where-Object { $names -contains $_.Name } | " if names is not None else "")
+            + "ForEach-Object { "
             "$p=$_; $record=[ordered]@{ Name=[string]$p.Name; "
             "PackageFamilyName=[string]$p.PackageFamilyName; PackageFullName=[string]$p.PackageFullName; "
             "Publisher=[string]$p.Publisher; PublisherId=[string]$p.PublisherId; "
@@ -434,6 +457,138 @@ class Appx:
             packages.append(package)
         return packages
 
+    def live_details(self, name: str) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact AppX package name")
+        quoted = _powershell_quote(name)
+        result = self._run(
+            f"$name={quoted}; "
+            "$packages=@(Get-AppxPackage -AllUsers -ErrorAction Stop | Where-Object {$_.Name -ieq $name}); "
+            "if ($packages.Count -eq 0) { [Console]::Error.WriteLine('Package not found'); exit 3 }; "
+            "$p=$packages[0]; $root=[string]$p.InstallLocation; "
+            "$paths=@(); try { $m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
+            "$paths=@($m.Package.Applications.Application | Where-Object {$null -ne $_.Executable} | "
+            "ForEach-Object {[IO.Path]::GetFullPath([IO.Path]::Combine($root,[string]$_.Executable))}) } catch {}; "
+            "function MatchingProcesses { Get-Process -ErrorAction SilentlyContinue | Where-Object { "
+            "try { $processPath=[string]$_.Path; if (-not $processPath) { $false } "
+            "elseif ($paths -contains $processPath) { $true } "
+            "elseif ($root -and $processPath.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) "
+            "{ $true } else { $false } } catch { $false } } }; "
+            "$before=@(MatchingProcesses); $beforeCpu=@{}; foreach ($item in $before) { "
+            "try { $beforeCpu[[string]$item.Id]=$item.TotalProcessorTime.TotalSeconds } catch {} }; "
+            "Start-Sleep -Milliseconds 1000; $after=@(MatchingProcesses); "
+            "$cpu=0.0; foreach ($item in $after) { "
+            "if ($beforeCpu.ContainsKey([string]$item.Id)) { "
+            "try { $cpu += $item.TotalProcessorTime.TotalSeconds - $beforeCpu[[string]$item.Id] } "
+            "catch {} } }; "
+            "$packageBytes=0; if ($root -and (Test-Path -LiteralPath $root)) { "
+            "$packageBytes=[int64]((Get-ChildItem -LiteralPath $root -File -Recurse -Force "
+            "-ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum) }; "
+            "$dataRoot=Join-Path $env:LOCALAPPDATA (Join-Path 'Packages' $p.PackageFamilyName); "
+            "$dataBytes=0; foreach ($state in @('LocalState','LocalCache','RoamingState','TempState')) { "
+            "$statePath=Join-Path $dataRoot $state; if (Test-Path -LiteralPath $statePath) { "
+            "$dataBytes += [int64]((Get-ChildItem -LiteralPath $statePath -File -Recurse -Force "
+            "-ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum) } }; "
+            "$memory=[int64](($after | ForEach-Object {[int64]$_.WorkingSet64} | "
+            "Measure-Object -Sum).Sum); "
+            "[ordered]@{ running=[bool]$after.Count; process_count=[int]$after.Count; "
+            "memory_bytes=$memory; cpu_percent=[double](($cpu / [Environment]::ProcessorCount) * 100); "
+            "package_bytes=$packageBytes; data_bytes=$dataBytes; "
+            "sampled_at=[DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress"
+        )
+        if result.returncode:
+            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ValueError("PowerShell returned invalid live AppX data") from exc
+        required = {
+            "running": bool,
+            "process_count": int,
+            "memory_bytes": int,
+            "cpu_percent": (int, float),
+            "package_bytes": int,
+            "data_bytes": int,
+            "sampled_at": str,
+        }
+        if not isinstance(data, dict) or any(
+            not isinstance(data.get(key), kinds)
+            for key, kinds in required.items()
+        ):
+            raise ValueError("PowerShell returned malformed live AppX data")
+        return data
+
+    def firewall(self, name: str, *, blocked: bool | None = None) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact AppX package name")
+        quoted = _powershell_quote(name)
+        rule_prefix = f"Windows Tweaks - Block {name} - "
+        if blocked is None:
+            script = (
+                f"$name={quoted}; "
+                "$packages=@(Get-AppxPackage -AllUsers -ErrorAction Stop | "
+                "Where-Object {$_.Name -ieq $name}); "
+                "if ($packages.Count -eq 0) { exit 3 }; "
+                "$p=$packages[0]; $root=[string]$p.InstallLocation; "
+                "$m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
+                "$paths=@($m.Package.Applications.Application | "
+                "Where-Object {$null -ne $_.Executable} | "
+                "ForEach-Object {[IO.Path]::Combine($root,[string]$_.Executable)}); "
+                f"$rules=@(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Outbound "
+                f"-DisplayName '{rule_prefix.replace(chr(39), chr(39)*2)}*' "
+                "-ErrorAction SilentlyContinue | ForEach-Object { "
+                "$rule=$_; $filter=$rule | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue; "
+                "[ordered]@{ name=[string]$rule.DisplayName; enabled=[bool]$rule.Enabled; "
+                "action=[string]$rule.Action; program=[string]$filter.Program } }); "
+                "[ordered]@{ executables=$paths; rules=$rules } | ConvertTo-Json -Depth 5 -Compress"
+            )
+        elif blocked:
+            script = (
+                f"$name={quoted}; "
+                "$packages=@(Get-AppxPackage -AllUsers -ErrorAction Stop | "
+                "Where-Object {$_.Name -ieq $name}); "
+                "if ($packages.Count -eq 0) { exit 3 }; "
+                "$p=$packages[0]; $root=[string]$p.InstallLocation; "
+                "$m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
+                "$paths=@($m.Package.Applications.Application | "
+                "Where-Object {$null -ne $_.Executable} | "
+                "ForEach-Object {[IO.Path]::Combine($root,[string]$_.Executable)} | "
+                "Where-Object {$_.Trim()}); "
+                "if ($paths.Count -eq 0) { [Console]::Error.WriteLine('No executable found'); exit 4 }; "
+                f"$index=0; foreach ($path in $paths) {{ $index++; "
+                f"New-NetFirewallRule -PolicyStore ActiveStore -DisplayName '{rule_prefix.replace(chr(39), chr(39)*2)}' + $index "
+                "-Direction Outbound -Action Block -Program $path -Profile Any -Enabled True "
+                "-ErrorAction Stop | Out-Null }; 'ok' | ConvertTo-Json"
+            )
+        else:
+            script = (
+                f"$prefix='{rule_prefix.replace(chr(39), chr(39)*2)}'; "
+                "Get-NetFirewallRule -PolicyStore ActiveStore -Direction Outbound "
+                "-ErrorAction SilentlyContinue | Where-Object { $_.DisplayName.StartsWith($prefix) } | "
+                "Remove-NetFirewallRule -ErrorAction Stop; 'ok' | ConvertTo-Json"
+            )
+        result = self._run(script)
+        if result.returncode:
+            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+        if blocked is not None:
+            return {"name": name, "blocked": blocked}
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ValueError("PowerShell returned invalid firewall data") from exc
+        if not isinstance(data, dict):
+            raise ValueError("PowerShell returned malformed firewall data")
+        rules = data.get("rules") or []
+        executables = data.get("executables") or []
+        if not isinstance(rules, list) or not isinstance(executables, list):
+            raise ValueError("PowerShell returned malformed firewall rule data")
+        return {
+            "name": name,
+            "blocked": any(bool(rule.get("enabled")) for rule in rules),
+            "executables": [str(path) for path in executables],
+            "rules": rules,
+        }
+
     def remove(self, name: str) -> None:
         quoted = _powershell_quote(name)[1:-1]
         result = self._run(
@@ -446,12 +601,76 @@ class Appx:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
 
 class Services:
+    def live_details(self, name: str) -> dict:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Provide an exact service name")
+        quoted = _powershell_quote(name)
+        result = _run_powershell(
+            f"$name={quoted}; "
+            "$service=Get-CimInstance Win32_Service -ErrorAction Stop | "
+            "Where-Object {$_.Name -ieq $name} | Select-Object -First 1; "
+            "if (-not $service) { [Console]::Error.WriteLine('Service not found'); exit 3 }; "
+            "$pid=[int]$service.ProcessId; $running=$pid -gt 0; "
+            "$path=[string]$service.PathName; $shared=$service.ServiceType -like '*ShareProcess*'; "
+            "$executable=$null; if ($path -match '^\\s*\"([^\"]+)\"') { $executable=$Matches[1] } "
+            "elseif ($path -match '^\\s*(\\S+)') { $executable=$Matches[1] }; "
+            "$before=$null; $beforeCpu=0.0; if ($running) { "
+            "try { $before=Get-Process -Id $pid -ErrorAction Stop; "
+            "$beforeCpu=$before.TotalProcessorTime.TotalSeconds } catch { $running=$false } }; "
+            "Start-Sleep -Milliseconds 1000; $after=$null; $cpu=0.0; $memory=0; "
+            "if ($running) { try { $after=Get-Process -Id $pid -ErrorAction Stop; "
+            "$cpu=($after.TotalProcessorTime.TotalSeconds-$beforeCpu) / "
+            "[Environment]::ProcessorCount * 100; $memory=[int64]$after.WorkingSet64 } catch {} }; "
+            "$size=0; $expanded=[Environment]::ExpandEnvironmentVariables($executable); "
+            "if ($expanded -and (Test-Path -LiteralPath $expanded -PathType Leaf)) { "
+            "try { $size=[int64](Get-Item -LiteralPath $expanded).Length } catch {} }; "
+            "[ordered]@{ running=[bool]$running; process_count=[int]([bool]$running); "
+            "process_id=[int]$pid; shared_process=[bool]$shared; "
+            "memory_bytes=[int64]$memory; cpu_percent=[double]$cpu; "
+            "executable_bytes=[int64]$size; executable=[string]$expanded; "
+            "sampled_at=[DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress"
+        )
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise ValueError("PowerShell returned invalid live service data") from exc
+        required = {
+            "running": bool,
+            "process_count": int,
+            "process_id": int,
+            "shared_process": bool,
+            "memory_bytes": int,
+            "cpu_percent": (int, float),
+            "executable_bytes": int,
+            "executable": str,
+            "sampled_at": str,
+        }
+        if result.returncode:
+            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+        if not isinstance(data, dict) or any(
+            not isinstance(data.get(key), kinds)
+            for key, kinds in required.items()
+        ):
+            raise ValueError("PowerShell returned malformed live service data")
+        return data
+
     def list_services(self) -> list[dict]:
         result = _run_powershell(
             r"""
 Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
   $service=$_
   $delayed=$false
+  $processId=[int]$service.ProcessId
+  $memoryBytes=0
+  try { if ($processId -gt 0) { $memoryBytes=[int64](Get-Process -Id $processId -ErrorAction Stop).WorkingSet64 } } catch {}
+  $executable=[string]$service.PathName
+  if ($executable -match '^\\s*\"([^\"]+)\"') { $executable=$Matches[1] }
+  elseif ($executable -match '^\\s*(\\S+)') { $executable=$Matches[1] }
+  $executable=[Environment]::ExpandEnvironmentVariables($executable)
+  $executableBytes=0
+  try { if ($executable -and (Test-Path -LiteralPath $executable -PathType Leaf)) {
+    $executableBytes=[int64](Get-Item -LiteralPath $executable).Length
+  } } catch {}
   try {
     $value=Get-ItemPropertyValue -LiteralPath (
       "Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$($service.Name)"
@@ -467,6 +686,11 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
     delayed_auto=$delayed
     dependencies=@([string[]]$service.ServicesDependedOn)
     service_type=[string]$service.ServiceType
+    process_id=$processId
+    shared_process=[bool]($service.ServiceType -like '*ShareProcess*')
+    memory_bytes=$memoryBytes
+    executable=[string]$executable
+    executable_bytes=$executableBytes
   }
 } | Sort-Object display_name | ConvertTo-Json -Depth 4 -Compress
 """
@@ -500,6 +724,11 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
                 "delayed_auto": bool(item.get("delayed_auto", False)),
                 "dependencies": [str(value) for value in dependencies],
                 "service_type": str(item.get("service_type") or ""),
+                "process_id": int(item.get("process_id") or 0),
+                "shared_process": bool(item.get("shared_process", False)),
+                "memory_bytes": int(item.get("memory_bytes") or 0),
+                "executable": str(item.get("executable") or ""),
+                "executable_bytes": int(item.get("executable_bytes") or 0),
             })
         return services
 

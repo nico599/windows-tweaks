@@ -109,8 +109,14 @@ def test_service_inventory_excludes_paths_but_keeps_identity(monkeypatch):
         returncode=0, stdout=json.dumps(data), stderr=""
     ))
     services = Services().list_services()
-    assert services == data
-    assert "path" not in services[0]
+    assert services[0] == {
+        **data[0],
+        "process_id": 0,
+        "shared_process": False,
+        "memory_bytes": 0,
+        "executable": "",
+        "executable_bytes": 0,
+    }
 
 
 @pytest.mark.parametrize("dependencies", [None, "RPCSS", ["RPCSS"]])
@@ -150,6 +156,31 @@ def test_service_actions_use_validated_powershell_commands(monkeypatch):
     assert "Stop-Service -Name 'WSearch'" in scripts[0]
     assert "Set-Service -Name 'WSearch' -StartupType Disabled" in scripts[1]
     assert "Set-Service -Name 'WSearch' -StartupType Manual" in scripts[2]
+
+
+def test_service_live_details_parse_process_metrics(monkeypatch):
+    payload = {
+        "running": True,
+        "process_count": 1,
+        "process_id": 4120,
+        "shared_process": True,
+        "memory_bytes": 524288,
+        "cpu_percent": 0.75,
+        "executable_bytes": 1048576,
+        "executable": r"C:\Windows\System32\svchost.exe",
+        "sampled_at": "2027-01-01T00:00:00Z",
+    }
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps(payload),
+        stderr="",
+    ))
+
+    result = Services().live_details("WSearch")
+
+    assert result["shared_process"] is True
+    assert result["memory_bytes"] == 524288
+    assert result["cpu_percent"] == 0.75
 
 
 def test_visual_effects_read_and_write_through_system_parameters(monkeypatch):
