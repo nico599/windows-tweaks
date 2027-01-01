@@ -35,7 +35,7 @@ var N = globalThis, I = N.ShadowRoot && (N.ShadyCSS === void 0 || N.ShadyCSS.nat
 })(r) : r;
 
 // node_modules/@lit/reactive-element/reactive-element.js
-var { is: xe, defineProperty: $e, getOwnPropertyDescriptor: we, getOwnPropertyNames: ke, getOwnPropertySymbols: _e, getPrototypeOf: Se } = Object, D = globalThis, re = D.trustedTypes, Ae = re ? re.emptyScript : "", Ce = D.reactiveElementPolyfillSupport, R = (r, e) => r, V = { toAttribute(r, e) {
+var { is: ye, defineProperty: $e, getOwnPropertyDescriptor: we, getOwnPropertyNames: ke, getOwnPropertySymbols: _e, getPrototypeOf: Se } = Object, D = globalThis, re = D.trustedTypes, Ae = re ? re.emptyScript : "", Ce = D.reactiveElementPolyfillSupport, R = (r, e) => r, V = { toAttribute(r, e) {
   switch (e) {
     case Boolean:
       r = r ? Ae : null;
@@ -63,9 +63,9 @@ var { is: xe, defineProperty: $e, getOwnPropertyDescriptor: we, getOwnPropertyNa
       }
   }
   return t;
-} }, ne = (r, e) => !xe(r, e), oe = { attribute: !0, type: String, converter: V, reflect: !1, useDefault: !1, hasChanged: ne };
+} }, ne = (r, e) => !ye(r, e), oe = { attribute: !0, type: String, converter: V, reflect: !1, useDefault: !1, hasChanged: ne };
 Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), D.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-var y = class extends HTMLElement {
+var x = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ??= []).push(e);
   }
@@ -245,7 +245,7 @@ var y = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-y.elementStyles = [], y.shadowRootOptions = { mode: "open" }, y[R("elementProperties")] = /* @__PURE__ */ new Map(), y[R("finalized")] = /* @__PURE__ */ new Map(), Ce?.({ ReactiveElement: y }), (D.reactiveElementVersions ??= []).push("2.1.2");
+x.elementStyles = [], x.shadowRootOptions = { mode: "open" }, x[R("elementProperties")] = /* @__PURE__ */ new Map(), x[R("finalized")] = /* @__PURE__ */ new Map(), Ce?.({ ReactiveElement: x }), (D.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
 var G = globalThis, de = (r) => r, L = G.trustedTypes, le = L ? L.createPolicy("lit-html", { createHTML: (r) => r }) : void 0, be = "$lit$", $ = `lit$${Math.random().toFixed(9).slice(2)}$`, me = "?" + $, Ee = `<${me}>`, S = document, P = () => S.createComment(""), z = (r) => r === null || typeof r != "object" && typeof r != "function", Z = Array.isArray, Me = (r) => Z(r) || typeof r?.[Symbol.iterator] == "function", q = `[ 	
@@ -277,7 +277,7 @@ var Re = (r, e) => {
       if (i.nodeType === 1) {
         if (i.hasAttributes()) for (let h of i.getAttributeNames()) if (h.endsWith(be)) {
           let o = b[n++], p = i.getAttribute(h).split($), f = /([.?@])?(.*)/.exec(o);
-          c.push({ type: 1, index: a, name: f[2], strings: p, ctor: f[1] === "." ? Q : f[1] === "?" ? Y : f[1] === "@" ? K : E }), i.removeAttribute(h);
+          c.push({ type: 1, index: a, name: f[2], strings: p, ctor: f[1] === "." ? Q : f[1] === "?" ? K : f[1] === "@" ? Y : E }), i.removeAttribute(h);
         } else h.startsWith($) && (c.push({ type: 6, index: a }), i.removeAttribute(h));
         if (fe.test(i.tagName)) {
           let h = i.textContent.split($), o = h.length - 1;
@@ -417,14 +417,14 @@ var F = class {
   j(e) {
     this.element[this.name] = e === m ? void 0 : e;
   }
-}, Y = class extends E {
+}, K = class extends E {
   constructor() {
     super(...arguments), this.type = 4;
   }
   j(e) {
     this.element.toggleAttribute(this.name, !!e && e !== m);
   }
-}, K = class extends E {
+}, Y = class extends E {
   constructor(e, t, s, i, a) {
     super(e, t, s, i, a), this.type = 5;
   }
@@ -449,7 +449,7 @@ var F = class {
 };
 var Oe = G.litHtmlPolyfillSupport;
 Oe?.(U, T), (G.litHtmlVersions ??= []).push("3.3.3");
-var ye = (r, e, t) => {
+var xe = (r, e, t) => {
   let s = t?.renderBefore ?? e, i = s._$litPart$;
   if (i === void 0) {
     let a = t?.renderBefore ?? null;
@@ -459,7 +459,7 @@ var ye = (r, e, t) => {
 };
 
 // node_modules/lit-element/lit-element.js
-var ee = globalThis, w = class extends y {
+var ee = globalThis, w = class extends x {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -469,7 +469,7 @@ var ee = globalThis, w = class extends y {
   }
   update(e) {
     let t = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = ye(t, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = xe(t, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -513,7 +513,7 @@ var ze = [
   "Registry backups": "Restore, export, or import registry backups.",
   "Audit log": "Review commands executed and changes recorded locally.",
   About: "Learn about the desktop application and its safety model."
-}, x = [
+}, y = [
   {
     key: "use_office_365",
     title: "Microsoft 365 and Office",
@@ -985,14 +985,15 @@ var te = class extends w {
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .update-button {
-      position: relative; padding-left: 23px;
+      position: relative;
       color: #6b4f00; background: #fef3d0; border-color: #efd99b;
     }
     .update-button::before {
-      content: ""; position: absolute; left: 9px; top: 50%;
-      width: 7px; height: 7px; border-radius: 50%;
+      content: ""; position: absolute; right: -3px; top: -4px; z-index: 1;
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 2px solid var(--surface);
       background: #d93025; box-shadow: 0 0 0 0 rgba(217, 48, 37, .42);
-      transform: translateY(-50%); animation: update-pulse 1.8s ease-out infinite;
+      animation: update-pulse 1.8s ease-out infinite;
     }
     @keyframes update-pulse {
       0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .42); }
@@ -1206,14 +1207,14 @@ var te = class extends w {
   }
   renderSetup() {
     let e = this.data?.preferences || {};
-    if (this.setupStep >= x.length)
+    if (this.setupStep >= y.length)
       return d`
         <div class="wizard">
-          <div class="wizard-step">Step ${x.length + 1} of ${x.length + 1}</div>
+          <div class="wizard-step">Step ${y.length + 1} of ${y.length + 1}</div>
           <h2>Review your setup</h2>
           <p>These choices protect features and select defaults. Nothing changes until you review and apply the resulting tweaks later.</p>
           <div class="wizard-review">
-            ${x.map((l) => {
+            ${y.map((l) => {
         let c = !!e[l.key], g = l.inverted ? !c : c;
         return d`<div><strong>${l.title}</strong><br>${g ? l.yes : l.no}</div>`;
       })}
@@ -1230,10 +1231,10 @@ var te = class extends w {
       })}>Save setup</button>
           </div>
         </div>`;
-    let t = x[this.setupStep], s = !!e[t.key], i = t.inverted ? !s : s, a = (l) => {
+    let t = y[this.setupStep], s = !!e[t.key], i = t.inverted ? !s : s, a = (l) => {
       this.data.preferences[t.key] = t.inverted ? !l : l, this.requestUpdate();
     }, n = async () => {
-      if (this.setupStep < x.length - 1) {
+      if (this.setupStep < y.length - 1) {
         this.setupStep += 1;
         return;
       }
@@ -1245,10 +1246,10 @@ var te = class extends w {
     };
     return d`
       <div class="wizard">
-        <div class="wizard-progress">${x.map((l, c) => d`
+        <div class="wizard-progress">${y.map((l, c) => d`
           <span class=${c <= this.setupStep ? "complete" : ""}></span>
         `)}</div>
-        <div class="wizard-step">Step ${this.setupStep + 1} of ${x.length + 1}</div>
+        <div class="wizard-step">Step ${this.setupStep + 1} of ${y.length + 1}</div>
         <h2>${t.title}</h2>
         <p>${t.description}</p>
         <div class="wizard-choices">
@@ -1265,7 +1266,7 @@ var te = class extends w {
       this.setupStep -= 1;
     }}>Back</button>
           <button class="action primary" @click=${n}>
-            ${this.setupStep === x.length - 1 ? "Review choices" : "Continue"}
+            ${this.setupStep === y.length - 1 ? "Review choices" : "Continue"}
           </button>
         </div>
       </div>`;

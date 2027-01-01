@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -161,6 +162,7 @@ def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
     calls = []
     status = {
         "branch": "dev",
+        "current_branch": "dev",
         "current_commit": "a" * 40,
         "remote_commit": "b" * 40,
         "revisions_differ": True,
@@ -170,12 +172,53 @@ def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
         updater, "check_current_update",
         lambda **kwargs: calls.append(kwargs) or status,
     )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess([], 0, "dev\n", ""),
+    )
     assert updater.update_notice() == status
     assert updater.update_notice() == status
     assert calls == [{"timeout": 5}]
     monkeypatch.setenv("WT_UPDATE_CHECK", "0")
     assert updater.update_notice(force=True) is None
     assert len(calls) == 1
+
+
+def test_update_notice_discards_cache_after_branch_switch(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    old = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    current = {**old, "branch": "main", "current_branch": "main"}
+    path = tmp_path / "state" / "update-notice.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": old,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess([], 0, "main\n", ""),
+    )
+    monkeypatch.setattr(
+        updater,
+        "check_current_update",
+        lambda **kwargs: current,
+    )
+
+    assert updater.update_notice() == current
 
 
 def test_update_preserves_ignored_file_that_conflicts_with_remote(checkout, monkeypatch):

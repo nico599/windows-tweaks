@@ -311,6 +311,12 @@ class TweaksService:
             raise ValueError("WT_BACKUP_LIMIT must be an integer") from exc
         if self.backup_limit < 1:
             raise ValueError("WT_BACKUP_LIMIT must be at least 1")
+        try:
+            self.appx_cache_ttl = int(os.environ.get("WT_APPX_CACHE_TTL", "300"))
+        except ValueError as exc:
+            raise ValueError("WT_APPX_CACHE_TTL must be an integer") from exc
+        if self.appx_cache_ttl < 0:
+            raise ValueError("WT_APPX_CACHE_TTL must be non-negative")
 
     @property
     def registry(self) -> Registry:
@@ -696,7 +702,8 @@ class TweaksService:
 
     def query(self, selected_ids: list[str] | None = None, *,
               all_registry: bool = False, all_appx: bool = False,
-              include_appx_manifest: bool = True, appx_names: list[str] | None = None) -> dict:
+              include_appx_manifest: bool = True, appx_names: list[str] | None = None,
+              refresh_appx: bool = False) -> dict:
         choices = self._require_preferences()
         if appx_names is not None:
             choices = self._choices({**choices, "selected_appx_names": appx_names})
@@ -789,7 +796,10 @@ class TweaksService:
         apps = []
         packages = []
         if inspect_appx and (choices["selected_appx_names"] or all_appx):
-            packages = self.list_appx(include_manifest=all_appx and include_appx_manifest)["packages"]
+            packages = self.list_appx(
+                include_manifest=all_appx and include_appx_manifest,
+                refresh=refresh_appx,
+            )["packages"]
             for name in choices["selected_appx_names"]:
                 matches = [item for item in packages if item["name"].casefold() == name.casefold()]
                 if not matches:
@@ -910,7 +920,11 @@ class TweaksService:
 
     def apply(self, selected_ids: list[str] | None = None, dry_run: bool = False,
               expected: dict | None = None, *, appx_names: list[str] | None = None) -> dict:
-        plan = self.query(selected_ids, appx_names=appx_names)
+        plan = self.query(
+            selected_ids,
+            appx_names=appx_names,
+            refresh_appx=True,
+        )
         if dry_run:
             return {**plan, "dry_run": True}
         if expected is not None and plan != expected:
@@ -1022,7 +1036,7 @@ class TweaksService:
                 item.update(status="skipped", error="Registry changes failed")
         elif pending_apps:
             try:
-                packages = self.list_appx()["packages"]
+                packages = self.list_appx(refresh=True)["packages"]
             except (OSError, ValueError) as exc:
                 for item in pending_apps:
                     item.update(status="failed", error=str(exc))
@@ -1037,6 +1051,7 @@ class TweaksService:
                     else:
                         try:
                             self.appx.remove(matches[0]["name"])
+                            self._invalidate_appx_inventory()
                             item["status"] = "removed"
                         except OSError as exc:
                             item.update(status="failed", error=str(exc))
@@ -1324,7 +1339,7 @@ class TweaksService:
         return recommendations, review
 
     def list_appx(self, category: str = "all", preferences: dict[str, bool] | None = None,
-                  *, include_manifest: bool = False) -> dict:
+                  *, include_manifest: bool = False, refresh: bool = False) -> dict:
         if category not in ("all", "recommended", "candidate", "protected", "other", "selected"):
             raise ValueError(f"Unknown AppX category: {category}")
         patterns = self._appx_protection()
@@ -1336,7 +1351,7 @@ class TweaksService:
         user_protected = {name.casefold() for name in choices.get("appx_protected_names", [])} if choices else set()
         user_safe = {name.casefold() for name in choices.get("appx_safe_to_remove_names", [])} if choices else set()
         results = []
-        packages = self.appx.list(include_manifest=True) if include_manifest else self.appx.list()
+        packages = self._appx_inventory(include_manifest, refresh=refresh)
         for package in packages:
             name = package["name"]
             system = any(fnmatch.fnmatchcase(name.casefold(), pattern.casefold()) for pattern in patterns)
@@ -1368,6 +1383,61 @@ class TweaksService:
                                 ] if classification == "recommended" else []),
                                 "selected_for_removal": name.casefold() in selected})
         return {"packages_found": len(results), "packages": results}
+
+    def _appx_inventory_cache_path(self) -> Path:
+        return self.state_dir / "appx-inventory.json"
+
+    def _invalidate_appx_inventory(self) -> None:
+        self._appx_inventory_cache_path().unlink(missing_ok=True)
+
+    def _appx_inventory(
+        self,
+        include_manifest: bool,
+        *,
+        refresh: bool = False,
+    ) -> list[dict]:
+        path = self._appx_inventory_cache_path()
+        if self.appx_cache_ttl > 0 and not refresh:
+            try:
+                cached = json.loads(path.read_text(encoding="utf-8"))
+                checked_at = datetime.fromisoformat(cached["checked_at"])
+                packages = cached["packages"]
+                cache_has_manifest = cached["include_manifest"]
+                if (
+                    datetime.now(timezone.utc).timestamp() - checked_at.timestamp()
+                    <= self.appx_cache_ttl
+                    and cache_has_manifest == include_manifest
+                    and isinstance(packages, list)
+                    and all(isinstance(item, dict) for item in packages)
+                ):
+                    return packages
+            except FileNotFoundError:
+                pass
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError, AttributeError):
+                path.unlink(missing_ok=True)
+
+        packages = (
+            self.appx.list(include_manifest=True)
+            if include_manifest
+            else self.appx.list()
+        )
+        if self.appx_cache_ttl > 0:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+                "include_manifest": include_manifest,
+                "packages": packages,
+            }
+            temporary = path.with_suffix(".json.tmp")
+            try:
+                with temporary.open("x", encoding="utf-8") as stream:
+                    json.dump(payload, stream, indent=2, ensure_ascii=False)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return packages
 
     def _disabled_startup_path(self) -> Path:
         return self.state_dir / "disabled-startup.json"

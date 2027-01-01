@@ -505,14 +505,15 @@ class WindowsTweaksApp extends LitElement {
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .update-button {
-      position: relative; padding-left: 23px;
+      position: relative;
       color: #6b4f00; background: #fef3d0; border-color: #efd99b;
     }
     .update-button::before {
-      content: ""; position: absolute; left: 9px; top: 50%;
-      width: 7px; height: 7px; border-radius: 50%;
+      content: ""; position: absolute; right: -3px; top: -4px; z-index: 1;
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 2px solid var(--surface);
       background: #d93025; box-shadow: 0 0 0 0 rgba(217, 48, 37, .42);
-      transform: translateY(-50%); animation: update-pulse 1.8s ease-out infinite;
+      animation: update-pulse 1.8s ease-out infinite;
     }
     @keyframes update-pulse {
       0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .42); }
