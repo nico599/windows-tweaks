@@ -1,44 +1,44 @@
 // node_modules/@lit/reactive-element/css-tag.js
-var T = globalThis, H = T.ShadowRoot && (T.ShadyCSS === void 0 || T.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, j = /* @__PURE__ */ Symbol(), te = /* @__PURE__ */ new WeakMap(), C = class {
-  constructor(e, t, i) {
-    if (this._$cssResult$ = !0, i !== j) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
+var N = globalThis, I = N.ShadowRoot && (N.ShadyCSS === void 0 || N.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, D = /* @__PURE__ */ Symbol(), se = /* @__PURE__ */ new WeakMap(), M = class {
+  constructor(e, t, s) {
+    if (this._$cssResult$ = !0, s !== D) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = e, this.t = t;
   }
   get styleSheet() {
     let e = this.o, t = this.t;
-    if (H && e === void 0) {
-      let i = t !== void 0 && t.length === 1;
-      i && (e = te.get(t)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), i && te.set(t, e));
+    if (I && e === void 0) {
+      let s = t !== void 0 && t.length === 1;
+      s && (e = se.get(t)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), s && se.set(t, e));
     }
     return e;
   }
   toString() {
     return this.cssText;
   }
-}, se = (a) => new C(typeof a == "string" ? a : a + "", void 0, j), D = (a, ...e) => {
-  let t = a.length === 1 ? a[0] : e.reduce((i, s, r) => i + ((o) => {
+}, ie = (a) => new M(typeof a == "string" ? a : a + "", void 0, D), B = (a, ...e) => {
+  let t = a.length === 1 ? a[0] : e.reduce((s, i, r) => s + ((o) => {
     if (o._$cssResult$ === !0) return o.cssText;
     if (typeof o == "number") return o;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + o + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
-  })(s) + a[r + 1], a[0]);
-  return new C(t, a, j);
-}, ie = (a, e) => {
-  if (H) a.adoptedStyleSheets = e.map((t) => t instanceof CSSStyleSheet ? t : t.styleSheet);
+  })(i) + a[r + 1], a[0]);
+  return new M(t, a, D);
+}, re = (a, e) => {
+  if (I) a.adoptedStyleSheets = e.map((t) => t instanceof CSSStyleSheet ? t : t.styleSheet);
   else for (let t of e) {
-    let i = document.createElement("style"), s = T.litNonce;
-    s !== void 0 && i.setAttribute("nonce", s), i.textContent = t.cssText, a.appendChild(i);
+    let s = document.createElement("style"), i = N.litNonce;
+    i !== void 0 && s.setAttribute("nonce", i), s.textContent = t.cssText, a.appendChild(s);
   }
-}, V = H ? (a) => a : (a) => a instanceof CSSStyleSheet ? ((e) => {
+}, W = I ? (a) => a : (a) => a instanceof CSSStyleSheet ? ((e) => {
   let t = "";
-  for (let i of e.cssRules) t += i.cssText;
-  return se(t);
+  for (let s of e.cssRules) t += s.cssText;
+  return ie(t);
 })(a) : a;
 
 // node_modules/@lit/reactive-element/reactive-element.js
-var { is: $e, defineProperty: ye, getOwnPropertyDescriptor: xe, getOwnPropertyNames: we, getOwnPropertySymbols: _e, getPrototypeOf: ke } = Object, I = globalThis, re = I.trustedTypes, Se = re ? re.emptyScript : "", Ae = I.reactiveElementPolyfillSupport, M = (a, e) => a, B = { toAttribute(a, e) {
+var { is: xe, defineProperty: $e, getOwnPropertyDescriptor: we, getOwnPropertyNames: _e, getOwnPropertySymbols: ke, getPrototypeOf: Se } = Object, H = globalThis, ae = H.trustedTypes, Ae = ae ? ae.emptyScript : "", Ce = H.reactiveElementPolyfillSupport, R = (a, e) => a, V = { toAttribute(a, e) {
   switch (e) {
     case Boolean:
-      a = a ? Se : null;
+      a = a ? Ae : null;
       break;
     case Object:
     case Array:
@@ -63,69 +63,69 @@ var { is: $e, defineProperty: ye, getOwnPropertyDescriptor: xe, getOwnPropertyNa
       }
   }
   return t;
-} }, ne = (a, e) => !$e(a, e), ae = { attribute: !0, type: String, converter: B, reflect: !1, useDefault: !1, hasChanged: ne };
-Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), I.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-var v = class extends HTMLElement {
+} }, oe = (a, e) => !xe(a, e), ne = { attribute: !0, type: String, converter: V, reflect: !1, useDefault: !1, hasChanged: oe };
+Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), H.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+var y = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ??= []).push(e);
   }
   static get observedAttributes() {
     return this.finalize(), this._$Eh && [...this._$Eh.keys()];
   }
-  static createProperty(e, t = ae) {
+  static createProperty(e, t = ne) {
     if (t.state && (t.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(e) && ((t = Object.create(t)).wrapped = !0), this.elementProperties.set(e, t), !t.noAccessor) {
-      let i = /* @__PURE__ */ Symbol(), s = this.getPropertyDescriptor(e, i, t);
-      s !== void 0 && ye(this.prototype, e, s);
+      let s = /* @__PURE__ */ Symbol(), i = this.getPropertyDescriptor(e, s, t);
+      i !== void 0 && $e(this.prototype, e, i);
     }
   }
-  static getPropertyDescriptor(e, t, i) {
-    let { get: s, set: r } = xe(this.prototype, e) ?? { get() {
+  static getPropertyDescriptor(e, t, s) {
+    let { get: i, set: r } = we(this.prototype, e) ?? { get() {
       return this[t];
     }, set(o) {
       this[t] = o;
     } };
-    return { get: s, set(o) {
-      let p = s?.call(this);
-      r?.call(this, o), this.requestUpdate(e, p, i);
+    return { get: i, set(o) {
+      let c = i?.call(this);
+      r?.call(this, o), this.requestUpdate(e, c, s);
     }, configurable: !0, enumerable: !0 };
   }
   static getPropertyOptions(e) {
-    return this.elementProperties.get(e) ?? ae;
+    return this.elementProperties.get(e) ?? ne;
   }
   static _$Ei() {
-    if (this.hasOwnProperty(M("elementProperties"))) return;
-    let e = ke(this);
+    if (this.hasOwnProperty(R("elementProperties"))) return;
+    let e = Se(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
-    if (this.hasOwnProperty(M("finalized"))) return;
-    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(M("properties"))) {
-      let t = this.properties, i = [...we(t), ..._e(t)];
-      for (let s of i) this.createProperty(s, t[s]);
+    if (this.hasOwnProperty(R("finalized"))) return;
+    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(R("properties"))) {
+      let t = this.properties, s = [..._e(t), ...ke(t)];
+      for (let i of s) this.createProperty(i, t[i]);
     }
     let e = this[Symbol.metadata];
     if (e !== null) {
       let t = litPropertyMetadata.get(e);
-      if (t !== void 0) for (let [i, s] of t) this.elementProperties.set(i, s);
+      if (t !== void 0) for (let [s, i] of t) this.elementProperties.set(s, i);
     }
     this._$Eh = /* @__PURE__ */ new Map();
-    for (let [t, i] of this.elementProperties) {
-      let s = this._$Eu(t, i);
-      s !== void 0 && this._$Eh.set(s, t);
+    for (let [t, s] of this.elementProperties) {
+      let i = this._$Eu(t, s);
+      i !== void 0 && this._$Eh.set(i, t);
     }
     this.elementStyles = this.finalizeStyles(this.styles);
   }
   static finalizeStyles(e) {
     let t = [];
     if (Array.isArray(e)) {
-      let i = new Set(e.flat(1 / 0).reverse());
-      for (let s of i) t.unshift(V(s));
-    } else e !== void 0 && t.push(V(e));
+      let s = new Set(e.flat(1 / 0).reverse());
+      for (let i of s) t.unshift(W(i));
+    } else e !== void 0 && t.push(W(e));
     return t;
   }
   static _$Eu(e, t) {
-    let i = t.attribute;
-    return i === !1 ? void 0 : typeof i == "string" ? i : typeof e == "string" ? e.toLowerCase() : void 0;
+    let s = t.attribute;
+    return s === !1 ? void 0 : typeof s == "string" ? s : typeof e == "string" ? e.toLowerCase() : void 0;
   }
   constructor() {
     super(), this._$Ep = void 0, this.isUpdatePending = !1, this.hasUpdated = !1, this._$Em = null, this._$Ev();
@@ -141,12 +141,12 @@ var v = class extends HTMLElement {
   }
   _$E_() {
     let e = /* @__PURE__ */ new Map(), t = this.constructor.elementProperties;
-    for (let i of t.keys()) this.hasOwnProperty(i) && (e.set(i, this[i]), delete this[i]);
+    for (let s of t.keys()) this.hasOwnProperty(s) && (e.set(s, this[s]), delete this[s]);
     e.size > 0 && (this._$Ep = e);
   }
   createRenderRoot() {
     let e = this.shadowRoot ?? this.attachShadow(this.constructor.shadowRootOptions);
-    return ie(e, this.constructor.elementStyles), e;
+    return re(e, this.constructor.elementStyles), e;
   }
   connectedCallback() {
     this.renderRoot ??= this.createRenderRoot(), this.enableUpdating(!0), this._$EO?.forEach((e) => e.hostConnected?.());
@@ -156,35 +156,35 @@ var v = class extends HTMLElement {
   disconnectedCallback() {
     this._$EO?.forEach((e) => e.hostDisconnected?.());
   }
-  attributeChangedCallback(e, t, i) {
-    this._$AK(e, i);
+  attributeChangedCallback(e, t, s) {
+    this._$AK(e, s);
   }
   _$ET(e, t) {
-    let i = this.constructor.elementProperties.get(e), s = this.constructor._$Eu(e, i);
-    if (s !== void 0 && i.reflect === !0) {
-      let r = (i.converter?.toAttribute !== void 0 ? i.converter : B).toAttribute(t, i.type);
-      this._$Em = e, r == null ? this.removeAttribute(s) : this.setAttribute(s, r), this._$Em = null;
+    let s = this.constructor.elementProperties.get(e), i = this.constructor._$Eu(e, s);
+    if (i !== void 0 && s.reflect === !0) {
+      let r = (s.converter?.toAttribute !== void 0 ? s.converter : V).toAttribute(t, s.type);
+      this._$Em = e, r == null ? this.removeAttribute(i) : this.setAttribute(i, r), this._$Em = null;
     }
   }
   _$AK(e, t) {
-    let i = this.constructor, s = i._$Eh.get(e);
-    if (s !== void 0 && this._$Em !== s) {
-      let r = i.getPropertyOptions(s), o = typeof r.converter == "function" ? { fromAttribute: r.converter } : r.converter?.fromAttribute !== void 0 ? r.converter : B;
-      this._$Em = s;
-      let p = o.fromAttribute(t, r.type);
-      this[s] = p ?? this._$Ej?.get(s) ?? p, this._$Em = null;
+    let s = this.constructor, i = s._$Eh.get(e);
+    if (i !== void 0 && this._$Em !== i) {
+      let r = s.getPropertyOptions(i), o = typeof r.converter == "function" ? { fromAttribute: r.converter } : r.converter?.fromAttribute !== void 0 ? r.converter : V;
+      this._$Em = i;
+      let c = o.fromAttribute(t, r.type);
+      this[i] = c ?? this._$Ej?.get(i) ?? c, this._$Em = null;
     }
   }
-  requestUpdate(e, t, i, s = !1, r) {
+  requestUpdate(e, t, s, i = !1, r) {
     if (e !== void 0) {
       let o = this.constructor;
-      if (s === !1 && (r = this[e]), i ??= o.getPropertyOptions(e), !((i.hasChanged ?? ne)(r, t) || i.useDefault && i.reflect && r === this._$Ej?.get(e) && !this.hasAttribute(o._$Eu(e, i)))) return;
-      this.C(e, t, i);
+      if (i === !1 && (r = this[e]), s ??= o.getPropertyOptions(e), !((s.hasChanged ?? oe)(r, t) || s.useDefault && s.reflect && r === this._$Ej?.get(e) && !this.hasAttribute(o._$Eu(e, s)))) return;
+      this.C(e, t, s);
     }
     this.isUpdatePending === !1 && (this._$ES = this._$EP());
   }
-  C(e, t, { useDefault: i, reflect: s, wrapped: r }, o) {
-    i && !(this._$Ej ??= /* @__PURE__ */ new Map()).has(e) && (this._$Ej.set(e, o ?? t ?? this[e]), r !== !0 || o !== void 0) || (this._$AL.has(e) || (this.hasUpdated || i || (t = void 0), this._$AL.set(e, t)), s === !0 && this._$Em !== e && (this._$Eq ??= /* @__PURE__ */ new Set()).add(e));
+  C(e, t, { useDefault: s, reflect: i, wrapped: r }, o) {
+    s && !(this._$Ej ??= /* @__PURE__ */ new Map()).has(e) && (this._$Ej.set(e, o ?? t ?? this[e]), r !== !0 || o !== void 0) || (this._$AL.has(e) || (this.hasUpdated || s || (t = void 0), this._$AL.set(e, t)), i === !0 && this._$Em !== e && (this._$Eq ??= /* @__PURE__ */ new Set()).add(e));
   }
   async _$EP() {
     this.isUpdatePending = !0;
@@ -203,20 +203,20 @@ var v = class extends HTMLElement {
     if (!this.isUpdatePending) return;
     if (!this.hasUpdated) {
       if (this.renderRoot ??= this.createRenderRoot(), this._$Ep) {
-        for (let [s, r] of this._$Ep) this[s] = r;
+        for (let [i, r] of this._$Ep) this[i] = r;
         this._$Ep = void 0;
       }
-      let i = this.constructor.elementProperties;
-      if (i.size > 0) for (let [s, r] of i) {
-        let { wrapped: o } = r, p = this[s];
-        o !== !0 || this._$AL.has(s) || p === void 0 || this.C(s, void 0, r, p);
+      let s = this.constructor.elementProperties;
+      if (s.size > 0) for (let [i, r] of s) {
+        let { wrapped: o } = r, c = this[i];
+        o !== !0 || this._$AL.has(i) || c === void 0 || this.C(i, void 0, r, c);
       }
     }
     let e = !1, t = this._$AL;
     try {
-      e = this.shouldUpdate(t), e ? (this.willUpdate(t), this._$EO?.forEach((i) => i.hostUpdate?.()), this.update(t)) : this._$EM();
-    } catch (i) {
-      throw e = !1, this._$EM(), i;
+      e = this.shouldUpdate(t), e ? (this.willUpdate(t), this._$EO?.forEach((s) => s.hostUpdate?.()), this.update(t)) : this._$EM();
+    } catch (s) {
+      throw e = !1, this._$EM(), s;
     }
     e && this._$AE(t);
   }
@@ -245,67 +245,67 @@ var v = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-v.elementStyles = [], v.shadowRootOptions = { mode: "open" }, v[M("elementProperties")] = /* @__PURE__ */ new Map(), v[M("finalized")] = /* @__PURE__ */ new Map(), Ae?.({ ReactiveElement: v }), (I.reactiveElementVersions ??= []).push("2.1.2");
+y.elementStyles = [], y.shadowRootOptions = { mode: "open" }, y[R("elementProperties")] = /* @__PURE__ */ new Map(), y[R("finalized")] = /* @__PURE__ */ new Map(), Ce?.({ ReactiveElement: y }), (H.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
-var Y = globalThis, oe = (a) => a, L = Y.trustedTypes, le = L ? L.createPolicy("lit-html", { createHTML: (a) => a }) : void 0, ge = "$lit$", $ = `lit$${Math.random().toFixed(9).slice(2)}$`, fe = "?" + $, Ee = `<${fe}>`, _ = document, P = () => _.createComment(""), O = (a) => a === null || typeof a != "object" && typeof a != "function", Z = Array.isArray, Ce = (a) => Z(a) || typeof a?.[Symbol.iterator] == "function", W = `[ 	
-\f\r]`, R = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, de = /-->/g, ce = />/g, x = RegExp(`>|${W}(?:([^\\s"'>=/]+)(${W}*=${W}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), pe = /'/g, he = /"/g, be = /^(?:script|style|textarea|title)$/i, G = (a) => (e, ...t) => ({ _$litType$: a, strings: e, values: t }), d = G(1), g = G(2), Le = G(3), k = /* @__PURE__ */ Symbol.for("lit-noChange"), b = /* @__PURE__ */ Symbol.for("lit-nothing"), ue = /* @__PURE__ */ new WeakMap(), w = _.createTreeWalker(_, 129);
-function me(a, e) {
+var Q = globalThis, de = (a) => a, L = Q.trustedTypes, le = L ? L.createPolicy("lit-html", { createHTML: (a) => a }) : void 0, fe = "$lit$", $ = `lit$${Math.random().toFixed(9).slice(2)}$`, ve = "?" + $, Ee = `<${ve}>`, S = document, P = () => S.createComment(""), z = (a) => a === null || typeof a != "object" && typeof a != "function", Z = Array.isArray, Me = (a) => Z(a) || typeof a?.[Symbol.iterator] == "function", q = `[ 	
+\f\r]`, O = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ce = /-->/g, pe = />/g, _ = RegExp(`>|${q}(?:([^\\s"'>=/]+)(${q}*=${q}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), he = /'/g, ue = /"/g, me = /^(?:script|style|textarea|title)$/i, X = (a) => (e, ...t) => ({ _$litType$: a, strings: e, values: t }), d = X(1), u = X(2), Le = X(3), A = /* @__PURE__ */ Symbol.for("lit-noChange"), v = /* @__PURE__ */ Symbol.for("lit-nothing"), ge = /* @__PURE__ */ new WeakMap(), k = S.createTreeWalker(S, 129);
+function be(a, e) {
   if (!Z(a) || !a.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return le !== void 0 ? le.createHTML(e) : e;
 }
-var Me = (a, e) => {
-  let t = a.length - 1, i = [], s, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", o = R;
-  for (let p = 0; p < t; p++) {
-    let l = a[p], u, f, h = -1, n = 0;
-    for (; n < l.length && (o.lastIndex = n, f = o.exec(l), f !== null); ) n = o.lastIndex, o === R ? f[1] === "!--" ? o = de : f[1] !== void 0 ? o = ce : f[2] !== void 0 ? (be.test(f[2]) && (s = RegExp("</" + f[2], "g")), o = x) : f[3] !== void 0 && (o = x) : o === x ? f[0] === ">" ? (o = s ?? R, h = -1) : f[1] === void 0 ? h = -2 : (h = o.lastIndex - f[2].length, u = f[1], o = f[3] === void 0 ? x : f[3] === '"' ? he : pe) : o === he || o === pe ? o = x : o === de || o === ce ? o = R : (o = x, s = void 0);
-    let c = o === x && a[p + 1].startsWith("/>") ? " " : "";
-    r += o === R ? l + Ee : h >= 0 ? (i.push(u), l.slice(0, h) + ge + l.slice(h) + $ + c) : l + $ + (h === -2 ? p : c);
+var Re = (a, e) => {
+  let t = a.length - 1, s = [], i, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", o = O;
+  for (let c = 0; c < t; c++) {
+    let l = a[c], g, f, h = -1, n = 0;
+    for (; n < l.length && (o.lastIndex = n, f = o.exec(l), f !== null); ) n = o.lastIndex, o === O ? f[1] === "!--" ? o = ce : f[1] !== void 0 ? o = pe : f[2] !== void 0 ? (me.test(f[2]) && (i = RegExp("</" + f[2], "g")), o = _) : f[3] !== void 0 && (o = _) : o === _ ? f[0] === ">" ? (o = i ?? O, h = -1) : f[1] === void 0 ? h = -2 : (h = o.lastIndex - f[2].length, g = f[1], o = f[3] === void 0 ? _ : f[3] === '"' ? ue : he) : o === ue || o === he ? o = _ : o === ce || o === pe ? o = O : (o = _, i = void 0);
+    let p = o === _ && a[c + 1].startsWith("/>") ? " " : "";
+    r += o === O ? l + Ee : h >= 0 ? (s.push(g), l.slice(0, h) + fe + l.slice(h) + $ + p) : l + $ + (h === -2 ? c : p);
   }
-  return [me(a, r + (a[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
-}, U = class a {
-  constructor({ strings: e, _$litType$: t }, i) {
-    let s;
+  return [be(a, r + (a[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), s];
+}, T = class a {
+  constructor({ strings: e, _$litType$: t }, s) {
+    let i;
     this.parts = [];
-    let r = 0, o = 0, p = e.length - 1, l = this.parts, [u, f] = Me(e, t);
-    if (this.el = a.createElement(u, i), w.currentNode = this.el.content, t === 2 || t === 3) {
+    let r = 0, o = 0, c = e.length - 1, l = this.parts, [g, f] = Re(e, t);
+    if (this.el = a.createElement(g, s), k.currentNode = this.el.content, t === 2 || t === 3) {
       let h = this.el.content.firstChild;
       h.replaceWith(...h.childNodes);
     }
-    for (; (s = w.nextNode()) !== null && l.length < p; ) {
-      if (s.nodeType === 1) {
-        if (s.hasAttributes()) for (let h of s.getAttributeNames()) if (h.endsWith(ge)) {
-          let n = f[o++], c = s.getAttribute(h).split($), m = /([.?@])?(.*)/.exec(n);
-          l.push({ type: 1, index: r, name: m[2], strings: c, ctor: m[1] === "." ? K : m[1] === "?" ? J : m[1] === "@" ? F : A }), s.removeAttribute(h);
-        } else h.startsWith($) && (l.push({ type: 6, index: r }), s.removeAttribute(h));
-        if (be.test(s.tagName)) {
-          let h = s.textContent.split($), n = h.length - 1;
+    for (; (i = k.nextNode()) !== null && l.length < c; ) {
+      if (i.nodeType === 1) {
+        if (i.hasAttributes()) for (let h of i.getAttributeNames()) if (h.endsWith(fe)) {
+          let n = f[o++], p = i.getAttribute(h).split($), m = /([.?@])?(.*)/.exec(n);
+          l.push({ type: 1, index: r, name: m[2], strings: p, ctor: m[1] === "." ? K : m[1] === "?" ? Y : m[1] === "@" ? J : E }), i.removeAttribute(h);
+        } else h.startsWith($) && (l.push({ type: 6, index: r }), i.removeAttribute(h));
+        if (me.test(i.tagName)) {
+          let h = i.textContent.split($), n = h.length - 1;
           if (n > 0) {
-            s.textContent = L ? L.emptyScript : "";
-            for (let c = 0; c < n; c++) s.append(h[c], P()), w.nextNode(), l.push({ type: 2, index: ++r });
-            s.append(h[n], P());
+            i.textContent = L ? L.emptyScript : "";
+            for (let p = 0; p < n; p++) i.append(h[p], P()), k.nextNode(), l.push({ type: 2, index: ++r });
+            i.append(h[n], P());
           }
         }
-      } else if (s.nodeType === 8) if (s.data === fe) l.push({ type: 2, index: r });
+      } else if (i.nodeType === 8) if (i.data === ve) l.push({ type: 2, index: r });
       else {
         let h = -1;
-        for (; (h = s.data.indexOf($, h + 1)) !== -1; ) l.push({ type: 7, index: r }), h += $.length - 1;
+        for (; (h = i.data.indexOf($, h + 1)) !== -1; ) l.push({ type: 7, index: r }), h += $.length - 1;
       }
       r++;
     }
   }
   static createElement(e, t) {
-    let i = _.createElement("template");
-    return i.innerHTML = e, i;
+    let s = S.createElement("template");
+    return s.innerHTML = e, s;
   }
 };
-function S(a, e, t = a, i) {
-  if (e === k) return e;
-  let s = i !== void 0 ? t._$Co?.[i] : t._$Cl, r = O(e) ? void 0 : e._$litDirective$;
-  return s?.constructor !== r && (s?._$AO?.(!1), r === void 0 ? s = void 0 : (s = new r(a), s._$AT(a, t, i)), i !== void 0 ? (t._$Co ??= [])[i] = s : t._$Cl = s), s !== void 0 && (e = S(a, s._$AS(a, e.values), s, i)), e;
+function C(a, e, t = a, s) {
+  if (e === A) return e;
+  let i = s !== void 0 ? t._$Co?.[s] : t._$Cl, r = z(e) ? void 0 : e._$litDirective$;
+  return i?.constructor !== r && (i?._$AO?.(!1), r === void 0 ? i = void 0 : (i = new r(a), i._$AT(a, t, s)), s !== void 0 ? (t._$Co ??= [])[s] = i : t._$Cl = i), i !== void 0 && (e = C(a, i._$AS(a, e.values), i, s)), e;
 }
-var q = class {
+var F = class {
   constructor(e, t) {
     this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
   }
@@ -316,28 +316,28 @@ var q = class {
     return this._$AM._$AU;
   }
   u(e) {
-    let { el: { content: t }, parts: i } = this._$AD, s = (e?.creationScope ?? _).importNode(t, !0);
-    w.currentNode = s;
-    let r = w.nextNode(), o = 0, p = 0, l = i[0];
+    let { el: { content: t }, parts: s } = this._$AD, i = (e?.creationScope ?? S).importNode(t, !0);
+    k.currentNode = i;
+    let r = k.nextNode(), o = 0, c = 0, l = s[0];
     for (; l !== void 0; ) {
       if (o === l.index) {
-        let u;
-        l.type === 2 ? u = new N(r, r.nextSibling, this, e) : l.type === 1 ? u = new l.ctor(r, l.name, l.strings, this, e) : l.type === 6 && (u = new Q(r, this, e)), this._$AV.push(u), l = i[++p];
+        let g;
+        l.type === 2 ? g = new U(r, r.nextSibling, this, e) : l.type === 1 ? g = new l.ctor(r, l.name, l.strings, this, e) : l.type === 6 && (g = new G(r, this, e)), this._$AV.push(g), l = s[++c];
       }
-      o !== l?.index && (r = w.nextNode(), o++);
+      o !== l?.index && (r = k.nextNode(), o++);
     }
-    return w.currentNode = _, s;
+    return k.currentNode = S, i;
   }
   p(e) {
     let t = 0;
-    for (let i of this._$AV) i !== void 0 && (i.strings !== void 0 ? (i._$AI(e, i, t), t += i.strings.length - 2) : i._$AI(e[t])), t++;
+    for (let s of this._$AV) s !== void 0 && (s.strings !== void 0 ? (s._$AI(e, s, t), t += s.strings.length - 2) : s._$AI(e[t])), t++;
   }
-}, N = class a {
+}, U = class a {
   get _$AU() {
     return this._$AM?._$AU ?? this._$Cv;
   }
-  constructor(e, t, i, s) {
-    this.type = 2, this._$AH = b, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = i, this.options = s, this._$Cv = s?.isConnected ?? !0;
+  constructor(e, t, s, i) {
+    this.type = 2, this._$AH = v, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = s, this.options = i, this._$Cv = i?.isConnected ?? !0;
   }
   get parentNode() {
     let e = this._$AA.parentNode, t = this._$AM;
@@ -350,7 +350,7 @@ var q = class {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = S(this, e, t), O(e) ? e === b || e == null || e === "" ? (this._$AH !== b && this._$AR(), this._$AH = b) : e !== this._$AH && e !== k && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Ce(e) ? this.k(e) : this._(e);
+    e = C(this, e, t), z(e) ? e === v || e == null || e === "" ? (this._$AH !== v && this._$AR(), this._$AH = v) : e !== this._$AH && e !== A && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Me(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -359,107 +359,107 @@ var q = class {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== b && O(this._$AH) ? this._$AA.nextSibling.data = e : this.T(_.createTextNode(e)), this._$AH = e;
+    this._$AH !== v && z(this._$AH) ? this._$AA.nextSibling.data = e : this.T(S.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    let { values: t, _$litType$: i } = e, s = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = U.createElement(me(i.h, i.h[0]), this.options)), i);
-    if (this._$AH?._$AD === s) this._$AH.p(t);
+    let { values: t, _$litType$: s } = e, i = typeof s == "number" ? this._$AC(e) : (s.el === void 0 && (s.el = T.createElement(be(s.h, s.h[0]), this.options)), s);
+    if (this._$AH?._$AD === i) this._$AH.p(t);
     else {
-      let r = new q(s, this), o = r.u(this.options);
+      let r = new F(i, this), o = r.u(this.options);
       r.p(t), this.T(o), this._$AH = r;
     }
   }
   _$AC(e) {
-    let t = ue.get(e.strings);
-    return t === void 0 && ue.set(e.strings, t = new U(e)), t;
+    let t = ge.get(e.strings);
+    return t === void 0 && ge.set(e.strings, t = new T(e)), t;
   }
   k(e) {
     Z(this._$AH) || (this._$AH = [], this._$AR());
-    let t = this._$AH, i, s = 0;
-    for (let r of e) s === t.length ? t.push(i = new a(this.O(P()), this.O(P()), this, this.options)) : i = t[s], i._$AI(r), s++;
-    s < t.length && (this._$AR(i && i._$AB.nextSibling, s), t.length = s);
+    let t = this._$AH, s, i = 0;
+    for (let r of e) i === t.length ? t.push(s = new a(this.O(P()), this.O(P()), this, this.options)) : s = t[i], s._$AI(r), i++;
+    i < t.length && (this._$AR(s && s._$AB.nextSibling, i), t.length = i);
   }
   _$AR(e = this._$AA.nextSibling, t) {
     for (this._$AP?.(!1, !0, t); e !== this._$AB; ) {
-      let i = oe(e).nextSibling;
-      oe(e).remove(), e = i;
+      let s = de(e).nextSibling;
+      de(e).remove(), e = s;
     }
   }
   setConnected(e) {
     this._$AM === void 0 && (this._$Cv = e, this._$AP?.(e));
   }
-}, A = class {
+}, E = class {
   get tagName() {
     return this.element.tagName;
   }
   get _$AU() {
     return this._$AM._$AU;
   }
-  constructor(e, t, i, s, r) {
-    this.type = 1, this._$AH = b, this._$AN = void 0, this.element = e, this.name = t, this._$AM = s, this.options = r, i.length > 2 || i[0] !== "" || i[1] !== "" ? (this._$AH = Array(i.length - 1).fill(new String()), this.strings = i) : this._$AH = b;
+  constructor(e, t, s, i, r) {
+    this.type = 1, this._$AH = v, this._$AN = void 0, this.element = e, this.name = t, this._$AM = i, this.options = r, s.length > 2 || s[0] !== "" || s[1] !== "" ? (this._$AH = Array(s.length - 1).fill(new String()), this.strings = s) : this._$AH = v;
   }
-  _$AI(e, t = this, i, s) {
+  _$AI(e, t = this, s, i) {
     let r = this.strings, o = !1;
-    if (r === void 0) e = S(this, e, t, 0), o = !O(e) || e !== this._$AH && e !== k, o && (this._$AH = e);
+    if (r === void 0) e = C(this, e, t, 0), o = !z(e) || e !== this._$AH && e !== A, o && (this._$AH = e);
     else {
-      let p = e, l, u;
-      for (e = r[0], l = 0; l < r.length - 1; l++) u = S(this, p[i + l], t, l), u === k && (u = this._$AH[l]), o ||= !O(u) || u !== this._$AH[l], u === b ? e = b : e !== b && (e += (u ?? "") + r[l + 1]), this._$AH[l] = u;
+      let c = e, l, g;
+      for (e = r[0], l = 0; l < r.length - 1; l++) g = C(this, c[s + l], t, l), g === A && (g = this._$AH[l]), o ||= !z(g) || g !== this._$AH[l], g === v ? e = v : e !== v && (e += (g ?? "") + r[l + 1]), this._$AH[l] = g;
     }
-    o && !s && this.j(e);
+    o && !i && this.j(e);
   }
   j(e) {
-    e === b ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
+    e === v ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
-}, K = class extends A {
+}, K = class extends E {
   constructor() {
     super(...arguments), this.type = 3;
   }
   j(e) {
-    this.element[this.name] = e === b ? void 0 : e;
+    this.element[this.name] = e === v ? void 0 : e;
   }
-}, J = class extends A {
+}, Y = class extends E {
   constructor() {
     super(...arguments), this.type = 4;
   }
   j(e) {
-    this.element.toggleAttribute(this.name, !!e && e !== b);
+    this.element.toggleAttribute(this.name, !!e && e !== v);
   }
-}, F = class extends A {
-  constructor(e, t, i, s, r) {
-    super(e, t, i, s, r), this.type = 5;
+}, J = class extends E {
+  constructor(e, t, s, i, r) {
+    super(e, t, s, i, r), this.type = 5;
   }
   _$AI(e, t = this) {
-    if ((e = S(this, e, t, 0) ?? b) === k) return;
-    let i = this._$AH, s = e === b && i !== b || e.capture !== i.capture || e.once !== i.once || e.passive !== i.passive, r = e !== b && (i === b || s);
-    s && this.element.removeEventListener(this.name, this, i), r && this.element.addEventListener(this.name, this, e), this._$AH = e;
+    if ((e = C(this, e, t, 0) ?? v) === A) return;
+    let s = this._$AH, i = e === v && s !== v || e.capture !== s.capture || e.once !== s.once || e.passive !== s.passive, r = e !== v && (s === v || i);
+    i && this.element.removeEventListener(this.name, this, s), r && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
   handleEvent(e) {
     typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
   }
-}, Q = class {
-  constructor(e, t, i) {
-    this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = i;
+}, G = class {
+  constructor(e, t, s) {
+    this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = s;
   }
   get _$AU() {
     return this._$AM._$AU;
   }
   _$AI(e) {
-    S(this, e);
+    C(this, e);
   }
 };
-var Re = Y.litHtmlPolyfillSupport;
-Re?.(U, N), (Y.litHtmlVersions ??= []).push("3.3.3");
-var ve = (a, e, t) => {
-  let i = t?.renderBefore ?? e, s = i._$litPart$;
-  if (s === void 0) {
+var Oe = Q.litHtmlPolyfillSupport;
+Oe?.(T, U), (Q.litHtmlVersions ??= []).push("3.3.3");
+var ye = (a, e, t) => {
+  let s = t?.renderBefore ?? e, i = s._$litPart$;
+  if (i === void 0) {
     let r = t?.renderBefore ?? null;
-    i._$litPart$ = s = new N(e.insertBefore(P(), r), r, void 0, t ?? {});
+    s._$litPart$ = i = new U(e.insertBefore(P(), r), r, void 0, t ?? {});
   }
-  return s._$AI(a), s;
+  return i._$AI(a), i;
 };
 
 // node_modules/lit-element/lit-element.js
-var X = globalThis, y = class extends v {
+var ee = globalThis, w = class extends y {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -469,7 +469,7 @@ var X = globalThis, y = class extends v {
   }
   update(e) {
     let t = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = ve(t, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = ye(t, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -478,63 +478,123 @@ var X = globalThis, y = class extends v {
     super.disconnectedCallback(), this._$Do?.setConnected(!1);
   }
   render() {
-    return k;
+    return A;
   }
 };
-y._$litElement$ = !0, y.finalized = !0, X.litElementHydrateSupport?.({ LitElement: y });
-var Pe = X.litElementPolyfillSupport;
-Pe?.({ LitElement: y });
-(X.litElementVersions ??= []).push("4.2.2");
+w._$litElement$ = !0, w.finalized = !0, ee.litElementHydrateSupport?.({ LitElement: w });
+var Pe = ee.litElementPolyfillSupport;
+Pe?.({ LitElement: w });
+(ee.litElementVersions ??= []).push("4.2.2");
 
 // src/app.js
-var Oe = [
+var ze = [
   { name: "Overview", icon: "home", group: "HOME" },
   { name: "Setup", icon: "sliders", group: "CONFIGURE" },
-  { name: "Registry", icon: "registry", group: "REVIEW" },
-  { name: "Apps", icon: "apps", group: "REVIEW" },
-  { name: "Services", icon: "services", group: "REVIEW" },
-  { name: "Startup", icon: "startup", group: "REVIEW" },
-  { name: "Cleanup", icon: "cleanup", group: "REVIEW" },
+  { name: "Registry", icon: "registry", group: "SYSTEM" },
+  { name: "Apps", icon: "apps", group: "SYSTEM" },
+  { name: "Visual effects", icon: "visual-effects", group: "PERFORMANCE" },
+  { name: "Power & sleep", icon: "power", group: "PERFORMANCE" },
+  { name: "Services", icon: "services", group: "PERFORMANCE" },
+  { name: "Startup", icon: "startup", group: "PERFORMANCE" },
+  { name: "Cleanup", icon: "cleanup", group: "PERFORMANCE" },
   { name: "Registry backups", icon: "backup", group: "RECOVERY" },
   { name: "Audit log", icon: "audit", group: "RECOVERY" },
   { name: "About", icon: "about", group: "HELP" }
-], Ue = {
+], Te = {
   Overview: "Review saved choices, planned changes, and recovery options.",
   Setup: "Choose what to preserve, then review suggested changes.",
   Registry: "Review human-readable registry changes and their technical values.",
   Apps: "Decide which installed apps to keep, protect, or remove.",
   Services: "Inspect installed Windows services without changing them.",
+  "Visual effects": "Review and change Windows rendering and animation preferences.",
+  "Power & sleep": "Choose the active power plan and configure inactivity timeouts.",
   Startup: "Review startup entries and reversible startup changes.",
   Cleanup: "Review and run safe Windows-owned cleanup categories.",
   "Registry backups": "Restore, export, or import registry backups.",
   "Audit log": "Review commands executed and changes recorded locally.",
   About: "Learn about the desktop application and its safety model."
-};
-function E(a) {
+}, x = [
+  {
+    key: "use_office_365",
+    title: "Microsoft 365 and Office",
+    description: "Choose whether Windows Tweaks should preserve Microsoft 365, Office apps, and the Office Hub.",
+    yes: "I use Office or Microsoft 365",
+    no: "I do not rely on Office here"
+  },
+  {
+    key: "use_onedrive",
+    title: "OneDrive",
+    description: "OneDrive backup and folder-sync settings stay protected when you answer that you use it.",
+    yes: "I use OneDrive",
+    no: "I do not use OneDrive backup"
+  },
+  {
+    key: "use_teams",
+    title: "Microsoft Teams",
+    description: "Tell Windows Tweaks whether Teams should remain available and keep its startup behavior.",
+    yes: "I use Microsoft Teams",
+    no: "I do not use Teams"
+  },
+  {
+    key: "use_windows_search",
+    title: "Windows Search",
+    description: "Search protects indexing and the Windows Search service. Select this if you rely on Start, Outlook, or File Explorer search.",
+    yes: "I rely on Windows Search",
+    no: "Basic search is enough for me"
+  },
+  {
+    key: "use_windows_update",
+    title: "Windows Update behavior",
+    description: "Choose whether Windows Tweaks should leave your current update policy alone or allow its recommended download-and-notify policy.",
+    yes: "Keep my current Windows Update behavior",
+    no: "Use the recommended download-and-notify policy",
+    inverted: !0
+  },
+  {
+    key: "use_copilot",
+    title: "Windows Copilot",
+    description: "Choose whether Windows Copilot-related settings should be protected.",
+    yes: "I use Copilot",
+    no: "I do not use Copilot"
+  },
+  {
+    key: "use_xbox",
+    title: "Gaming and Xbox features",
+    description: "Protect Xbox services, Game Bar, and gaming features if you use them.",
+    yes: "I use Xbox or Game Bar",
+    no: "I do not use gaming features"
+  }
+];
+function b(a) {
   let e = {
-    home: g`<path d="m3 11 9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>`,
-    sliders: g`<path d="M6 3v18M12 3v18M18 3v18"/><circle cx="6" cy="8" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="7" r="2"/>`,
-    registry: g`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M10 9v12M10 14h10"/>`,
-    apps: g`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`,
-    services: g`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
-    startup: g`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
-    cleanup: g`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
-    files: g`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
-    windows: g`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
-    trash: g`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
-    sync: g`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
-    crash: g`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
-    check: g`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
-    warning: g`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
-    error: g`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>`,
-    skipped: g`<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>`,
-    backup: g`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
-    audit: g`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
-    about: g`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`
+    home: u`<path d="m3 11 9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>`,
+    sliders: u`<path d="M6 3v18M12 3v18M18 3v18"/><circle cx="6" cy="8" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="7" r="2"/>`,
+    registry: u`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M10 9v12M10 14h10"/>`,
+    apps: u`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`,
+    services: u`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
+    "visual-effects": u`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 8l2 2-2 2M12 8h5M12 12h5"/>`,
+    power: u`<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M21 10h2v4h-2M7 10v4M11 10v4M15 10v4"/>`,
+    startup: u`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
+    cleanup: u`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
+    files: u`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
+    windows: u`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
+    trash: u`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
+    sync: u`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
+    crash: u`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
+    check: u`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
+    warning: u`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
+    error: u`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>`,
+    skipped: u`<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>`,
+    backup: u`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
+    audit: u`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
+    about: u`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
+    github: u`<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>`,
+    star: u`<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>`,
+    more: u`<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`
   };
-  return g`<svg viewBox="0 0 24 24" aria-hidden="true">${e[a] || e.about}</svg>`;
+  return u`<svg viewBox="0 0 24 24" aria-hidden="true">${e[a] || e.about}</svg>`;
 }
-var ee = class extends y {
+var te = class extends w {
   static properties = {
     page: { type: String },
     data: { type: Object },
@@ -543,9 +603,14 @@ var ee = class extends y {
     selected: { type: Object },
     palette: { type: Object },
     status: { type: String },
-    updateInfo: { type: Object }
+    updateInfo: { type: Object },
+    setupStep: { type: Number },
+    setupReview: { type: Object },
+    settingsOpen: { type: Boolean },
+    themeMode: { type: String },
+    accent: { type: String }
   };
-  static styles = D`
+  static styles = B`
     :host {
       --bg: #f5f7fa;
       --surface: #fff;
@@ -565,6 +630,22 @@ var ee = class extends y {
       font-size: 14px;
       letter-spacing: .005em;
     }
+    :host([data-theme="dark"]) {
+      --bg: #111722;
+      --surface: #19212e;
+      --surface-soft: #222c3a;
+      --surface-high: #2a3646;
+      --text: #e8edf5;
+      --muted: #aeb8c7;
+      --danger: #ffb4ab;
+      color-scheme: dark;
+    }
+    :host([data-theme="dark"]) aside { border-color: #2a3544; background: #151d28; }
+    :host([data-theme="dark"]) table th { background: #222c3a; }
+    :host([data-theme="dark"]) td { border-color: #2d3847; }
+    :host([data-theme="dark"]) tbody tr:hover { background: #202b3a; }
+    :host([data-theme="dark"]) tbody tr.selected { background: #203657; }
+    :host([data-theme="dark"]) .card { box-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
     * { box-sizing: border-box; }
     button, input, select { font: inherit; }
     .shell {
@@ -577,7 +658,7 @@ var ee = class extends y {
       overflow-y: auto;
     }
     .brand-icon {
-      display: block; width: 74px; height: 74px; object-fit: contain;
+      display: block; width: 89px; height: 89px; object-fit: contain;
       margin: 0 auto 8px;
       filter: drop-shadow(0 3px 5px rgba(3, 60, 125, .12));
     }
@@ -589,6 +670,24 @@ var ee = class extends y {
       align-self: center; margin: 0 10px 18px; padding: 5px 9px;
       color: var(--primary); background: var(--primary-soft); border-radius: 6px;
       font-size: 11px; font-weight: 700; letter-spacing: .05em;
+    }
+    .github-footer {
+      display: flex; justify-content: center; gap: 8px;
+      margin-top: auto; padding-top: 14px; border-top: 1px solid #e4e8ee;
+    }
+    .github-footer button {
+      width: 34px; height: 34px; display: grid; place-items: center;
+      border: 1px solid #d6dde7; border-radius: 9px; color: #596579;
+      background: var(--surface); cursor: pointer;
+      transition: color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+    .github-footer button:hover {
+      color: var(--primary); background: #f6f9ff; transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(24, 34, 48, .12);
+    }
+    .github-footer svg {
+      width: 17px; height: 17px; fill: none; stroke: currentColor;
+      stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
     }
     .nav-group { margin: 8px 10px 4px; color: #78818e; font-size: 10px; letter-spacing: .08em; }
     nav button {
@@ -609,6 +708,37 @@ var ee = class extends y {
       padding: 32px 32px 24px; display: flex; flex-direction: column;
     }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+    .header-actions { position: relative; display: flex; align-items: center; gap: 8px; }
+    .settings-button {
+      width: 36px; height: 36px; border: 1px solid #cfd7e3; border-radius: 9px;
+      display: grid; place-items: center; color: var(--muted); background: var(--surface);
+      cursor: pointer; box-shadow: 0 1px 2px rgba(24, 34, 48, .05);
+    }
+    .settings-button svg { width: 18px; height: 18px; }
+    .settings-popover {
+      position: absolute; right: 0; top: 44px; z-index: 30; width: 250px;
+      padding: 16px; border-radius: 12px; color: var(--text); background: var(--surface);
+      box-shadow: 0 16px 42px rgba(24, 34, 48, .2);
+    }
+    .settings-popover h3 { margin: 0 0 12px; font-size: 14px; }
+    .settings-popover fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+    .settings-popover legend {
+      margin-bottom: 7px; color: var(--muted); font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .05em;
+    }
+    .theme-options, .accent-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .theme-options button {
+      min-height: 34px; border: 1px solid #cfd7e3; border-radius: 7px;
+      color: var(--text); background: var(--surface); cursor: pointer;
+    }
+    .theme-options button.active {
+      color: var(--primary); border-color: var(--primary); background: var(--primary-soft);
+    }
+    .accent-options button {
+      width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; box-shadow: inset 0 0 0 3px var(--surface);
+    }
+    .accent-options button.active { border-color: var(--text); }
     h1 { margin: 0; font-size: 28px; letter-spacing: -.025em; }
     .description, .lede { color: var(--muted); line-height: 1.55; }
     .description { margin-top: 6px; }
@@ -654,10 +784,23 @@ var ee = class extends y {
       color: #929aa7; background: #e9edf3; border-color: #e1e6ed;
       cursor: default; box-shadow: none; transform: none;
     }
-    .overview-grid, .cleanup-grid, .app-grid { display: grid; gap: 16px; }
-    .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview-grid,     .cleanup-grid, .app-grid, .visual-grid { display: grid; gap: 16px; }
+    .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .cleanup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .app-grid { grid-template-columns: 1fr; }
+    .visual-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .power-plan { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+    .power-plan select { min-width: 280px; }
+    .power-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .power-card .power-inputs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0;
+    }
+    .power-card label { color: var(--muted); font-size: 11px; font-weight: 600; }
+    .power-card input {
+      width: 100%; min-height: 36px; margin-top: 5px;
+      border: 1px solid #cfd7e3; border-radius: 8px; padding: 7px 10px;
+      color: var(--text); background: var(--surface);
+    }
     .card {
       background: var(--surface); border-radius: 12px; padding: 20px;
       box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
@@ -667,6 +810,22 @@ var ee = class extends y {
     .card h3 { margin: 0 0 7px; font-size: 15px; }
     .card p { margin: 0; color: var(--muted); line-height: 1.5; }
     .card button { margin-top: 16px; }
+    .overview-card {
+      min-height: 176px; padding: 16px; display: flex; flex-direction: column;
+    }
+    .overview-card .overview-icon {
+      width: 30px; height: 30px; display: grid; place-items: center;
+      margin-bottom: 11px; color: var(--primary); border-radius: 8px;
+      background: #edf4ff;
+    }
+    .overview-card .overview-icon svg {
+      width: 18px; height: 18px; fill: none; stroke: currentColor;
+      stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .overview-card h3 { margin-bottom: 5px; font-size: 14px; }
+    .overview-card p { font-size: 12px; line-height: 1.42; }
+    .overview-card .overview-summary { color: #344054; font-weight: 600; margin-bottom: 3px; }
+    .overview-card button { align-self: flex-start; margin-top: auto; }
     .row-actions { display: inline-flex; gap: 6px; }
     .row-actions .action { min-width: 78px; padding-inline: 10px; }
     .cleanup-card { padding: 15px; display: flex; flex-direction: column; min-height: 190px; }
@@ -703,6 +862,22 @@ var ee = class extends y {
       padding: 7px 10px; color: var(--text); background: var(--surface);
     }
     .service-controls input { min-width: 260px; }
+    .services-table th:first-child, .services-table td:first-child {
+      width: 42px; text-align: center;
+    }
+    .services-table tbody tr { cursor: pointer; }
+    .service-details {
+      margin-top: 14px; padding: 16px 18px; border-radius: 10px;
+      background: var(--surface); box-shadow: 0 1px 0 rgba(24, 34, 48, .05);
+    }
+    .service-details h3 { margin: 0 0 7px; font-size: 15px; }
+    .service-details p { margin: 5px 0 0; color: var(--muted); line-height: 1.5; }
+    .service-detail-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 16px; margin-top: 12px;
+    }
+    .service-detail-grid span { color: var(--muted); font-size: 11px; }
+    .service-detail-grid strong { display: block; margin-top: 3px; font-size: 12px; }
     .registry-table { table-layout: fixed; }
     .registry-table th:nth-child(1), .registry-table td:nth-child(1) { width: 56px; text-align: center; }
     .registry-table th:nth-child(2), .registry-table td:nth-child(2) { width: 21%; }
@@ -754,6 +929,44 @@ var ee = class extends y {
     label.preference { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 10px; background: var(--surface-soft); }
     label.preference span { flex: 1; }
     label.preference input { accent-color: var(--primary); width: 18px; height: 18px; }
+    .wizard {
+      max-width: 760px; margin: 0 auto; padding: 26px;
+      background: var(--surface); border-radius: 14px;
+      box-shadow: 0 8px 28px rgba(24, 34, 48, .08);
+    }
+    .wizard-progress {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      gap: 5px; margin-bottom: 22px;
+    }
+    .wizard-progress span { height: 4px; border-radius: 999px; background: #dfe5ed; }
+    .wizard-progress span.complete { background: var(--primary); }
+    .wizard-step { color: var(--primary); font-size: 12px; font-weight: 650; }
+    .wizard h2 { margin: 8px 0; font-size: 23px; letter-spacing: -.02em; }
+    .wizard > p { color: var(--muted); line-height: 1.6; max-width: 620px; }
+    .wizard-choices {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px; margin: 22px 0;
+    }
+    .wizard-choice {
+      min-height: 92px; border: 1px solid #cfd7e3; border-radius: 10px;
+      padding: 16px; text-align: left; color: var(--text); background: var(--surface);
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+    }
+    .wizard-choice:hover {
+      border-color: #92b4ec; box-shadow: 0 4px 14px rgba(24, 34, 48, .08);
+    }
+    .wizard-choice.active {
+      border-color: var(--primary); background: #edf4ff; color: var(--primary);
+    }
+    .wizard-actions {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 22px;
+    }
+    .wizard-review { margin-top: 18px; display: grid; gap: 8px; }
+    .wizard-review div {
+      padding: 10px 12px; border-radius: 8px; background: var(--surface-soft);
+    }
     .palette-layer { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 64px; background: rgba(32, 33, 36, .04); }
     .palette {
       width: min(760px, calc(100vw - 80px)); max-height: calc(100vh - 130px);
@@ -767,26 +980,46 @@ var ee = class extends y {
     kbd { color: var(--muted); background: var(--surface-soft); border-radius: 4px; padding: 3px 6px; font-size: 11px; }
     @media (max-width: 1050px) {
       .cleanup-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 820px) {
       .shell { grid-template-columns: 210px minmax(0, 1fr); }
       main { padding: 24px 20px; }
-      .cleanup-grid, .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cleanup-grid, .overview-grid, .power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   `;
   constructor() {
-    super(), this.page = "Overview", this.data = null, this.loading = !0, this.error = "", this.status = "", this.selected = /* @__PURE__ */ new Set(), this.bulkOption = "", this.serviceQuery = "", this.serviceState = "", this.registryQuery = "", this.registryStatus = "", this.updateInfo = null, this.palette = null, this.handleKey = (e) => {
+    super(), this.page = "Overview", this.data = null, this.loading = !0, this.error = "", this.status = "", this.selected = /* @__PURE__ */ new Set(), this.bulkOption = "", this.serviceQuery = "", this.serviceState = "", this.selectedServiceName = "", this.registryQuery = "", this.registryStatus = "", this.updateInfo = null, this.palette = null, this.setupStep = 0, this.setupReview = null, this.settingsOpen = !1, this.themeMode = localStorage.getItem("wt-theme") || "system", this.accent = localStorage.getItem("wt-accent") || "blue", this.systemTheme = window.matchMedia("(prefers-color-scheme: dark)"), this.systemThemeChanged = () => {
+      this.themeMode === "system" && this.applyAppearance();
+    }, this.handleKey = (e) => {
       this.palette && (e.key === "Escape" && this.cancelPalette(), e.key === "Enter" && this.confirmPalette());
     };
   }
   connectedCallback() {
-    super.connectedCallback(), window.addEventListener("keydown", this.handleKey), window.pywebview?.api ? this.load(this.page) : window.addEventListener("pywebviewready", () => this.load(this.page), { once: !0 }), window.pywebview?.api ? this.checkForUpdates() : window.addEventListener("pywebviewready", () => this.checkForUpdates(), { once: !0 });
+    super.connectedCallback(), this.applyAppearance(), this.systemTheme.addEventListener?.("change", this.systemThemeChanged), window.addEventListener("keydown", this.handleKey), window.pywebview?.api ? this.load(this.page) : window.addEventListener("pywebviewready", () => this.load(this.page), { once: !0 }), window.pywebview?.api ? this.checkForUpdates() : window.addEventListener("pywebviewready", () => this.checkForUpdates(), { once: !0 });
   }
   disconnectedCallback() {
-    window.removeEventListener("keydown", this.handleKey), super.disconnectedCallback();
+    window.removeEventListener("keydown", this.handleKey), this.systemTheme.removeEventListener?.("change", this.systemThemeChanged), super.disconnectedCallback();
+  }
+  applyAppearance() {
+    let e = this.themeMode === "dark" || this.themeMode === "system" && this.systemTheme.matches;
+    this.setAttribute("data-theme", e ? "dark" : "light");
+    let t = {
+      blue: ["#0b57d0", "#0849af", "#dce8ff"],
+      indigo: ["#5b5bd6", "#4646b8", "#e8e8ff"],
+      teal: ["#087f8c", "#066772", "#dcf5f7"]
+    }, [s, i, r] = t[this.accent] || t.blue;
+    this.style.setProperty("--primary", s), this.style.setProperty("--primary-hover", i), this.style.setProperty("--primary-soft", r);
+  }
+  setTheme(e) {
+    this.themeMode = e, localStorage.setItem("wt-theme", e), this.settingsOpen = !1, this.applyAppearance();
+  }
+  setAccent(e) {
+    this.accent = e, localStorage.setItem("wt-accent", e), this.settingsOpen = !1, this.applyAppearance();
   }
   async load(e) {
-    this.page = e, this.loading = !0, this.error = "", this.status = `Loading ${e}...`, this.selected = /* @__PURE__ */ new Set(), this.bulkOption = "";
+    this.page = e, this.loading = !0, this.error = "", this.status = `Loading ${e}...`, this.selected = /* @__PURE__ */ new Set(), this.bulkOption = "", e === "Setup" && (this.setupStep = 0, this.setupReview = null);
     try {
       this.data = await window.pywebview.api.load_page(e), this.status = `Loaded ${e}.`;
     } catch (t) {
@@ -798,24 +1031,37 @@ var ee = class extends y {
   async perform(e, t = {}) {
     try {
       this.loading = !0, this.error = "";
-      let i = await window.pywebview.api.perform(e, t);
-      return this.status = i.message || "Operation complete.", await this.load(this.page), i;
-    } catch (i) {
-      return this.error = String(i), this.status = "Operation failed.", null;
+      let s = await window.pywebview.api.perform(e, t);
+      return this.status = s.message || "Operation complete.", s.restart_required ? (this.status = "Update installed. Restarting Windows Tweaks...", window.setTimeout(async () => {
+        try {
+          await window.pywebview.api.restart();
+        } catch (i) {
+          this.error = String(i), this.status = "The update installed, but automatic restart failed.";
+        }
+      }, 600), s) : (await this.load(this.page), s);
+    } catch (s) {
+      return this.error = String(s), this.status = "Operation failed.", null;
     } finally {
       this.loading = !1;
     }
   }
-  async checkForUpdates() {
+  async checkForUpdates(e = !1) {
     try {
-      let e = await window.pywebview.api.update_notice();
-      this.updateInfo = e?.revisions_differ ? e : null;
+      let t = e ? await window.pywebview.api.check_update() : await window.pywebview.api.update_notice();
+      this.updateInfo = t?.revisions_differ ? t : null, e && (this.status = this.updateInfo ? "Update available." : "Windows Tweaks is up to date.");
     } catch {
       this.updateInfo = null;
     }
   }
-  openPalette(e, t, i = null, s = {}) {
-    this.palette = { title: e, text: t, action: i, payload: s };
+  async openRepository(e = !1) {
+    try {
+      await window.pywebview.api.open_repository(e);
+    } catch (t) {
+      this.error = String(t);
+    }
+  }
+  openPalette(e, t, s = null, i = {}) {
+    this.palette = { title: e, text: t, action: s, payload: i };
   }
   cancelPalette() {
     this.palette = null;
@@ -827,92 +1073,141 @@ var ee = class extends y {
   }
   renderNavigation() {
     let e = "";
-    return d`<nav>${Oe.map((t) => {
-      let i = t.group !== e ? d`<div class="nav-group">${t.group}</div>` : "";
+    return d`<nav>${ze.map((t) => {
+      let s = t.group !== e ? d`<div class="nav-group">${t.group}</div>` : "";
       return e = t.group, d`
-        ${i}
+        ${s}
         <button
           class=${this.page === t.name ? "active" : ""}
           aria-current=${this.page === t.name ? "page" : "false"}
           @click=${() => this.load(t.name)}
-        >${E(t.icon)}<span>${t.name}</span></button>
+        >${b(t.icon)}<span>${t.name}</span></button>
       `;
     })}</nav>`;
   }
   renderOverview() {
     let e = [
-      ["Setup", this.data?.setup_saved ? "Choices saved" : "Setup required", "Protect the features you use and choose optional app removals."],
-      ["Registry", `${this.data?.selected_tweaks || 0} tweaks selected`, "Compare current values with configured changes."],
-      ["Apps", `${this.data?.selected_apps || 0} apps selected`, "Keep, protect, or mark removable apps for review."],
-      ["Services", "Inspect service state", "Review startup modes, dependencies, and local service details."],
-      ["Startup", "Review startup entries", "Separate registry, shortcut, and scheduled-task startup sources."],
-      ["Cleanup", "Review cleanup categories", "Run only supported, explicitly reviewed cleanup operations."],
-      ["Registry backups", `${this.data?.backups || 0} complete`, "Inspect recovery points and restore when needed."],
-      ["Audit log", "Review local history", "See which approved operations ran and what changed."]
+      ["Setup", "sliders", this.data?.setup_saved ? "Choices saved" : "Setup required", "Protect features and review optional removals."],
+      ["Registry", "registry", `${this.data?.selected_tweaks || 0} tweaks selected`, "Compare current and suggested values."],
+      ["Apps", "apps", `${this.data?.selected_apps || 0} apps selected`, "Keep, protect, or mark apps for removal."],
+      ["Services", "services", "Inspect service state", "Review startup, dependencies, and details."],
+      ["Visual effects", "visual-effects", "Tune visual performance", "Control animation, dragging, shadows, and fonts."],
+      ["Power & sleep", "power", "Tune power behavior", "Choose a plan and set AC/DC inactivity timeouts."],
+      ["Startup", "startup", "Review startup entries", "Separate shortcuts and scheduled tasks."],
+      ["Cleanup", "cleanup", "Review cleanup categories", "Run supported cleanup operations."],
+      ["Registry backups", "backup", `${this.data?.backups || 0} complete`, "Inspect and restore recovery points."],
+      ["Audit log", "audit", "Review local history", "See approved operations and results."]
     ];
-    return d`<div class="overview-grid">${e.map(([t, i, s]) => d`
-      <article class="card"><h3>${t}</h3><p class="muted">${i}</p><p>${s}</p>
+    return d`<div class="overview-grid">${e.map(([t, s, i, r]) => d`
+      <article class="card overview-card">
+        <div class="overview-icon">${b(s)}</div>
+        <h3>${t}</h3><p class="overview-summary">${i}</p><p>${r}</p>
         <button class="action" @click=${() => this.load(t)}>Open</button>
       </article>
     `)}</div>`;
   }
   renderSetup() {
     let e = this.data?.preferences || {};
+    if (this.setupStep >= x.length)
+      return d`
+        <div class="wizard">
+          <div class="wizard-step">Step ${x.length + 1} of ${x.length + 1}</div>
+          <h2>Review your setup</h2>
+          <p>These choices protect features and select defaults. Nothing changes until you review and apply the resulting tweaks later.</p>
+          <div class="wizard-review">
+            ${x.map((c) => {
+        let l = !!e[c.key], g = c.inverted ? !l : l;
+        return d`<div><strong>${c.title}</strong><br>${g ? c.yes : c.no}</div>`;
+      })}
+            <div><strong>Registry defaults</strong><br>${this.setupReview?.registry_defaults ?? "Reviewing..."} suggested tweaks</div>
+            <div><strong>App removals</strong><br>${(this.data.selected_apps || []).length} preserved selections</div>
+          </div>
+          <div class="wizard-actions">
+            <button class="action" @click=${() => {
+        this.setupStep -= 1;
+      }}>Back</button>
+            <button class="action primary" @click=${() => this.perform("save_setup", {
+        preferences: this.data.preferences,
+        selected_apps: this.data.selected_apps || []
+      })}>Save setup</button>
+          </div>
+        </div>`;
+    let t = x[this.setupStep], s = !!e[t.key], i = t.inverted ? !s : s, r = (c) => {
+      this.data.preferences[t.key] = t.inverted ? !c : c, this.requestUpdate();
+    }, o = async () => {
+      if (this.setupStep < x.length - 1) {
+        this.setupStep += 1;
+        return;
+      }
+      try {
+        this.setupReview = await window.pywebview.api.setup_preview(this.data.preferences), this.setupStep += 1;
+      } catch (c) {
+        this.error = String(c);
+      }
+    };
     return d`
-      <div class="setup-list">
-        ${Object.entries(e).map(([t, i]) => d`
-          <label class="preference"><span>${t.replaceAll("_", " ")}</span>
-            <input type="checkbox" ?checked=${i}
-              @change=${(s) => {
-      this.data.preferences[t] = s.target.checked, this.requestUpdate();
-    }}>
-          </label>
-        `)}
-      </div>
-      <div class="toolbar"><span class="spacer"></span><button class="action" @click=${() => this.load("Setup")}>Reload</button>
-        <button class="action primary" @click=${() => this.perform("save_setup", {
-      preferences: this.data.preferences,
-      selected_tweaks: this.data.selected_tweaks || [],
-      selected_apps: this.data.selected_apps || []
-    })}>Save choices</button>
+      <div class="wizard">
+        <div class="wizard-progress">${x.map((c, l) => d`
+          <span class=${l <= this.setupStep ? "complete" : ""}></span>
+        `)}</div>
+        <div class="wizard-step">Step ${this.setupStep + 1} of ${x.length + 1}</div>
+        <h2>${t.title}</h2>
+        <p>${t.description}</p>
+        <div class="wizard-choices">
+          <button class="wizard-choice ${i ? "active" : ""}" @click=${() => r(!0)}>
+            ${t.yes}
+          </button>
+          <button class="wizard-choice ${i ? "" : "active"}" @click=${() => r(!1)}>
+            ${t.no}
+          </button>
+        </div>
+        <div class="wizard-actions">
+          <button class="action" ?disabled=${this.setupStep === 0}
+            @click=${() => {
+      this.setupStep -= 1;
+    }}>Back</button>
+          <button class="action primary" @click=${o}>
+            ${this.setupStep === x.length - 1 ? "Review choices" : "Continue"}
+          </button>
+        </div>
       </div>`;
   }
   renderRegistry() {
     let e = this.data?.results || [], t = e.flatMap(
-      (n) => (n.values || []).map((c) => ({
-        key: `${n.id}\0${c.name}`,
+      (n) => (n.values || []).map((p) => ({
+        key: `${n.id}\0${p.name}`,
         item: n,
-        value: c
+        value: p
       }))
-    ), i = this.registryQuery.trim().toLowerCase(), s = t.filter((n) => {
-      let c = `${n.item.description || ""} ${n.item.id} ${n.value.name || ""}`.toLowerCase();
-      return (!i || c.includes(i)) && (!this.registryStatus || n.value.status === this.registryStatus);
-    }), r = s.filter(
+    ), s = this.registryQuery.trim().toLowerCase(), i = t.filter((n) => {
+      let p = `${n.item.description || ""} ${n.item.id} ${n.value.name || ""}`.toLowerCase();
+      return (!s || p.includes(s)) && (!this.registryStatus || n.value.status === this.registryStatus);
+    }), r = i.filter(
       (n) => !(n.item.protected_by || []).length
-    ), o = t.filter((n) => this.selected.has(n.key)), p = [...new Set(o.map((n) => n.item.id))], l = (n, c) => {
+    ), o = t.filter((n) => this.selected.has(n.key)), c = [...new Set(o.map((n) => n.item.id))], l = (n, p) => {
       let m = new Set(this.selected);
-      for (let z of t)
-        z.item.id === n.id && (c ? m.add(z.key) : m.delete(z.key));
+      for (let j of t)
+        j.item.id === n.id && (p ? m.add(j.key) : m.delete(j.key));
       this.selected = m, this.bulkOption = "";
-    }, u = (n) => {
-      let c = new Set(this.selected);
+    }, g = (n) => {
+      let p = new Set(this.selected);
       for (let m of r)
-        n ? c.add(m.key) : c.delete(m.key);
-      this.selected = c, this.bulkOption = "";
-    }, f = async (n, c) => {
-      n.value.desired = c, this.requestUpdate();
+        n ? p.add(m.key) : p.delete(m.key);
+      this.selected = p, this.bulkOption = "";
+    }, f = async (n, p) => {
+      n.value.desired = p, this.requestUpdate();
       try {
         await window.pywebview.api.perform("set_registry_values", {
           values: [{
             tweak_id: n.item.id,
             name: n.value.name,
-            value: c
+            value: p
           }]
         }), this.status = `Saved option for ${n.item.id}.`;
       } catch (m) {
         this.error = String(m), await this.load("Registry");
       }
-    }, h = (n) => n === "already_set" ? d`<span class="state-mark good" title=${n} aria-label=${n}>${E("check")}</span>` : n === "failed" ? d`<span class="state-mark failed" title=${n} aria-label=${n}>${E("error")}</span>` : n === "differs" || n === "pending" ? d`<span class="state-mark attention" title=${n} aria-label=${n}>${E("warning")}</span>` : d`<span class="state-mark" title=${n} aria-label=${n}>${E("skipped")}</span>`;
+    }, h = (n) => n === "already_set" ? d`<span class="state-mark good" title=${n} aria-label=${n}>${b("check")}</span>` : n === "failed" ? d`<span class="state-mark failed" title=${n} aria-label=${n}>${b("error")}</span>` : n === "differs" || n === "pending" ? d`<span class="state-mark attention" title=${n} aria-label=${n}>${b("warning")}</span>` : d`<span class="state-mark" title=${n} aria-label=${n}>${b("skipped")}</span>`;
     return d`
       <div class="toolbar">
         <button class="action" @click=${() => this.load("Registry")}>Refresh</button>
@@ -934,40 +1229,40 @@ var ee = class extends y {
           <option value="pending">Pending</option>
           <option value="failed">Failed</option>
         </select>
-        <span class="muted">${p.length} tweak${p.length === 1 ? "" : "s"} selected</span>
+        <span class="muted">${c.length} tweak${c.length === 1 ? "" : "s"} selected</span>
         <span class="spacer"></span>
-        <button class="action primary" ?disabled=${!p.length} @click=${() => this.openPalette(
+        <button class="action primary" ?disabled=${!c.length} @click=${() => this.openPalette(
       "Apply selected registry changes",
-      e.filter((n) => p.includes(n.id)).map((n) => `${n.id}: ${n.status}`).join(`
+      e.filter((n) => c.includes(n.id)).map((n) => `${n.id}: ${n.status}`).join(`
 `),
       "apply_registry",
-      { ids: p }
+      { ids: c }
     )}>Review selected</button>
       </div>
       <table class="registry-table"><thead><tr>
         <th><input type="checkbox"
           .checked=${r.length > 0 && r.every((n) => this.selected.has(n.key))}
           aria-label="Apply all registry tweaks"
-          @change=${(n) => u(n.target.checked)}> Apply</th>
+          @change=${(n) => g(n.target.checked)}> Apply</th>
         <th>Tweak</th><th>Value</th><th>Current</th><th>Suggested</th><th>State</th>
       </tr></thead>
-        <tbody>${s.map((n) => d`
+        <tbody>${i.map((n) => d`
           <tr class=${this.selected.has(n.key) ? "selected" : ""}>
             <td><input type="checkbox" .checked=${this.selected.has(n.key)}
               ?disabled=${!!(n.item.protected_by || []).length}
               title=${(n.item.protected_by || []).length ? `Protected by: ${n.item.protected_by.join(", ")}` : ""}
               aria-label=${`Include ${n.item.id} in apply plan`}
-              @change=${(c) => l(n.item, c.target.checked)}></td>
+              @change=${(p) => l(n.item, p.target.checked)}></td>
             <td>${n.item.description || n.item.id}</td><td>${n.value.name || "(Default)"}</td>
             <td>${JSON.stringify(n.value.current)}</td>
             <td>
               ${JSON.stringify(n.value.desired)}
               ${n.value.options?.length ? d`
-              <select @change=${(c) => f(n, JSON.parse(c.target.value))}>
-                ${n.value.options.map((c) => d`
-                  <option value=${JSON.stringify(c.value)}
-                    ?selected=${JSON.stringify(c.value) === JSON.stringify(n.value.desired)}>
-                    ${c.label}
+              <select @change=${(p) => f(n, JSON.parse(p.target.value))}>
+                ${n.value.options.map((p) => d`
+                  <option value=${JSON.stringify(p.value)}
+                    ?selected=${JSON.stringify(p.value) === JSON.stringify(n.value.desired)}>
+                    ${p.label}
                   </option>
                 `)}
               </select>
@@ -991,79 +1286,83 @@ var ee = class extends y {
     `)}</div>`;
   }
   renderServices() {
-    let e = this.data?.items || [], t = this.serviceQuery.trim().toLowerCase(), i = e.filter((s) => {
-      let r = `${s.display_name || ""} ${s.name || ""} ${s.description || ""}`.toLowerCase();
-      return (!t || r.includes(t)) && (!this.serviceState || s.state?.toLowerCase() === this.serviceState);
-    });
+    let e = this.data?.items || [], t = this.serviceQuery.trim().toLowerCase(), s = e.filter((r) => {
+      let o = `${r.display_name || ""} ${r.name || ""} ${r.description || ""}`.toLowerCase();
+      return (!t || o.includes(t)) && (!this.serviceState || r.state?.toLowerCase() === this.serviceState);
+    }), i = s.find((r) => r.name === this.selectedServiceName);
     return d`
       <div class="service-controls">
         <input type="search" placeholder="Search services" value=${this.serviceQuery}
-          @input=${(s) => {
-      this.serviceQuery = s.target.value, this.requestUpdate();
+          @input=${(r) => {
+      this.serviceQuery = r.target.value, this.requestUpdate();
     }}>
-        <select @change=${(s) => {
-      this.serviceState = s.target.value, this.requestUpdate();
+        <select @change=${(r) => {
+      this.serviceState = r.target.value, this.requestUpdate();
     }}>
           <option value="">All states</option>
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </select>
-        <span class="muted">${i.length} of ${e.length} services</span>
+        <span class="muted">${s.length} of ${e.length} services</span>
         <span class="spacer"></span>
         <button class="action" @click=${() => this.load("Services")}>Refresh</button>
       </div>
-      <table><thead><tr><th>Service</th><th>Description</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
-      <tbody>${i.map((s) => {
-      let r = s.state?.toLowerCase() === "running", o = s.start_mode?.toLowerCase() === "disabled", p = s.compatibility?.state === "not_applicable", l = (u, f) => this.openPalette(
-        `${f} ${s.display_name || s.name}`,
-        `Service: ${s.name}
-Current state: ${s.state}
-Startup: ${s.start_mode}`,
+      <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
+      <tbody>${s.map((r) => {
+      let o = r.state?.toLowerCase() === "running", c = r.start_mode?.toLowerCase() === "disabled", l = r.compatibility?.state === "not_applicable", g = (f, h) => this.openPalette(
+        `${h} ${r.display_name || r.name}`,
+        `Service: ${r.name}
+Current state: ${r.state}
+Startup: ${r.start_mode}`,
         "service",
-        { name: s.name, action: u }
+        { name: r.name, action: f }
       );
       return d`
-        <tr><td>${s.display_name || s.name}</td><td>${s.description || "No description reported."}</td>
-          <td>${s.start_mode}</td><td>${s.state}${s.delayed_auto ? " \xB7 delayed auto" : ""}</td>
-          <td>${(s.dependencies || []).join(", ") || "None"}</td>
+        <tr class=${i?.name === r.name ? "selected" : ""}
+          @click=${() => {
+        this.selectedServiceName = r.name, this.requestUpdate();
+      }}>
+          <td><input type="radio" name="selected-service" .checked=${i?.name === r.name}
+            aria-label=${`Select ${r.display_name || r.name}`}></td>
+          <td>${r.display_name || r.name}</td>
+          <td>${r.start_mode}</td><td>${r.state}${r.delayed_auto ? " \xB7 delayed auto" : ""}</td>
+          <td>${(r.dependencies || []).join(", ") || "None"}</td>
           <td>
             <span class="row-actions">
-              <button class="action" ?disabled=${p && r}
-                @click=${() => l(r ? "stop" : "start", r ? "Stop" : "Start")}>
-                ${r ? "Stop" : "Start"}
+              <button class="action" ?disabled=${l && o}
+                @click=${() => g(o ? "stop" : "start", o ? "Stop" : "Start")}>
+                ${o ? "Stop" : "Start"}
               </button>
-              <button class="action" ?disabled=${p && !o}
-                @click=${() => l(o ? "enable" : "disable", o ? "Enable startup for" : "Disable")}>
-                ${o ? "Enable" : "Disable"}
+              <button class="action" ?disabled=${l && !c}
+                @click=${() => g(c ? "enable" : "disable", c ? "Enable startup for" : "Disable")}>
+                ${c ? "Enable" : "Disable"}
               </button>
-              <button class="action" @click=${() => this.openPalette(
-        s.display_name || s.name,
-        [
-          `Name: ${s.name}`,
-          `Type: ${s.service_type || "Unknown"}`,
-          `State: ${s.state}`,
-          `Startup: ${s.start_mode}${s.delayed_auto ? " \xB7 delayed auto" : ""}`,
-          `Dependencies: ${(s.dependencies || []).join(", ") || "None"}`,
-          `Compatibility: ${s.compatibility?.reason || "No compatibility notes."}`,
-          "",
-          s.description || "No description reported."
-        ].join(`
-`)
-      )}>Details</button>
             </span>
           </td></tr>`;
-    })}</tbody></table>`;
+    })}</tbody></table>
+      <article class="service-details">
+        ${i ? d`
+          <h3>${i.display_name || i.name}</h3>
+          <p>${i.description || "No description reported."}</p>
+          <div class="service-detail-grid">
+            <div><span>Name</span><strong>${i.name}</strong></div>
+            <div><span>Type</span><strong>${i.service_type || "Unknown"}</strong></div>
+            <div><span>Dependencies</span><strong>${(i.dependencies || []).join(", ") || "None"}</strong></div>
+            <div><span>Compatibility</span><strong>${i.compatibility?.reason || "Available"}</strong></div>
+          </div>
+        ` : d`<span class="muted">Select a service to inspect its description and compatibility details.</span>`}
+      </article>`;
   }
   renderStartup() {
     let e = this.data?.items || [], t = [
-      ["Startup items", e.filter((i) => i.provider !== "task")],
-      ["Task Scheduler", e.filter((i) => i.provider === "task")]
+      ["Startup items", e.filter((s) => s.provider !== "task")],
+      ["Task Scheduler", e.filter((s) => s.provider === "task")]
     ];
-    return d`${t.map(([i, s]) => d`
+    return d`${t.map(([s, i]) => d`
       <section style="margin-bottom: 24px">
-        <h2>${i}</h2>
+        <h2>${s}</h2>
         <table><thead><tr><th>Item</th><th>Context</th><th>State</th><th>Source</th><th></th></tr></thead>
-          <tbody>${s.map((r) => d`
+          <tbody>${i.map((r) => d`
             <tr><td>${r.name}</td><td>${r.target_exists === !1 ? "Broken reference" : "Available"}</td>
               <td>${r.enabled ? "Enabled" : "Disabled"}</td><td>${r.source}</td>
               <td>${r.can_toggle ? d`<button class="action" @click=${() => this.openPalette(
@@ -1083,35 +1382,110 @@ Source: ${r.source}`,
       </section>
     `)}`;
   }
+  renderVisualEffects() {
+    let e = this.data?.items || [];
+    return d`
+      <div class="visual-grid">${e.map((t) => d`
+        <article class="card">
+          <span class="chip">${t.enabled ? "Enabled" : "Disabled"}</span>
+          <h3 style="margin-top: 10px">${t.name}</h3>
+          <p>${t.description}</p>
+          <button
+            class="action ${t.enabled ? "" : "primary"}"
+            @click=${() => this.openPalette(
+      `${t.enabled ? "Disable" : "Enable"} ${t.name}`,
+      `${t.description}
+
+This changes the current Windows visual effect and is reversible.`,
+      "visual_effect",
+      { id: t.id, enabled: !t.enabled }
+    )}
+          >${t.enabled ? "Disable" : "Enable"}</button>
+        </article>
+      `)}</div>`;
+  }
+  renderPower() {
+    let e = this.data?.plans || [], t = this.data?.settings || [];
+    return d`
+      <div class="card power-plan">
+        <div>
+          <h3>Active power plan</h3>
+          <select value=${this.data?.active_plan || ""}
+            @change=${(s) => {
+      this.data.active_plan = s.target.value, this.requestUpdate();
+    }}>
+            ${e.map((s) => d`
+              <option value=${s.id} ?selected=${s.id === this.data?.active_plan}>${s.name}</option>
+            `)}
+          </select>
+        </div>
+        <span class="spacer"></span>
+        <button class="action primary" @click=${() => this.openPalette(
+      "Change active power plan",
+      `Activate ${e.find((s) => s.id === this.data.active_plan)?.name || this.data.active_plan}?`,
+      "power_plan",
+      { plan: this.data.active_plan }
+    )}>Apply plan</button>
+      </div>
+      <div class="power-grid">${t.map((s) => d`
+        <article class="card power-card">
+          <h3>${s.name}</h3>
+          <p>${s.description}</p>
+          <div class="power-inputs">
+            <label>Plugged in (minutes)
+              <input type="number" min="0" step="1" value=${s.ac_minutes}
+                @input=${(i) => {
+      s.ac_minutes = Number.parseInt(i.target.value, 10) || 0;
+    }}>
+            </label>
+            <label>On battery (minutes)
+              <input type="number" min="0" step="1" value=${s.dc_minutes}
+                @input=${(i) => {
+      s.dc_minutes = Number.parseInt(i.target.value, 10) || 0;
+    }}>
+            </label>
+          </div>
+          <button class="action" @click=${() => this.openPalette(
+      `Update ${s.name}`,
+      `Plugged in: ${s.ac_minutes} minute(s)
+On battery: ${s.dc_minutes} minute(s)
+
+Use 0 for never.`,
+      "power_timeout",
+      { id: s.id, ac_minutes: s.ac_minutes, dc_minutes: s.dc_minutes }
+    )}>Apply</button>
+        </article>
+      `)}</div>`;
+  }
   renderCleanup() {
-    let e = this.data?.items || [], t = e.filter((s) => s.supported), i = (s) => this.openPalette(
-      `Run ${s.length} cleanup action${s.length === 1 ? "" : "s"}`,
-      s.map((r) => `${r.name}
+    let e = this.data?.items || [], t = e.filter((i) => i.supported), s = (i) => this.openPalette(
+      `Run ${i.length} cleanup action${i.length === 1 ? "" : "s"}`,
+      i.map((r) => `${r.name}
   ${r.description}`).join(`
 
 `) + `
 
 Recent and locked files are excluded.`,
       "cleanup",
-      { ids: s.map((r) => r.id) }
+      { ids: i.map((r) => r.id) }
     );
     return d`
       <div class="toolbar"><button class="action" @click=${() => this.load("Cleanup")}>Refresh</button>
-        <button class="action primary" ?disabled=${!t.length} @click=${() => i(t)}>Run all</button>
+        <button class="action primary" ?disabled=${!t.length} @click=${() => s(t)}>Run all</button>
         <span>${t.length} compatible categories</span>
       </div>
-      <div class="cleanup-grid">${e.map((s) => d`
-        <article class="card cleanup-card ${s.supported ? "" : "unavailable"}">
-          <span class="cleanup-info" tabindex="0" aria-label=${s.description}>i
-            <span class="tooltip">${s.description}</span>
+      <div class="cleanup-grid">${e.map((i) => d`
+        <article class="card cleanup-card ${i.supported ? "" : "unavailable"}">
+          <span class="cleanup-info" tabindex="0" aria-label=${i.description}>i
+            <span class="tooltip">${i.description}</span>
           </span>
-          <div class="icon">${E(
-      s.id === "recycle-bin" ? "trash" : s.id === "delivery-optimization" ? "sync" : s.id === "old-windows-temp" ? "windows" : s.id === "old-crash-dumps" ? "crash" : "files"
+          <div class="icon">${b(
+      i.id === "recycle-bin" ? "trash" : i.id === "delivery-optimization" ? "sync" : i.id === "old-windows-temp" ? "windows" : i.id === "old-crash-dumps" ? "crash" : "files"
     )}</div>
-          <h3>${s.name}</h3>
-          <div class="details">${s.item_count == null ? "Size reported during cleanup" : `${s.item_count} items`}
-            ${s.size_bytes == null ? "" : ` \xB7 ${Math.round(s.size_bytes / 1048576)} MB`}</div>
-          <button class="action primary" ?disabled=${!s.supported} @click=${() => i([s])}>Run</button>
+          <h3>${i.name}</h3>
+          <div class="details">${i.item_count == null ? "Size reported during cleanup" : `${i.item_count} items`}
+            ${i.size_bytes == null ? "" : ` \xB7 ${Math.round(i.size_bytes / 1048576)} MB`}</div>
+          <button class="action primary" ?disabled=${!i.supported} @click=${() => s([i])}>Run</button>
         </article>
       `)}</div>`;
   }
@@ -1133,7 +1507,7 @@ Recent and locked files are excluded.`,
     </article>`;
   }
   renderPage() {
-    return this.page === "Overview" ? this.renderOverview() : this.page === "Setup" ? this.renderSetup() : this.page === "Registry" ? this.renderRegistry() : this.page === "Apps" ? this.renderApps() : this.page === "Services" ? this.renderServices() : this.page === "Startup" ? this.renderStartup() : this.page === "Cleanup" ? this.renderCleanup() : this.page === "Registry backups" ? this.renderBackups() : this.page === "Audit log" ? this.renderAudit() : this.renderAbout();
+    return this.page === "Overview" ? this.renderOverview() : this.page === "Setup" ? this.renderSetup() : this.page === "Registry" ? this.renderRegistry() : this.page === "Apps" ? this.renderApps() : this.page === "Services" ? this.renderServices() : this.page === "Visual effects" ? this.renderVisualEffects() : this.page === "Power & sleep" ? this.renderPower() : this.page === "Startup" ? this.renderStartup() : this.page === "Cleanup" ? this.renderCleanup() : this.page === "Registry backups" ? this.renderBackups() : this.page === "Audit log" ? this.renderAudit() : this.renderAbout();
   }
   render() {
     return d`
@@ -1142,25 +1516,81 @@ Recent and locked files are excluded.`,
           <img class="brand-icon" src="./brand-icon.png" alt="">
           <div class="brand">Windows Tweaks</div><div class="preview">DESKTOP PREVIEW</div>
           ${this.renderNavigation()}
+          <div class="github-footer">
+            <button type="button" aria-label="Open Windows Tweaks on GitHub"
+              title="Open project on GitHub" @click=${() => this.openRepository(!1)}>
+              ${b("github")}
+            </button>
+            <button type="button" aria-label="Open GitHub stargazers page"
+              title="Open the page where you can star the project" @click=${() => this.openRepository(!0)}>
+              ${b("star")}
+            </button>
+          </div>
         </aside>
         <main>
           <header>
-            <div><h1>${this.page}</h1><div class="description">${Ue[this.page]}</div></div>
+            <div><h1>${this.page}</h1><div class="description">${Te[this.page]}</div></div>
             ${this.updateInfo ? d`
               <button class="action update-button" @click=${() => this.openPalette(
-      "Update available",
+      this.updateInfo.worktree_clean ? "Install update and restart" : "Update available",
       [
         `An update is available on ${this.updateInfo.branch || "the current branch"}.`,
         "",
         `Current: ${(this.updateInfo.current_commit || "").slice(0, 12)}`,
         `Available: ${(this.updateInfo.remote_commit || "").slice(0, 12)}`,
+        this.updateInfo.worktree_clean ? "The checkout is clean and the update is a verified fast-forward." : "The checkout has local changes; resolve them before updating.",
         "",
-        `Review it with: wintweaks update --branch ${this.updateInfo.branch || "dev"} --dry-run`,
-        "Nothing is downloaded or installed automatically."
+        "After a successful install, Windows Tweaks will restart automatically."
       ].join(`
-`)
+`),
+      this.updateInfo.worktree_clean ? "update" : null,
+      { expected: this.updateInfo }
     )}>Update available</button>
-            ` : ""}
+            ` : d`
+              <button class="action" @click=${() => this.checkForUpdates(!0)}>Check updates</button>
+            `}
+            <div class="header-actions">
+              <button
+                class="settings-button"
+                aria-label="Appearance settings"
+                aria-expanded=${this.settingsOpen ? "true" : "false"}
+                @click=${() => {
+      this.settingsOpen = !this.settingsOpen;
+    }}
+              >${b("more")}</button>
+              ${this.settingsOpen ? d`
+                <div class="settings-popover">
+                  <h3>Appearance</h3>
+                  <fieldset>
+                    <legend>Theme</legend>
+                    <div class="theme-options">
+                      ${["system", "light", "dark"].map((e) => d`
+                        <button class=${this.themeMode === e ? "active" : ""}
+                          @click=${() => this.setTheme(e)}>
+                          ${e === "system" ? "Auto" : e[0].toUpperCase() + e.slice(1)}
+                        </button>
+                      `)}
+                    </div>
+                  </fieldset>
+                  <fieldset>
+                    <legend>Accent</legend>
+                    <div class="accent-options">
+                      ${[
+      ["blue", "#0b57d0"],
+      ["indigo", "#5b5bd6"],
+      ["teal", "#087f8c"]
+    ].map(([e, t]) => d`
+                        <button class=${this.accent === e ? "active" : ""}
+                          style="background: ${t}"
+                          aria-label=${`${e} accent`}
+                          title=${e}
+                          @click=${() => this.setAccent(e)}></button>
+                      `)}
+                    </div>
+                  </fieldset>
+                </div>
+              ` : ""}
+            </div>
           </header>
           <div class="status ${this.error ? "error" : ""}">${this.error || this.status || "Ready."}</div>
           <section class="section">${this.loading ? d`
@@ -1187,7 +1617,7 @@ Recent and locked files are excluded.`,
     `;
   }
 };
-customElements.define("windows-tweaks-app", ee);
+customElements.define("windows-tweaks-app", te);
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

@@ -5,12 +5,22 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 from typing import Any
 
 
 def current_windows_build() -> int | None:
+    """Return the local Windows build number.
+
+    Returns:
+        The numeric OS build, or ``None`` when running on another platform or
+        when PowerShell output cannot be read and parsed.
+
+    The probe reports the running kernel build; it does not identify the
+    installed feature experience pack or an application compatibility level.
+    """
     if os.name != "nt":
         return None
     try:
@@ -26,7 +36,19 @@ def current_windows_build() -> int | None:
 
 
 def get_windows_edition() -> str | None:
-    """Return the Windows edition caption, or None when it cannot be determined."""
+    """Return the Windows edition caption reported by CIM.
+
+    Examples include ``"Microsoft Windows 11 Pro"`` and
+    ``"Microsoft Windows Server 2022 Datacenter"``.
+
+    Returns:
+        The trimmed edition caption, or ``None`` on non-Windows systems or when
+        PowerShell/CIM cannot provide a usable value.
+
+    Edition wording is localized and may vary between Windows releases, so
+    callers should treat the result as descriptive rather than as a stable
+    machine identifier.
+    """
     if os.name != "nt":
         return None
     try:
@@ -41,7 +63,18 @@ def get_windows_edition() -> str | None:
 
 
 def get_windows_components() -> list[str]:
-    """Return the names of enabled optional Windows features."""
+    """Return names of enabled optional Windows features.
+
+    Returns:
+        Feature names such as ``"Hyper-V"`` or ``"VirtualMachinePlatform"``.
+        An empty list is returned on non-Windows systems, when no features are
+        enabled, or when both optional-feature and server-feature probes fail.
+
+    Client Windows and Server use different PowerShell cmdlets. The function
+    tries ``Get-WindowsOptionalFeature`` first and falls back to
+    ``Get-WindowsFeature``. Names reflect PowerShell's feature identifiers and
+    are not guaranteed to match Control Panel display labels.
+    """
     if os.name != "nt":
         return []
     try:
@@ -58,7 +91,16 @@ def get_windows_components() -> list[str]:
 
 
 def get_installed_services() -> list[str]:
-    """Return the names of services installed on the local system."""
+    """Return service names installed on the local system.
+
+    Returns:
+        PowerShell service names such as ``"Spooler"`` and ``"WSearch"``, or an
+        empty list on non-Windows systems or when the service inventory fails.
+
+    The result includes installed services regardless of current state. It does
+    not indicate whether a service is running, disabled, or accessible to the
+    current user; detailed state is provided separately by :class:`Services`.
+    """
     if os.name != "nt":
         return []
     try:
@@ -71,7 +113,19 @@ def get_installed_services() -> list[str]:
 
 
 def get_hardware_capabilities() -> dict[str, bool]:
-    """Return detected Hyper-V, GPU, and TPM capabilities."""
+    """Return detected Hyper-V, GPU, and TPM capability flags.
+
+    Returns:
+        A mapping containing ``hyper_v``, ``gpu_present``, and ``tpm`` boolean
+        values. An empty mapping is returned on non-Windows systems or when the
+        combined PowerShell/CIM probe cannot be parsed.
+
+    ``hyper_v`` represents the reported hypervisor-presence flag, not proof
+    that the optional Hyper-V Windows feature is enabled. GPU detection only
+    reports at least one video controller, and TPM detection reflects the
+    machine's TPM service response. These are suitability hints, not exhaustive
+    hardware or driver validation.
+    """
     if os.name != "nt":
         return {}
     try:
@@ -95,7 +149,17 @@ def get_hardware_capabilities() -> dict[str, bool]:
 
 
 def get_policy_keys() -> list[str]:
-    """Return relative policy key paths found below HKLM and HKCU policy roots."""
+    """Return discoverable policy key names below HKLM and HKCU.
+
+    Returns:
+        Relative policy paths and their leaf names from
+        ``SOFTWARE\\Policies``. The list is empty on non-Windows systems, when
+        neither policy root is accessible, or when PowerShell cannot inspect it.
+
+    Results are deduplicated but do not include key values. Access may be
+    limited by registry permissions, and a missing key does not establish that
+    a corresponding Group Policy is supported by every Windows build.
+    """
     if os.name != "nt":
         return []
     try:
@@ -386,6 +450,236 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
         _powershell_json(result, empty="service update")
 
 
+class VisualEffects:
+    SPIF_UPDATEINIFILE = 0x01
+    SPIF_SENDCHANGE = 0x02
+    BOOL_SETTINGS = {
+        "drag_full_windows": (0x0026, 0x0025),
+        "window_shadows": (0x1024, 0x1025),
+        "font_smoothing": (0x004A, 0x004B),
+    }
+
+    class _AnimationInfo(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", ctypes.c_uint),
+            ("iMinAnimate", ctypes.c_int),
+        ]
+
+    DEFINITIONS = (
+        {
+            "id": "drag_full_windows",
+            "name": "Show window contents while dragging",
+            "description": "Keep the full window visible while it is moved instead of showing only an outline.",
+        },
+        {
+            "id": "window_animations",
+            "name": "Animate windows when minimizing and maximizing",
+            "description": "Animate window transitions when applications are minimized, maximized, or restored.",
+        },
+        {
+            "id": "window_shadows",
+            "name": "Show shadows under windows",
+            "description": "Draw the desktop window drop shadow exposed by the Windows user interface settings.",
+        },
+        {
+            "id": "font_smoothing",
+            "name": "Smooth edges of screen fonts",
+            "description": "Enable Windows font smoothing for on-screen text.",
+        },
+    )
+
+    def _system_parameters_info(self) -> Any:
+        if os.name != "nt":
+            raise OSError("Visual effects are available only on Windows.")
+        try:
+            function = ctypes.windll.user32.SystemParametersInfoW
+        except (AttributeError, OSError) as exc:
+            raise OSError("Windows visual effects API is unavailable") from exc
+        function.argtypes = [
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_uint,
+        ]
+        function.restype = ctypes.c_int
+        return function
+
+    def list(self) -> list[dict]:
+        function = self._system_parameters_info()
+        items = []
+        for definition in self.DEFINITIONS:
+            setting_id = definition["id"]
+            if setting_id == "window_animations":
+                info = self._AnimationInfo()
+                info.cbSize = ctypes.sizeof(info)
+                if not function(0x0048, info.cbSize, ctypes.byref(info), 0):
+                    raise OSError("Could not read Windows animation settings")
+                enabled = bool(info.iMinAnimate)
+            else:
+                value = ctypes.c_int()
+                getter, _ = self.BOOL_SETTINGS[setting_id]
+                if not function(getter, 0, ctypes.byref(value), 0):
+                    raise OSError(f"Could not read Windows visual effect {setting_id!r}")
+                enabled = bool(value.value)
+            items.append({**definition, "enabled": enabled})
+        return items
+
+    def set(self, setting_id: str, enabled: bool) -> None:
+        function = self._system_parameters_info()
+        flags = self.SPIF_UPDATEINIFILE | self.SPIF_SENDCHANGE
+        if setting_id == "window_animations":
+            info = self._AnimationInfo()
+            info.cbSize = ctypes.sizeof(info)
+            info.iMinAnimate = int(enabled)
+            if not function(0x0049, info.cbSize, ctypes.byref(info), flags):
+                raise OSError("Could not update Windows animation settings")
+            return
+        try:
+            _, setter = self.BOOL_SETTINGS[setting_id]
+        except KeyError as exc:
+            raise ValueError(f"Unknown visual effect: {setting_id!r}") from exc
+        if not isinstance(enabled, bool):
+            raise ValueError("Visual effect state must be boolean")
+        if not function(setter, int(enabled), None, flags):
+            raise OSError(f"Could not update Windows visual effect {setting_id!r}")
+
+
+class PowerSettings:
+    TIMEOUTS = {
+        "display_timeout": (
+            "7516B95F-F776-4464-8C53-06167F40CC99",
+            "3C0BC021-C8A8-4E07-A973-6B14CBCB2B7E",
+        ),
+        "sleep_timeout": (
+            "238C9FA8-0AAD-41ED-83F4-97BE242C8F20",
+            "29F6C1DB-86DA-48C5-9FDB-F2B67B1F44DA",
+        ),
+        "hibernate_timeout": (
+            "238C9FA8-0AAD-41ED-83F4-97BE242C8F20",
+            "9D7815A6-7EE4-497E-8888-515A05F02364",
+        ),
+    }
+
+    def __init__(self) -> None:
+        self._runner = subprocess.run
+
+    def _run(self, *arguments: str) -> str:
+        if os.name != "nt":
+            raise OSError("Power settings are available only on Windows.")
+        try:
+            result = self._runner(
+                ["powercfg", *arguments],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise OSError("powercfg was not found") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise OSError("powercfg timed out") from exc
+        if result.returncode:
+            raise OSError(result.stderr.strip() or f"powercfg exited with code {result.returncode}")
+        return result.stdout
+
+    def list(self) -> dict:
+        plan_output = self._run("/list")
+        active_output = self._run("/getactivescheme")
+        active_match = re.search(
+            r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})",
+            active_output,
+            re.IGNORECASE,
+        )
+        active_guid = active_match.group(1) if active_match else ""
+        plans = []
+        for line in plan_output.splitlines():
+            match = re.search(
+                r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s+\((.*?)\)",
+                line,
+                re.IGNORECASE,
+            )
+            if match:
+                plans.append({
+                    "id": match.group(1),
+                    "name": match.group(2).strip(),
+                })
+        if not active_guid or not plans:
+            raise OSError("Power plan inventory could not be parsed")
+        settings = []
+        definitions = {
+            "display_timeout": ("Display timeout", "Turn off the display after inactivity."),
+            "sleep_timeout": ("Sleep timeout", "Put the computer to sleep after inactivity."),
+            "hibernate_timeout": ("Hibernate timeout", "Hibernate after the configured idle period."),
+        }
+        for setting_id, (subgroup, setting) in self.TIMEOUTS.items():
+            values = re.findall(
+                r"0x([0-9a-f]+)",
+                self._run("/query", "SCHEME_CURRENT", subgroup, setting),
+                re.IGNORECASE,
+            )
+            if len(values) < 2:
+                raise OSError(f"Could not parse power setting {setting_id!r}")
+            ac_seconds, dc_seconds = [int(value, 16) for value in values[-2:]]
+            settings.append({
+                "id": setting_id,
+                "name": definitions[setting_id][0],
+                "description": definitions[setting_id][1],
+                "ac_minutes": ac_seconds // 60,
+                "dc_minutes": dc_seconds // 60,
+            })
+        return {
+            "active_plan": active_guid,
+            "plans": plans,
+            "settings": settings,
+        }
+
+    def set_plan(self, plan_id: str) -> None:
+        if not re.fullmatch(
+            r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
+            plan_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("Invalid power plan identifier")
+        self._run("/setactive", plan_id)
+
+    def set_timeout(
+        self,
+        setting_id: str,
+        ac_minutes: int,
+        dc_minutes: int,
+    ) -> None:
+        try:
+            subgroup, setting = self.TIMEOUTS[setting_id]
+        except KeyError as exc:
+            raise ValueError(f"Unknown power timeout: {setting_id!r}") from exc
+        if (
+            not isinstance(ac_minutes, int)
+            or isinstance(ac_minutes, bool)
+            or not isinstance(dc_minutes, int)
+            or isinstance(dc_minutes, bool)
+            or ac_minutes < 0
+            or dc_minutes < 0
+        ):
+            raise ValueError("Power timeouts must be non-negative whole minutes")
+        self._run(
+            "/setacvalueindex",
+            "SCHEME_CURRENT",
+            subgroup,
+            setting,
+            str(ac_minutes * 60),
+        )
+        self._run(
+            "/setdcvalueindex",
+            "SCHEME_CURRENT",
+            subgroup,
+            setting,
+            str(dc_minutes * 60),
+        )
+        self._run("/setactive", "SCHEME_CURRENT")
+
+
 class Maintenance:
     def list_startup(self) -> list[dict]:
         result = _run_powershell(
@@ -425,7 +719,10 @@ foreach ($startup in @(
 )) {
   if (-not (Test-Path -LiteralPath $startup.path)) { continue }
   Get-ChildItem -LiteralPath $startup.path -File -Force -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -ine 'desktop.ini' } |
+    Where-Object {
+      $_.Name -ine 'desktop.ini' -and
+      -not $_.Name.EndsWith('.windows-tweaks-disabled', [System.StringComparison]::OrdinalIgnoreCase)
+    } |
     ForEach-Object {
       $exists=$true; $command=$_.FullName
       if ($_.Extension -ieq '.lnk') {
@@ -435,8 +732,8 @@ foreach ($startup in @(
       }
       $items.Add([pscustomobject]([ordered]@{
         id="shortcut:$($startup.id):$($_.Name)"; provider='shortcut'; name=$_.BaseName;
-        command=$command; source=$startup.path; enabled=$true; can_toggle=$false;
-        target_exists=$exists
+        command=$command; source=$startup.path; path=$_.FullName; enabled=$true;
+        can_toggle=($_.Extension -ieq '.lnk'); target_exists=$exists
       }))
     }
 }

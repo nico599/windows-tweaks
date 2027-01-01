@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+import webbrowser
 from importlib.resources import as_file, files
 from typing import Any
 
@@ -54,6 +57,10 @@ class WebApi:
             )["appx"]
         if page == "Services":
             return self.service.list_services()
+        if page == "Visual effects":
+            return self.service.list_visual_effects()
+        if page == "Power & sleep":
+            return self.service.list_power_settings()
         if page == "Startup":
             return self.service.list_startup()
         if page == "Cleanup":
@@ -73,14 +80,47 @@ class WebApi:
     def update_notice(self) -> dict | None:
         return updater.update_notice()
 
+    def setup_preview(self, preferences: dict[str, bool]) -> dict:
+        tweaks = self.service.list_tweaks(preferences)["tweaks"]
+        selected_tweaks = [
+            item["id"]
+            for item in tweaks
+            if item.get("default_selected", True) and not item["protected_by"]
+        ]
+        return {
+            "selected_tweaks": selected_tweaks,
+            "registry_defaults": len(selected_tweaks),
+        }
+
+    def check_update(self) -> dict | None:
+        return updater.update_notice(force=True)
+
+    def open_repository(self, stargazers: bool = False) -> bool:
+        path = "/stargazers" if stargazers else ""
+        return webbrowser.open(f"https://github.com/nico599/windows-tweaks{path}")
+
     def perform(self, action: str, payload: dict[str, Any] | None = None) -> dict:
         data = payload or {}
+        if action == "update":
+            expected = data.get("expected")
+            if not isinstance(expected, dict) or not isinstance(expected.get("branch"), str):
+                raise ValueError("Invalid update preview")
+            result = updater.update(expected["branch"], expected)
+            return {
+                **result,
+                "message": (
+                    "Update installed. Windows Tweaks will restart."
+                    if result["updated"]
+                    else "Windows Tweaks is already current."
+                ),
+                "restart_required": result["updated"],
+            }
         if action == "save_setup":
             preferences = data.get("preferences")
-            selected_tweaks = data.get("selected_tweaks")
             selected_apps = data.get("selected_apps")
-            if not isinstance(selected_tweaks, list) or not isinstance(selected_apps, list):
-                raise ValueError("Setup selections must be lists")
+            if not isinstance(preferences, dict) or not isinstance(selected_apps, list):
+                raise ValueError("Setup choices must be valid")
+            selected_tweaks = self.setup_preview(preferences)["selected_tweaks"]
             profile = self.service.profile(
                 preferences=preferences,
                 selected_tweak_ids=selected_tweaks,
@@ -112,6 +152,29 @@ class WebApi:
                 raise ValueError("Invalid service action")
             self.service.set_service(name, service_action)
             return {"message": f"Completed {service_action} for service {name}."}
+        if action == "visual_effect":
+            setting_id = data.get("id")
+            enabled = data.get("enabled")
+            if not isinstance(setting_id, str) or not isinstance(enabled, bool):
+                raise ValueError("Invalid visual effect decision")
+            self.service.set_visual_effect(setting_id, enabled)
+            return {
+                "message": f"{'Enabled' if enabled else 'Disabled'} visual effect {setting_id}."
+            }
+        if action == "power_plan":
+            plan_id = data.get("plan")
+            if not isinstance(plan_id, str):
+                raise ValueError("Invalid power plan")
+            self.service.set_power_plan(plan_id)
+            return {"message": "Power plan updated."}
+        if action == "power_timeout":
+            setting_id = data.get("id")
+            ac_minutes = data.get("ac_minutes")
+            dc_minutes = data.get("dc_minutes")
+            if not isinstance(setting_id, str):
+                raise ValueError("Invalid power timeout")
+            self.service.set_power_timeout(setting_id, ac_minutes, dc_minutes)
+            return {"message": f"Updated {setting_id.replace('_', ' ')}."}
         if action == "registry_selection":
             ids = data.get("ids")
             selected = data.get("selected")
@@ -159,6 +222,23 @@ class WebApi:
             return {"message": "Application decision saved."}
         raise ValueError(f"Unknown action: {action}")
 
+    def restart(self) -> dict:
+        creation_flags = 0
+        if os.name == "nt":
+            creation_flags = (
+                subprocess.CREATE_NEW_PROCESS_GROUP
+                | subprocess.DETACHED_PROCESS
+            )
+        subprocess.Popen(
+            [sys.executable, "-m", "windows_tweaks.web_gui"],
+            cwd=os.getcwd(),
+            close_fds=True,
+            creationflags=creation_flags,
+        )
+        if getattr(self, "window", None) is not None:
+            self.window.destroy()
+        return {"restarting": True}
+
 
 def main() -> None:
     try:
@@ -174,15 +254,17 @@ def main() -> None:
 
     index = files("windows_tweaks").joinpath("web", "index.html")
     with as_file(index) as index_path:
-        webview.create_window(
+        api = WebApi()
+        window = webview.create_window(
             "Windows Tweaks",
             index_path.as_uri(),
-            js_api=WebApi(),
+            js_api=api,
             width=1180,
             height=760,
             min_size=(900, 620),
             background_color="#f5f7fa",
         )
+        api.window = window
         webview.start(
             debug=os.environ.get("WT_WEBVIEW_DEBUG") == "1",
         )

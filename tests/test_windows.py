@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from windows_tweaks import windows
-from windows_tweaks.windows import Registry, Services
+from windows_tweaks.windows import PowerSettings, Registry, Services, VisualEffects
 
 
 def test_gui_elevation_relaunches_module_with_runas(monkeypatch):
@@ -42,6 +42,19 @@ def test_maintenance_startup_inventory_is_parsed(monkeypatch):
         returncode=0, stdout=json.dumps(data), stderr=""
     ))
     assert windows.Maintenance().list_startup() == data
+
+
+def test_startup_inventory_excludes_quarantined_shortcuts(monkeypatch):
+    scripts = []
+
+    def run(script):
+        scripts.append(script)
+        return SimpleNamespace(returncode=0, stdout="[]", stderr="")
+
+    monkeypatch.setattr(windows, "_run_powershell", run)
+
+    assert windows.Maintenance().list_startup() == []
+    assert "windows-tweaks-disabled" in scripts[0]
 
 
 def test_maintenance_cleanup_inventory_is_parsed(monkeypatch):
@@ -113,6 +126,86 @@ def test_service_actions_use_validated_powershell_commands(monkeypatch):
     assert "Stop-Service -Name 'WSearch'" in scripts[0]
     assert "Set-Service -Name 'WSearch' -StartupType Disabled" in scripts[1]
     assert "Set-Service -Name 'WSearch' -StartupType Manual" in scripts[2]
+
+
+def test_visual_effects_read_and_write_through_system_parameters(monkeypatch):
+    import ctypes
+
+    calls = []
+
+    class Function:
+        def __init__(self):
+            self.argtypes = []
+            self.restype = None
+
+        def __call__(self, action, ui_param, parameter, flags):
+            calls.append((action, ui_param, parameter, flags))
+            if action == 0x0048:
+                info = ctypes.cast(
+                    parameter,
+                    ctypes.POINTER(VisualEffects._AnimationInfo),
+                ).contents
+                info.iMinAnimate = 1
+            elif action in VisualEffects.BOOL_SETTINGS:
+                raise AssertionError("setting action passed without an ID")
+            elif action in (0x0026, 0x1024, 0x004A):
+                ctypes.cast(parameter, ctypes.POINTER(ctypes.c_int)).contents.value = 1
+            return 1
+
+    function = Function()
+    monkeypatch.setattr(windows.os, "name", "nt")
+    monkeypatch.setattr(
+        windows.ctypes,
+        "windll",
+        SimpleNamespace(user32=SimpleNamespace(SystemParametersInfoW=function)),
+        raising=False,
+    )
+    backend = VisualEffects()
+
+    assert all(item["enabled"] for item in backend.list())
+    backend.set("drag_full_windows", False)
+    backend.set("window_animations", True)
+    backend.set("window_shadows", True)
+    backend.set("font_smoothing", False)
+
+    assert calls[-4][0:2] == (0x0025, 0)
+    assert calls[-3][0] == 0x0049
+    assert calls[-2][0] == 0x1025
+    assert calls[-1][0] == 0x004B
+
+
+def test_power_settings_parse_and_update_native_powercfg(monkeypatch):
+    monkeypatch.setattr(windows.os, "name", "nt")
+    calls = []
+    guid = "381b4222-f694-41f0-9685-ff5bb260df2e"
+
+    def run(arguments, **kwargs):
+        calls.append(arguments)
+        if arguments[1] == "/list":
+            stdout = f"  * Power Scheme GUID: {guid}  (Balanced)\n"
+        elif arguments[1] == "/getactivescheme":
+            stdout = f"Power Scheme GUID: {guid}  (Balanced)\n"
+        elif arguments[1] == "/query":
+            stdout = (
+                "Current AC Power Setting Index: 0x00000708\n"
+                "Current DC Power Setting Index: 0x00000384\n"
+            )
+        else:
+            stdout = ""
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+
+    backend = PowerSettings()
+    backend._runner = run
+
+    inventory = backend.list()
+    assert inventory["active_plan"] == guid
+    assert inventory["plans"][0]["name"] == "Balanced"
+    assert inventory["settings"][0]["ac_minutes"] == 30
+    backend.set_plan(guid)
+    backend.set_timeout("sleep_timeout", 15, 10)
+
+    assert calls[-3][1] == "/setacvalueindex"
+    assert calls[-2][1] == "/setdcvalueindex"
 
 
 def test_cleanup_inventory_accepts_windows_null_size_values(monkeypatch):

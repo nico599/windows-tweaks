@@ -1,7 +1,7 @@
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -79,6 +79,89 @@ def test_startup_registry_disable_enable_is_reversible(config, registry, tmp_pat
     assert service._disabled_startup() == []
 
 
+def test_startup_shortcut_disable_survives_reload_and_restores_exact_file(
+    config, registry, tmp_path
+):
+    startup = tmp_path / "Startup"
+    startup.mkdir()
+    shortcut = startup / "Example.lnk"
+    payload = b"binary-shortcut-content"
+    shortcut.write_bytes(payload)
+    item = {
+        "id": "shortcut:user:Example.lnk",
+        "provider": "shortcut",
+        "name": "Example",
+        "command": r"C:\Tools\Example.exe",
+        "source": str(startup),
+        "path": str(shortcut),
+        "enabled": True,
+        "can_toggle": True,
+        "target_exists": True,
+    }
+    backend = FakeMaintenance()
+    backend.list_startup = lambda: [item] if shortcut.exists() else []
+    service = TweaksService(
+        config,
+        tmp_path / "state",
+        registry=registry,
+        maintenance=backend,
+    )
+
+    service.set_startup(item["id"], False)
+
+    disabled_path = shortcut.with_name("Example.lnk.windows-tweaks-disabled")
+    assert not shortcut.exists() and disabled_path.read_bytes() == payload
+    disabled_item = service.list_startup()["items"][0]
+    assert disabled_item["provider"] == "shortcut"
+    assert disabled_item["enabled"] is False
+    assert disabled_item["can_toggle"] is True
+
+    reloaded = TweaksService(
+        config,
+        tmp_path / "state",
+        registry=registry,
+        maintenance=backend,
+    )
+    reloaded.set_startup(item["id"], True)
+
+    assert shortcut.read_bytes() == payload
+    assert not disabled_path.exists()
+    assert reloaded._disabled_startup() == []
+
+
+def test_startup_shortcut_restore_blocks_file_tampering(config, registry, tmp_path):
+    startup = tmp_path / "Startup"
+    startup.mkdir()
+    shortcut = startup / "Example.lnk"
+    shortcut.write_bytes(b"original")
+    item = {
+        "id": "shortcut:user:Example.lnk",
+        "provider": "shortcut",
+        "name": "Example",
+        "command": r"C:\Tools\Example.exe",
+        "source": str(startup),
+        "path": str(shortcut),
+        "enabled": True,
+        "can_toggle": True,
+        "target_exists": True,
+    }
+    backend = FakeMaintenance()
+    backend.list_startup = lambda: [item] if shortcut.exists() else []
+    service = TweaksService(
+        config,
+        tmp_path / "state",
+        registry=registry,
+        maintenance=backend,
+    )
+    service.set_startup(item["id"], False)
+    shortcut.with_name("Example.lnk.windows-tweaks-disabled").write_bytes(b"changed")
+
+    with pytest.raises(ValueError, match="changed"):
+        service.set_startup(item["id"], True)
+
+    assert not shortcut.exists()
+
+
 def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     backend = FakeMaintenance()
     service = TweaksService(
@@ -98,6 +181,55 @@ def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     assert services["items"][0]["compatibility"]["conflicts"] == ["use_windows_search"]
 
 
+def test_query_and_apply_skip_incompatible_registry_tweak(
+    config, registry, tmp_path, monkeypatch
+):
+    definitions = yaml.safe_load(config.read_text(encoding="utf-8"))["tweaks"]
+    definitions[0]["requires_components"] = ["Hyper-V"]
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+    monkeypatch.setattr("windows_tweaks.service.get_windows_components", lambda: [])
+
+    preview = service.query()
+    item = preview["registry"]["results"][0]
+
+    assert item["compatibility"]["state"] == "component_absent"
+    assert item["status"] == "skipped"
+    assert all(value["status"] == "skipped" for value in item["values"])
+    assert preview["registry"]["summary"]["skipped"] == 2
+    compatibility = preview["registry"]["compatibility_summary"]
+    assert compatibility["total_tweaks_checked"] == 1
+    assert compatibility["states"]["component_absent"] == 1
+    assert "Hyper-V" in compatibility["reasons"][0]
+
+    result = service.apply(expected=preview)
+
+    assert registry.writes == []
+    assert result["registry"]["results"][0]["status"] == "skipped"
+    assert result["registry"]["results"][0]["compatibility"]["state"] == "component_absent"
+    assert result["registry"]["summary"]["skipped"] == 2
+    assert result["registry"]["compatibility_summary"]["states"]["component_absent"] == 1
+
+
+def test_apply_allows_compatibility_warnings(config, registry, tmp_path):
+    definitions = yaml.safe_load(config.read_text(encoding="utf-8"))["tweaks"]
+    definitions[0]["confidence"] = "review"
+    config.write_text(yaml.safe_dump({"tweaks": definitions}), encoding="utf-8")
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    service.save_preferences(service.profile(selected_tweak_ids=["test"]))
+
+    preview = service.query()
+
+    assert preview["registry"]["results"][0]["compatibility"]["state"] == "warning"
+    assert preview["registry"]["results"][0]["status"] == "pending"
+    result = service.apply(expected=preview)
+    assert result["registry"]["results"][0]["status"] == "applied"
+    assert result["registry"]["compatibility_summary"]["states"]["warning"] == 1
+    assert result["registry"]["results"][0]["compatibility"]["state"] == "warning"
+    assert registry.writes
+
+
 def test_service_changes_respect_preferences(tmp_path):
     backend = FakeMaintenance()
     service = TweaksService(
@@ -107,6 +239,54 @@ def test_service_changes_respect_preferences(tmp_path):
 
     with pytest.raises(ValueError, match="protected"):
         service.set_service("WSearch", "disable")
+
+
+def test_visual_effect_changes_are_audited(tmp_path):
+    backend = Mock()
+    backend.list.return_value = [{
+        "id": "window_shadows",
+        "name": "Show shadows under windows",
+        "description": "Window drop shadows",
+        "enabled": True,
+    }]
+    service = TweaksService(
+        state_dir=tmp_path / "state",
+        visual_effects=backend,
+    )
+
+    assert service.list_visual_effects()["summary"] == {
+        "effects": 1,
+        "enabled": 1,
+        "disabled": 0,
+    }
+    assert service.set_visual_effect("window_shadows", False) == {
+        "id": "window_shadows",
+        "enabled": False,
+    }
+
+    backend.set.assert_called_once_with("window_shadows", False)
+    assert service.list_audit()["entries"][0]["operation"] == "visual_effect_changed"
+
+
+def test_power_settings_are_audited(tmp_path):
+    backend = Mock()
+    backend.list.return_value = {
+        "active_plan": "plan",
+        "plans": [{"id": "plan", "name": "Balanced"}],
+        "settings": [],
+    }
+    service = TweaksService(state_dir=tmp_path / "state", power_settings=backend)
+
+    assert service.list_power_settings()["active_plan"] == "plan"
+    service.set_power_plan("plan")
+    service.set_power_timeout("sleep_timeout", 15, 10)
+
+    backend.set_plan.assert_called_once_with("plan")
+    backend.set_timeout.assert_called_once_with("sleep_timeout", 15, 10)
+    assert [item["operation"] for item in service.list_audit()["entries"]] == [
+        "power_timeout_changed",
+        "power_plan_changed",
+    ]
 
 
 def test_registry_backup_export_import_and_audit(service, registry, tmp_path):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -22,8 +23,10 @@ import yaml
 from .windows import (
     Appx,
     Maintenance,
+    PowerSettings,
     Registry,
     Services,
+    VisualEffects,
     current_windows_build,
     get_hardware_capabilities,
     get_installed_services,
@@ -201,6 +204,23 @@ def _appx_summary(results: list[dict]) -> dict:
                for status in ("pending", "absent", "removed", "failed", "skipped")}}
 
 
+def _compatibility_summary(compatibilities: list[dict]) -> dict:
+    states = {state: 0 for state in COMPATIBILITY_STATES}
+    reasons = []
+    for compatibility in compatibilities:
+        state = compatibility["state"]
+        if state not in states:
+            raise ValueError(f"Unknown compatibility state: {state}")
+        states[state] += 1
+        if compatibility.get("reason"):
+            reasons.append(compatibility["reason"])
+    return {
+        "total_tweaks_checked": len(compatibilities),
+        "states": states,
+        "reasons": reasons[:10],
+    }
+
+
 def _decode(data: Any) -> Any:
     if isinstance(data, dict):
         if set(data) != {"encoding", "data"} or data["encoding"] != "base64":
@@ -272,6 +292,8 @@ class TweaksService:
         self, config_path: Path | None = None, state_dir: Path | None = None,
         registry: Registry | None = None, appx: Appx | None = None,
         maintenance: Maintenance | None = None, services: Services | None = None,
+        visual_effects: VisualEffects | None = None,
+        power_settings: PowerSettings | None = None,
     ) -> None:
         self.config_path = Path(config_path) if config_path is not None else _data_file("tweaks.yaml")
         self.state_dir = Path(state_dir) if state_dir is not None else Path(
@@ -281,6 +303,8 @@ class TweaksService:
         self._appx = appx
         self._maintenance = maintenance
         self._services = services
+        self._visual_effects = visual_effects
+        self._power_settings = power_settings
         try:
             self.backup_limit = int(os.environ.get("WT_BACKUP_LIMIT", "20"))
         except ValueError as exc:
@@ -311,6 +335,18 @@ class TweaksService:
         if self._services is None:
             self._services = Services()
         return self._services
+
+    @property
+    def visual_effects(self) -> VisualEffects:
+        if self._visual_effects is None:
+            self._visual_effects = VisualEffects()
+        return self._visual_effects
+
+    @property
+    def power_settings(self) -> PowerSettings:
+        if self._power_settings is None:
+            self._power_settings = PowerSettings()
+        return self._power_settings
 
     def _audit(self, operation: str, result: str, *, changes: dict | None = None) -> None:
         entry = {
@@ -691,6 +727,10 @@ class TweaksService:
         for tweak in tweaks:
             values = []
             result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
+            compatibility = self._tweak_compatibility(
+                tweak, choices["preferences"], build
+            )
+            result["compatibility"] = compatibility
             if all_registry:
                 result.update(selected_for_apply=tweak["id"] in selected_ids,
                               protected_by=_protected_tweak(tweak, choices["preferences"]),
@@ -700,9 +740,26 @@ class TweaksService:
                               requires_reboot=tweak.get("requires_reboot", False),
                               choice_group=tweak.get("choice_group"),
                               build_applicable=tweak["id"] not in unsupported,
-                              compatibility=self._tweak_compatibility(
-                                  tweak, choices["preferences"], build
-                              ))
+                              )
+            if (
+                not all_registry
+                and compatibility["state"] not in ("supported", "warning")
+            ):
+                reason = compatibility["reason"] or "The tweak is not compatible."
+                result.update(
+                    status="skipped",
+                    error=reason,
+                    values=[
+                        {
+                            "name": value["name"],
+                            "status": "skipped",
+                            "error": reason,
+                        }
+                        for value in tweak["values"]
+                    ],
+                )
+                results.append(result)
+                continue
             try:
                 for value in tweak["values"]:
                     exists, current, kind = self.registry.read(
@@ -743,9 +800,19 @@ class TweaksService:
                     apps.append({"name": matches[0]["name"], "status": "pending"})
         output = {}
         if inspect_registry:
-            output["registry"] = {"summary": _registry_summary(results, disabled, inspection=all_registry),
-                                  "results": results,
-                                  "skipped_disabled": disabled, "backup_path": None}
+            output["registry"] = {
+                "summary": _registry_summary(
+                    results, disabled, inspection=all_registry
+                ),
+                "results": results,
+                "compatibility_summary": _compatibility_summary([
+                    item["compatibility"]
+                    for item in results
+                    if "compatibility" in item
+                ]),
+                "skipped_disabled": disabled,
+                "backup_path": None,
+            }
         if all_appx:
             summary = {**_appx_summary(apps), "packages_found": len(packages),
                        **{category: sum(item["classification"] == category for item in packages)
@@ -869,15 +936,25 @@ class TweaksService:
                 },
             )
             return result
+        planned_results = plan["registry"]["results"]
+        applicable_results = [
+            item for item in planned_results if item.get("status") != "skipped"
+        ]
         preview_values = [{"tweak_id": item["id"], "name": value["name"], "value": value["desired"]}
-                          for item in plan["registry"]["results"] for value in item["values"]]
-        tweaks, _ = self._selected([item["id"] for item in plan["registry"]["results"]], preview_values)
+                          for item in applicable_results for value in item["values"]]
+        tweaks, _ = self._selected([item["id"] for item in applicable_results], preview_values)
         backup = self._backup(tweaks) if tweaks else None
+        planned_by_id = {item["id"]: item for item in applicable_results}
         results = []
         for tweak in tweaks:
             changed = False
             values = []
-            result = {"id": tweak["id"], "hive": tweak["hive"], "subkey": tweak["subkey"]}
+            result = {
+                "id": tweak["id"],
+                "hive": tweak["hive"],
+                "subkey": tweak["subkey"],
+                "compatibility": planned_by_id[tweak["id"]]["compatibility"],
+            }
             for value in tweak["values"]:
                 try:
                     exists, current, kind = self.registry.read(tweak["hive"], tweak["subkey"], value["name"])
@@ -925,8 +1002,20 @@ class TweaksService:
                 result["rollback_available"] = True
             results.append(result)
         plan["registry"]["backup_path"] = backup
-        plan["registry"]["results"] = results
-        plan["registry"]["summary"] = _registry_summary(results, plan["registry"]["skipped_disabled"])
+        applied_by_id = {item["id"]: item for item in results}
+        combined_results = [
+            item if item.get("status") == "skipped" else applied_by_id[item["id"]]
+            for item in planned_results
+        ]
+        plan["registry"]["results"] = combined_results
+        plan["registry"]["summary"] = _registry_summary(
+            combined_results, plan["registry"]["skipped_disabled"]
+        )
+        plan["registry"]["compatibility_summary"] = _compatibility_summary([
+            item["compatibility"]
+            for item in combined_results
+            if "compatibility" in item
+        ])
         pending_apps = [item for item in plan["appx"]["results"] if item["status"] == "pending"]
         if any(item["status"] == "failed" for item in results):
             for item in pending_apps:
@@ -1291,11 +1380,23 @@ class TweaksService:
             return []
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid disabled startup state in {path}: {exc}") from exc
-        if not isinstance(data, list) or not all(
-            isinstance(item, dict)
-            and all(key in item for key in ("id", "name", "hive", "subkey", "value", "type"))
-            for item in data
-        ):
+        def valid(item: Any) -> bool:
+            if not isinstance(item, dict) or not all(key in item for key in ("id", "name")):
+                return False
+            provider = item.get("provider", "registry")
+            if provider == "registry":
+                return all(key in item for key in ("hive", "subkey", "value", "type"))
+            if provider == "shortcut":
+                return (
+                    all(
+                        isinstance(item.get(key), str)
+                        for key in ("path", "disabled_path", "sha256")
+                    )
+                    and isinstance(item.get("size"), int)
+                )
+            return False
+
+        if not isinstance(data, list) or not all(valid(item) for item in data):
             raise ValueError("Invalid disabled startup state")
         return data
 
@@ -1320,18 +1421,37 @@ class TweaksService:
         for item in disabled:
             if item["id"] in active_ids:
                 continue
-            items.append({
-                "id": item["id"],
-                "provider": "registry",
-                "name": item["name"],
-                "command": item.get("command", ""),
-                "source": f"{item['hive']}\\{item['subkey']}",
-                "enabled": False,
-                "can_toggle": True,
-                "target_exists": item.get("target_exists"),
-                "hive": item["hive"],
-                "subkey": item["subkey"],
-            })
+            provider = item.get("provider", "registry")
+            if provider == "registry":
+                items.append({
+                    "id": item["id"],
+                    "provider": "registry",
+                    "name": item["name"],
+                    "command": item.get("command", ""),
+                    "source": f"{item['hive']}\\{item['subkey']}",
+                    "enabled": False,
+                    "can_toggle": True,
+                    "target_exists": item.get("target_exists"),
+                    "hive": item["hive"],
+                    "subkey": item["subkey"],
+                })
+            else:
+                disabled_path = Path(item["disabled_path"])
+                original_path = Path(item["path"])
+                items.append({
+                    "id": item["id"],
+                    "provider": "shortcut",
+                    "name": item["name"],
+                    "command": item.get("command", ""),
+                    "source": str(original_path.parent),
+                    "enabled": False,
+                    "can_toggle": disabled_path.is_file(),
+                    "target_exists": item.get("target_exists"),
+                    "path": str(original_path),
+                    "disabled_path": str(disabled_path),
+                    "sha256": item["sha256"],
+                    "size": item["size"],
+                })
         items.sort(key=lambda item: (not item["enabled"], item["name"].casefold(), item["source"]))
         return {
             "items": items,
@@ -1403,6 +1523,53 @@ class TweaksService:
             "complete",
             changes=result,
         )
+        return result
+
+    def list_visual_effects(self) -> dict:
+        items = self.visual_effects.list()
+        return {
+            "items": items,
+            "summary": {
+                "effects": len(items),
+                "enabled": sum(bool(item["enabled"]) for item in items),
+                "disabled": sum(not item["enabled"] for item in items),
+            },
+        }
+
+    def set_visual_effect(self, setting_id: str, enabled: bool) -> dict:
+        if not isinstance(setting_id, str) or not isinstance(enabled, bool):
+            raise ValueError("Invalid visual effect decision")
+        self.visual_effects.set(setting_id, enabled)
+        result = {"id": setting_id, "enabled": enabled}
+        self._audit(
+            "visual_effect_changed",
+            "complete",
+            changes=result,
+        )
+        return result
+
+    def list_power_settings(self) -> dict:
+        return self.power_settings.list()
+
+    def set_power_plan(self, plan_id: str) -> dict:
+        self.power_settings.set_plan(plan_id)
+        result = {"plan": plan_id}
+        self._audit("power_plan_changed", "complete", changes=result)
+        return result
+
+    def set_power_timeout(
+        self,
+        setting_id: str,
+        ac_minutes: int,
+        dc_minutes: int,
+    ) -> dict:
+        self.power_settings.set_timeout(setting_id, ac_minutes, dc_minutes)
+        result = {
+            "id": setting_id,
+            "ac_minutes": ac_minutes,
+            "dc_minutes": dc_minutes,
+        }
+        self._audit("power_timeout_changed", "complete", changes=result)
         return result
 
     def _tweak_compatibility(
@@ -1544,11 +1711,71 @@ class TweaksService:
                 })
                 self.registry.delete(item["hive"], item["subkey"], item["name"])
                 self._save_disabled_startup(disabled)
+        elif item["provider"] == "shortcut":
+            disabled = self._disabled_startup()
+            if enabled:
+                record = next((entry for entry in disabled if entry["id"] == item_id), None)
+                if record is None:
+                    raise ValueError("Disabled startup data is unavailable")
+                original_path = Path(record["path"])
+                disabled_path = Path(record["disabled_path"])
+                if original_path.exists():
+                    raise ValueError("The original startup path already exists; reload and review it")
+                if not disabled_path.is_file():
+                    raise ValueError("The disabled startup shortcut is missing")
+                digest = self._startup_file_digest(disabled_path)
+                if digest != record["sha256"] or disabled_path.stat().st_size != record["size"]:
+                    raise ValueError("The disabled startup shortcut changed; restore was blocked")
+                disabled_path.rename(original_path)
+                try:
+                    self._save_disabled_startup([
+                        entry for entry in disabled if entry["id"] != item_id
+                    ])
+                except Exception:
+                    original_path.rename(disabled_path)
+                    raise
+            else:
+                original_path = Path(item["path"])
+                if not original_path.is_file():
+                    raise ValueError("The startup shortcut changed; reload and try again")
+                disabled_path = original_path.with_name(
+                    f"{original_path.name}.windows-tweaks-disabled"
+                )
+                if disabled_path.exists():
+                    raise ValueError("A disabled shortcut already exists for this item")
+                record = {
+                    "id": item_id,
+                    "provider": "shortcut",
+                    "name": item["name"],
+                    "command": item["command"],
+                    "path": str(original_path),
+                    "disabled_path": str(disabled_path),
+                    "sha256": self._startup_file_digest(original_path),
+                    "size": original_path.stat().st_size,
+                    "target_exists": item.get("target_exists"),
+                }
+                original_path.rename(disabled_path)
+                try:
+                    self._save_disabled_startup([
+                        *[entry for entry in disabled if entry["id"] != item_id],
+                        record,
+                    ])
+                except Exception:
+                    disabled_path.rename(original_path)
+                    raise
         else:
             raise ValueError("This startup provider cannot be changed")
         result = {"id": item_id, "enabled": enabled}
         self._audit("startup_item_changed", "complete", changes=result)
         return result
+
+    @staticmethod
+    def _startup_file_digest(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            while chunk := stream.read(128 * 1024):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     def list_cleanup(self, days: int = 7) -> dict:
         items = self.maintenance.list_cleanup(days)

@@ -33,6 +33,20 @@ def service():
         else {"appx": {"packages": [{"name": "Contoso.App"}], "results": []}}
     )
     backend.list_services.return_value = {"items": [], "summary": {"services": 0}}
+    backend.list_visual_effects.return_value = {
+        "items": [{
+            "id": "window_shadows",
+            "name": "Show shadows under windows",
+            "description": "Window drop shadows",
+            "enabled": True,
+        }],
+        "summary": {"effects": 1, "enabled": 1, "disabled": 0},
+    }
+    backend.list_power_settings.return_value = {
+        "active_plan": "balanced",
+        "plans": [{"id": "balanced", "name": "Balanced"}],
+        "settings": [],
+    }
     backend.list_startup.return_value = {
         "items": [],
         "summary": {"startup_items": 0, "enabled": 0, "disabled": 0, "broken_references": 0},
@@ -64,11 +78,26 @@ def test_web_api_loads_core_workspaces(service):
     assert api.load_page("Registry") == {"results": [{"id": "privacy_test", "values": []}]}
     assert api.load_page("Apps") == {"packages": [{"name": "Contoso.App"}], "results": []}
     assert api.load_page("Services")["summary"]["services"] == 0
+    assert api.load_page("Visual effects")["items"][0]["id"] == "window_shadows"
+    assert api.load_page("Power & sleep")["active_plan"] == "balanced"
     assert api.load_page("Startup")["items"] == []
     assert api.load_page("Cleanup")["items"] == []
     assert api.load_page("Registry backups")["backups"][0]["complete"]
     assert api.load_page("Audit log")["entries"] == []
     assert api.load_page("About")["frontend"] == "Lit"
+
+
+def test_web_api_setup_preview_recalculates_defaults(service):
+    tweaks = service.list_tweaks.return_value
+    tweaks["tweaks"][0]["protected_by"] = []
+    api = WebApi(service)
+
+    preview = api.setup_preview({"use_windows_search": True})
+
+    assert preview == {
+        "selected_tweaks": ["privacy_test"],
+        "registry_defaults": 1,
+    }
 
 
 def test_web_api_performs_reviewed_actions(service):
@@ -78,13 +107,18 @@ def test_web_api_performs_reviewed_actions(service):
         "save_setup",
         {
             "preferences": {"use_windows_search": True},
-            "selected_tweaks": ["privacy_test"],
             "selected_apps": [],
         },
     )["message"].casefold()
     api.perform("cleanup", {"ids": ["old-user-temp"]})
     api.perform("startup", {"id": "task:Example", "enabled": False})
     api.perform("service", {"name": "WSearch", "action": "start"})
+    api.perform("visual_effect", {"id": "window_shadows", "enabled": False})
+    api.perform("power_plan", {"plan": "balanced"})
+    api.perform(
+        "power_timeout",
+        {"id": "sleep_timeout", "ac_minutes": 15, "dc_minutes": 10},
+    )
     api.perform(
         "registry_selection",
         {"ids": ["privacy_test"], "selected": True},
@@ -109,6 +143,9 @@ def test_web_api_performs_reviewed_actions(service):
     service.apply_maintenance.assert_called_once()
     service.set_startup.assert_called_once_with("task:Example", False)
     service.set_service.assert_called_once_with("WSearch", "start")
+    service.set_visual_effect.assert_called_once_with("window_shadows", False)
+    service.set_power_plan.assert_called_once_with("balanced")
+    service.set_power_timeout.assert_called_once_with("sleep_timeout", 15, 10)
     service.select_registry.assert_called_once_with(["privacy_test"], True)
     service.set_registry_value.assert_called_once_with(
         "privacy_test",
@@ -133,6 +170,44 @@ def test_web_api_reports_update_notices(service, monkeypatch):
     monkeypatch.setattr("windows_tweaks.web_gui.updater.update_notice", lambda: notice)
 
     assert WebApi(service).update_notice() == notice
+
+
+def test_web_api_applies_update_and_restarts(service, monkeypatch):
+    expected = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "worktree_clean": True,
+    }
+    updated = {**expected, "updated": True}
+    monkeypatch.setattr(
+        "windows_tweaks.web_gui.updater.update",
+        lambda branch, preview: updated,
+    )
+    launched = Mock()
+    monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
+    window = Mock()
+    api = WebApi(service)
+    api.window = window
+
+    result = api.perform("update", {"expected": expected})
+    api.restart()
+
+    assert result["restart_required"] is True
+    launched.assert_called_once()
+    window.destroy.assert_called_once_with()
+
+
+def test_web_api_opens_only_known_repository_urls(service, monkeypatch):
+    opened = []
+    monkeypatch.setattr("windows_tweaks.web_gui.webbrowser.open", lambda url: opened.append(url) or True)
+
+    api = WebApi(service)
+    assert api.open_repository()
+    assert api.open_repository(True)
+    assert opened == [
+        "https://github.com/nico599/windows-tweaks",
+        "https://github.com/nico599/windows-tweaks/stargazers",
+    ]
 
 
 def test_lit_assets_are_packaged():

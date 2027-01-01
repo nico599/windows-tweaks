@@ -44,7 +44,8 @@ PAGES = {
 PAGE_GROUPS = (
     ("HOME", ("Overview",)),
     ("CONFIGURE", ("Setup",)),
-    ("REVIEW", ("Registry", "Apps", "Services", "Startup", "Cleanup")),
+    ("SYSTEM", ("Registry", "Apps")),
+    ("PERFORMANCE", ("Services", "Startup", "Cleanup")),
     ("RECOVERY", ("Registry backups", "Audit log")),
 )
 
