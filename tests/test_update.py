@@ -1,224 +1,340 @@
-"""Tests for the auto-update mechanism."""
-
-import os
-import shutil
+import json
 import subprocess
+import sys
 from pathlib import Path
-from unittest import mock
 
 import pytest
 
-from windows_tweaks.update import (
-    UpdateError,
-    check_for_updates,
-    get_current_branch,
-    get_remote_url,
-    update,
-)
+from windows_tweaks import update as updater
 
 
-@pytest.fixture(autouse=True)
-def cleanup_temp_dirs():
-    """Clean up any temp directories created during tests."""
-    yield
-    # Remove any leftover temp dirs from failed tests
-    if Path(".wintweaks_update_tmp").exists():
-        shutil.rmtree(".wintweaks_update_tmp")
+OFFICIAL = "https://github.com/nico599/windows-tweaks.git"
 
 
-def test_get_current_branch_in_git_repo():
-    """Test getting current branch when in a git repo."""
-    result = get_current_branch()
-    assert result is not None or True  # May fail on non-git repos, that's OK
+def git(*args):
+    return subprocess.run(["git", *map(str, args)], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_get_remote_url_returns_none_without_remote(tmp_path):
-    """Test that get_remote_url returns None when no remote exists."""
-    (tmp_path / ".git").mkdir()
-    result = get_remote_url(tmp_path)
-    assert result is None
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "empty-git-config"))
+    remote = tmp_path / "remote.git"
+    seed = tmp_path / "seed"
+    project = tmp_path / "checkout"
+    git("init", "--bare", remote)
+    git("init", "-b", "main", seed)
+    git("-C", seed, "config", "user.name", "Update test")
+    git("-C", seed, "config", "user.email", "update-test@example.invalid")
+    package = seed / "src" / "windows_tweaks"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("version = 1\n", encoding="utf-8")
+    (seed / "pyproject.toml").write_text("[project]\nname = 'windows-tweaks'\n", encoding="utf-8")
+    git("-C", seed, "add", ".")
+    git("-C", seed, "commit", "-m", "initial")
+    git("-C", seed, "remote", "add", "origin", remote)
+    git("-C", seed, "push", "origin", "main")
+    git("-C", seed, "push", "origin", "main:refs/heads/dev")
+    git("clone", "--branch", "main", remote, project)
+    git("-C", project, "config", "user.name", "Update test")
+    git("-C", project, "config", "user.email", "update-test@example.invalid")
+    git("-C", project, "remote", "set-url", "origin", OFFICIAL)
+    git("-C", project, "config", f"url.{remote.as_uri()}.insteadOf", OFFICIAL)
+
+    class Installed:
+        version = "0.2.0"
+
+        def read_text(self, name):
+            assert name == "direct_url.json"
+            return json.dumps({"url": project.as_uri(), "dir_info": {"editable": True}})
+
+    monkeypatch.setattr(updater, "distribution", lambda name: Installed())
+    monkeypatch.setattr(updater, "__file__", str(project / "src" / "windows_tweaks" / "update.py"))
+    original_git = updater._git
+
+    def local_git(path, *args, **kwargs):
+        if args == ("remote", "get-url", "origin"):
+            return subprocess.CompletedProcess(["git", *args], 0, OFFICIAL + "\n", "")
+        return original_git(path, *args, **kwargs)
+
+    monkeypatch.setattr(updater, "_git", local_git)
+    return project, seed
 
 
-def test_check_for_updates_without_remote(tmp_path):
-    """Test check_for_updates returns early when no remote configured."""
-    (tmp_path / ".git").mkdir()
-    with mock.patch("windows_tweaks.update.get_remote_url", return_value=None):
-        status = check_for_updates()
-    assert status["has_remote"] is False
+def advance(seed, text="version = 2\n"):
+    (seed / "src" / "windows_tweaks" / "__init__.py").write_text(text, encoding="utf-8")
+    git("-C", seed, "add", ".")
+    git("-C", seed, "commit", "-m", "update")
+    git("-C", seed, "push", "origin", "main")
+    return git("-C", seed, "rev-parse", "HEAD")
 
 
-def test_check_for_updates_with_remote(tmp_path):
-    """Test check_for_updates works when a remote is configured."""
-    # Set up a git repo with a remote for testing
-    with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update.get_current_branch", return_value="main"):
+def fake_pip(monkeypatch, *, fail=False):
+    calls = []
+    original_run = updater._run
 
-        # Create a fake repo structure
-        fake_repo = tmp_path / "repo"
-        fake_repo.mkdir()
-        (fake_repo / ".git").mkdir()
+    def run(args, **kwargs):
+        if args[0] == sys.executable:
+            calls.append(args)
+            if fail:
+                raise updater.UpdateError("pip failed")
+            return subprocess.CompletedProcess(args, 0, "installed", "installer warning")
+        return original_run(args, **kwargs)
 
-        mock_root.return_value = fake_repo
-
-        # Mock git commands
-        with mock.patch("windows_tweaks.update._run_git_command") as mock_run:
-            # First call: remote get-url
-            mock_run.side_effect = [
-                subprocess.CompletedProcess([], 0, "https://github.com/test/repo.git\n", ""),
-                subprocess.CompletedProcess([], 0, "abc123def456\n", ""),  # local commit
-                subprocess.CompletedProcess([], 0, "789xyz012abc\n", ""),  # remote commit
-            ]
-
-            status = check_for_updates("main")
-
-            assert status["has_remote"] is True
-            assert status["local_commit"] == "abc123def456"
-            assert status["remote_commit"] == "789xyz012abc"
-            assert status["update_available"] is True
+    monkeypatch.setattr(updater, "_run", run)
+    return calls
 
 
-def test_check_for_updates_up_to_date(tmp_path):
-    """Test check_for_updates returns False when already up to date."""
-    with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update.get_current_branch", return_value="main"):
+def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, monkeypatch, tmp_path):
+    project, seed = checkout
+    before = git("-C", project, "rev-parse", "HEAD")
+    target = advance(seed)
+    calls = fake_pip(monkeypatch)
+    state = tmp_path / "user-state.json"
+    state.write_text("unchanged", encoding="utf-8")
 
-        fake_repo = tmp_path / "repo"
-        fake_repo.mkdir()
-        (fake_repo / ".git").mkdir()
+    status = updater.check_update()
+    assert status["current_commit"] == before and status["remote_commit"] == target
+    assert status["revisions_differ"] and status["worktree_clean"]
+    assert status["current_branch"] == status["branch"] == "main"
+    assert git("-C", project, "rev-parse", "HEAD") == before
+    assert not (project / ".git" / "FETCH_HEAD").exists() and not calls
 
-        mock_root.return_value = fake_repo
-
-        with mock.patch("windows_tweaks.update._run_git_command") as mock_run:
-            mock_run.side_effect = [
-                subprocess.CompletedProcess([], 0, "https://github.com/test/repo.git\n", ""),
-                subprocess.CompletedProcess([], 0, "abc123def456\n", ""),
-                subprocess.CompletedProcess([], 0, "abc123def456\n", ""),  # same as local
-            ]
-
-            status = check_for_updates("main")
-            assert status["update_available"] is False
-
-
-def test_update_with_dry_run():
-    """Test update in dry-run mode does not apply changes."""
-    with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update._clone_repo") as mock_clone, \
-         mock.patch("windows_tweaks.update._validate_clone") as mock_validate, \
-         mock.patch("windows_tweaks.update._backup_package") as mock_backup, \
-         mock.patch("windows_tweaks.update._replace_package_from_temp") as mock_replace:
-
-        mock_root.return_value = Path("/fake/repo")
-        temp_dir = Path("/fake/temp")
-        mock_clone.return_value = temp_dir
-        mock_validate.return_value = (True, "All validations passed")
-
-        result = update("dev", backup=True, dry_run=True)
-
-        assert result is True
-        # Backup should NOT be called in dry-run mode
-        mock_backup.assert_not_called()
-        # Replace should NOT be called in dry-run mode
-        mock_replace.assert_not_called()
+    result = updater.update("main", expected=status)
+    assert result["updated"] and result["warnings"] == "installer warning"
+    assert "installer_output" not in result
+    assert git("-C", project, "rev-parse", "HEAD") == target
+    assert (project / "src" / "windows_tweaks" / "__init__.py").read_text() == "version = 2\n"
+    assert calls == [[sys.executable, "-m", "pip", "install", "--no-input",
+                      "--disable-pip-version-check", "--quiet", "--editable", str(project)]]
+    assert state.read_text() == "unchanged"
 
 
-def test_update_without_backup():
-    """Test update skips backup when no_backup=True."""
-    with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update._clone_repo") as mock_clone, \
-         mock.patch("windows_tweaks.update._validate_clone") as mock_validate, \
-         mock.patch("windows_tweaks.update._backup_package") as mock_backup, \
-         mock.patch("windows_tweaks.update._replace_package_from_temp") as mock_replace:
-
-        mock_root.return_value = Path("/fake/repo")
-        temp_dir = Path("/fake/temp")
-        mock_clone.return_value = temp_dir
-        mock_validate.return_value = (True, "All validations passed")
-
-        result = update("dev", backup=False, dry_run=False)
-
-        assert result is True
-        # Backup should NOT be called when no_backup=True
-        mock_backup.assert_not_called()
-        # Replace SHOULD be called
-        mock_replace.assert_called_once()
+@pytest.mark.parametrize("kind", ["modified", "staged", "untracked"])
+def test_update_rejects_dirty_checkout(checkout, monkeypatch, kind):
+    project, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    path = project / ("new-file" if kind == "untracked" else "pyproject.toml")
+    path.write_text("local work\n", encoding="utf-8")
+    if kind == "staged":
+        git("-C", project, "add", path)
+    status = updater.check_update()
+    assert not status["worktree_clean"]
+    with pytest.raises(updater.UpdateError, match="local changes or untracked"):
+        updater.update("main", expected=status)
+    assert path.read_text() == "local work\n" and not calls
+    assert not (project / ".git" / "FETCH_HEAD").exists()
 
 
-def test_update_with_validation_failure():
-    """Test update fails when validation detects issues."""
-    with mock.patch("windows_tweaks.update._find_git_repo_root") as mock_root, \
-         mock.patch("windows_tweaks.update._clone_repo") as mock_clone, \
-         mock.patch("windows_tweaks.update._validate_clone") as mock_validate, \
-         mock.patch("windows_tweaks.update._backup_package") as mock_backup, \
-         mock.patch("windows_tweaks.update._replace_package_from_temp") as mock_replace:
+def test_update_rejects_branch_mismatch_and_divergence(checkout, monkeypatch):
+    project, seed = checkout
+    calls = fake_pip(monkeypatch)
+    other_branch = updater.check_update("dev")
+    with pytest.raises(updater.UpdateError, match="Checkout is on 'main'"):
+        updater.update("dev", expected=other_branch)
 
-        mock_root.return_value = Path("/fake/repo")
-        temp_dir = Path("/fake/temp")
-        mock_clone.return_value = temp_dir
-        # Validation fails - missing required file
-        mock_validate.return_value = (False, "Missing required file: src/windows_tweaks/__init__.py")
-
-        result = update("dev", backup=True, dry_run=False)
-
-        assert result is False
-        # Backup should NOT be called when validation fails
-        mock_backup.assert_not_called()
-        # Replace should NOT be called when validation fails
-        mock_replace.assert_not_called()
+    (project / "local-file").write_text("local commit", encoding="utf-8")
+    git("-C", project, "add", "local-file")
+    git("-C", project, "commit", "-m", "local commit")
+    local_commit = git("-C", project, "rev-parse", "HEAD")
+    advance(seed)
+    status = updater.check_update()
+    with pytest.raises(updater.UpdateError, match="not a fast-forward"):
+        updater.update("main", expected=status)
+    assert git("-C", project, "rev-parse", "HEAD") == local_commit and not calls
 
 
-def test_update_with_git_error():
-    """Test update raises UpdateError when git command fails."""
-    with mock.patch("windows_tweaks.update._run_git_command") as mock_run:
-        mock_run.side_effect = UpdateError("Git command failed")
-
-        with pytest.raises(UpdateError):
-            update("dev", backup=False, dry_run=False)
-
-
-def test_remove_tree_clears_read_only_attributes(tmp_path):
-    target = tmp_path / "readonly"
-    target.mkdir()
-    file_path = target / "packed.idx"
-    file_path.write_text("data")
-    file_path.chmod(0o444)
-
-    from windows_tweaks.update import _remove_tree
-
-    _remove_tree(target)
-
-    assert not target.exists()
+def test_update_rejects_detached_head_and_does_not_refresh_unchanged_checkout(checkout, monkeypatch):
+    project, _ = checkout
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    assert not updater.update("main", expected=status)["updated"]
+    assert not calls and not (project / ".git" / "FETCH_HEAD").exists()
+    git("-C", project, "checkout", "--detach")
+    with pytest.raises(updater.UpdateError, match="detached"):
+        updater.check_update()
 
 
-def test_replace_package_refreshes_bundled_config(tmp_path):
-    temp_dir = tmp_path / "clone"
-    src_pkg = temp_dir / "src" / "windows_tweaks"
-    src_pkg.mkdir(parents=True)
-    (src_pkg / "__init__.py").write_text("")
-    src_config = temp_dir / "config"
-    src_config.mkdir()
-    (src_config / "tweaks.yaml").write_text("tweaks: []\n")
-    (src_config / "appx-safe-removal.yaml").write_text("packages: []\n")
-    (src_config / "appx-protected.yaml").write_text("patterns: []\n")
-
-    workspace_root = tmp_path / "workspace"
-    dst_config = workspace_root / "config"
-    dst_config.mkdir(parents=True)
-    (dst_config / "tweaks.yaml").write_text("tweaks:\n  - old\n")
-    (dst_config / "appx-safe-removal.yaml").write_text("packages:\n  - old\n")
-    (dst_config / "appx-protected.yaml").write_text("patterns:\n  - old\n")
-
-    from windows_tweaks.update import _refresh_bundled_config
-
-    _refresh_bundled_config(temp_dir, workspace_root)
-
-    assert (dst_config / "tweaks.yaml").read_text() == "tweaks: []\n"
-    assert (dst_config / "appx-safe-removal.yaml").read_text() == "packages: []\n"
-    assert (dst_config / "appx-protected.yaml").read_text() == "patterns: []\n"
+def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    calls = []
+    status = {
+        "branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    monkeypatch.setattr(
+        updater, "check_current_update",
+        lambda **kwargs: calls.append(kwargs) or status,
+    )
+    assert updater.update_notice() == status
+    assert updater.update_notice() == status
+    assert calls == [{"timeout": 5}]
+    monkeypatch.setenv("WT_UPDATE_CHECK", "0")
+    assert updater.update_notice(force=True) is None
+    assert len(calls) == 1
 
 
-def test_check_for_updates_handles_errors():
-    """Test check_for_updates gracefully handles errors."""
-    with mock.patch("windows_tweaks.update.get_remote_url", return_value="https://example.com"):
-        with mock.patch("windows_tweaks.update._get_commit_hash", side_effect=UpdateError("Failed")):
-            status = check_for_updates()
-            assert "error" in status
+def test_update_preserves_ignored_file_that_conflicts_with_remote(checkout, monkeypatch):
+    project, seed = checkout
+    (project / ".git" / "info" / "exclude").write_text("local-file\n", encoding="utf-8")
+    (project / "local-file").write_text("local", encoding="utf-8")
+    (seed / "local-file").write_text("remote", encoding="utf-8")
+    git("-C", seed, "add", "local-file")
+    git("-C", seed, "commit", "-m", "add file")
+    git("-C", seed, "push", "origin", "main")
+    original = git("-C", project, "rev-parse", "HEAD")
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    assert status["worktree_clean"]
+    with pytest.raises(updater.UpdateError):
+        updater.update("main", expected=status)
+    assert (project / "local-file").read_text() == "local"
+    assert git("-C", project, "rev-parse", "HEAD") == original and not calls
+
+
+def test_update_rechecks_remote_and_local_work_before_mutating(checkout, monkeypatch):
+    project, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    advance(seed, "version = 3\n")
+    with pytest.raises(updater.UpdateError, match="changed"):
+        updater.update("main", expected=status)
+    status = updater.check_update()
+    (project / "local-file").write_text("local", encoding="utf-8")
+    with pytest.raises(updater.UpdateError, match="local changes or untracked"):
+        updater.update("main", expected=status)
+    assert not calls and not (project / ".git" / "FETCH_HEAD").exists()
+
+
+@pytest.mark.parametrize("change", ["branch", "origin"])
+def test_update_rechecks_branch_and_origin_after_fetch(checkout, monkeypatch, change):
+    project, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    original_git = updater._git
+    fetched = False
+
+    def changed_git(path, *args, **kwargs):
+        nonlocal fetched
+        if fetched and change == "origin" and args == ("remote", "get-url", "origin"):
+            return subprocess.CompletedProcess(["git"], 0, "https://example.invalid/repo\n", "")
+        result = original_git(path, *args, **kwargs)
+        if args[:1] == ("fetch",):
+            fetched = True
+            if change == "branch":
+                git("-C", project, "checkout", "-b", "other")
+        return result
+
+    monkeypatch.setattr(updater, "_git", changed_git)
+    with pytest.raises(updater.UpdateError, match=f"{change} changed"):
+        updater.update("main", expected=status)
+    assert git("-C", project, "rev-parse", "HEAD") == status["current_commit"] and not calls
+
+
+def test_update_rejects_remote_revision_changed_during_fetch(checkout, monkeypatch):
+    project, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    original_git = updater._git
+
+    def changed_git(path, *args, **kwargs):
+        if args == ("rev-parse", "--verify", "FETCH_HEAD"):
+            return subprocess.CompletedProcess(["git"], 0, "f" * 40 + "\n", "")
+        return original_git(path, *args, **kwargs)
+
+    monkeypatch.setattr(updater, "_git", changed_git)
+    with pytest.raises(updater.UpdateError, match="Remote branch changed during fetch"):
+        updater.update("main", expected=status)
+    assert git("-C", project, "rev-parse", "HEAD") == status["current_commit"] and not calls
+
+
+def test_install_failure_reports_the_advanced_checkout(checkout, monkeypatch):
+    project, seed = checkout
+    target = advance(seed)
+    calls = fake_pip(monkeypatch, fail=True)
+    status = updater.check_update()
+    with pytest.raises(updater.UpdateError, match="advanced from .*refresh failed") as error:
+        updater.update("main", expected=status)
+    assert target in str(error.value) and "python -m pip install -e ." in str(error.value)
+    assert str(project) in str(error.value) and sys.executable in str(error.value)
+    assert git("-C", project, "rev-parse", "HEAD") == target and calls
+
+
+def test_installer_diagnostics_are_opt_in(checkout, monkeypatch):
+    _, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    status = updater.check_update()
+    result = updater.update("main", expected=status, include_diagnostics=True)
+    assert result["installer_output"] == {"stdout": "installed", "stderr": "installer warning"}
+    assert "--quiet" not in calls[0]
+
+
+def test_run_error_summarizes_output_and_preserves_diagnostics(monkeypatch):
+    def failed(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 1, "long build output", "ERROR: access denied\nextra context")
+
+    monkeypatch.setattr(updater.subprocess, "run", failed)
+    with pytest.raises(updater.UpdateError) as error:
+        updater._run(["pip"])
+    assert "access denied" in str(error.value)
+    assert "long build output" not in str(error.value)
+    assert "long build output" in error.value.details and "extra context" in error.value.details
+
+
+@pytest.mark.parametrize("direct", [
+    None, "{bad", "{}", '{"url":"file:relative","dir_info":{"editable":true}}',
+    '{"url":"https://example.invalid","dir_info":{"editable":true}}',
+    '{"url":"file:///tmp/other","dir_info":{"editable":true}}',
+    '{"url":"file:///tmp/other","dir_info":{"editable":false}}',
+])
+def test_non_editable_installations_are_not_replaced(monkeypatch, direct):
+    class Installed:
+        version = "0.2.0"
+
+        def read_text(self, name):
+            return direct
+
+    monkeypatch.setattr(updater, "distribution", lambda name: Installed())
+    with pytest.raises(updater.UpdateError):
+        updater.check_update()
+
+
+def test_update_rejects_untrusted_origin_before_contacting_it(checkout, monkeypatch):
+    project, _ = checkout
+    calls = []
+
+    def untrusted(path, *args, **kwargs):
+        calls.append(args)
+        if args == ("rev-parse", "--show-toplevel"):
+            return subprocess.CompletedProcess(["git"], 0, str(project), "")
+        if args == ("remote", "get-url", "origin"):
+            return subprocess.CompletedProcess(["git"], 0, "https://example.invalid/repo", "")
+        raise AssertionError("Unexpected Git command")
+
+    monkeypatch.setattr(updater, "_git", untrusted)
+    with pytest.raises(updater.UpdateError, match="not the official"):
+        updater.check_update()
+    assert calls == [("rev-parse", "--show-toplevel"), ("remote", "get-url", "origin")]
+
+
+def test_missing_command_is_reported(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("missing")
+
+    monkeypatch.setattr(updater.subprocess, "run", missing)
+    with pytest.raises(updater.UpdateError, match="Required command not found: git"):
+        updater._run(["git", "--version"])
+
+
+def test_frozen_installation_is_not_replaced(monkeypatch):
+    monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
+    with pytest.raises(updater.UpdateError, match="package manager"):
+        updater.check_update()

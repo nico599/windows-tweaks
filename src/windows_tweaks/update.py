@@ -1,301 +1,240 @@
-"""Auto-update mechanism using Git clone to fetch latest code."""
+"""Update editable installations without replacing files behind a package manager."""
 
+from __future__ import annotations
+
+import json
 import os
-import shutil
-import stat
+import re
 import subprocess
-from datetime import datetime
+import sys
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
-from typing import Optional
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 
-class UpdateError(Exception):
-    """Raised when an update operation fails."""
-    pass
+_REPOSITORY_URLS = {
+    "https://github.com/nico599/windows-tweaks",
+    "https://github.com/nico599/windows-tweaks.git",
+    "git@github.com:nico599/windows-tweaks",
+    "git@github.com:nico599/windows-tweaks.git",
+    "ssh://git@github.com/nico599/windows-tweaks",
+    "ssh://git@github.com/nico599/windows-tweaks.git",
+}
+_COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_UPDATE_NOTICE_MAX_AGE = 24 * 60 * 60
 
 
-def _run_git_command(args: list[str]) -> subprocess.CompletedProcess:
-    """Run a git command and return the result (raises on timeout)."""
+class UpdateError(ValueError):
+    """An update cannot be checked or completed safely."""
+
+    def __init__(self, message: str, *, details: str = "") -> None:
+        super().__init__(message)
+        self.details = details
+
+
+def _run(args: list[str], *, allowed: tuple[int, ...] = (0,), timeout: int = 120) -> subprocess.CompletedProcess:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "PIP_NO_INPUT": "1"}
     try:
-        kwargs = {
-            "capture_output": True,
-            "text": True,
-            "timeout": 120,
-        }
-        if os.name == "nt":
-            kwargs["creationflags"] = 0x08000000
-
-        result = subprocess.run(
-            ["git"] + args,
-            **kwargs,
-        )
-        if result.returncode != 0:
-            raise UpdateError(f"Git command failed: {result.stderr.strip()}")
-        return result
-    except subprocess.TimeoutExpired:
-        raise UpdateError("Git operation timed out")
-
-
-def get_current_branch() -> Optional[str]:
-    """Get the current Git branch name."""
-    try:
-        result = _run_git_command(["rev-parse", "--abbrev-ref", "HEAD"])
-        return result.stdout.strip()
-    except Exception:
-        pass
-    return None
-
-
-def _find_git_repo_root() -> Path:
-    """Find the root of the Git repository."""
-    try:
-        result = _run_git_command(["rev-parse", "--show-toplevel"])
-        return Path(result.stdout.strip())
-    except Exception:
-        pass
-    return Path.cwd()
-
-
-def get_remote_url(repo_root: Path) -> Optional[str]:
-    """Get the remote origin URL for the repo."""
-    try:
-        result = _run_git_command(["-C", str(repo_root), "remote", "get-url", "origin"])
-        return result.stdout.strip()
-    except Exception:
-        return None
-
-
-def check_for_updates(branch: str = "main") -> dict:
-    """Check if there are updates available for the current branch.
-
-    Returns:
-        Dictionary with update status information.
-    """
-    current_branch = get_current_branch()
-    repo_root = _find_git_repo_root()
-
-    result = {
-        "current_branch": current_branch,
-        "has_remote": False,
-        "remote_url": None,
-        "local_commit": None,
-        "remote_commit": None,
-        "update_available": False,
-    }
-
-    # Check for remote
-    remote_url = get_remote_url(repo_root)
-    if remote_url:
-        result["has_remote"] = True
-        result["remote_url"] = remote_url
-    else:
-        return result
-
-    # Get local commit hash
-    try:
-        result["local_commit"] = _get_commit_hash(repo_root, "HEAD")
-    except Exception:
-        result["error"] = "Failed to get local commit hash"
-        return result
-
-    # Get remote commit hash
-    remote_ref = f"origin/{branch}"
-    try:
-        result["remote_commit"] = _get_commit_hash(repo_root, remote_ref)
-    except Exception:
-        result["error"] = f"Failed to get remote commit for {remote_ref}"
-        return result
-
-    # Compare commits
-    result["update_available"] = (
-        result["local_commit"] != result["remote_commit"]
-    )
-
+        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                timeout=timeout, env=env)
+    except FileNotFoundError as exc:
+        raise UpdateError(f"Required command not found: {args[0]}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise UpdateError(f"Command timed out: {args[0]}") from exc
+    except OSError as exc:
+        raise UpdateError(f"Could not run {args[0]}: {exc}") from exc
+    if result.returncode not in allowed:
+        details = "\n".join(part for part in (result.stderr.strip(), result.stdout.strip()) if part)
+        lines = result.stderr.strip().splitlines() or result.stdout.strip().splitlines()
+        errors = [line for line in lines if line.lstrip().lower().startswith(("error:", "fatal:"))]
+        summary = "\n".join(errors[-3:]) if errors else (lines[-1] if lines else f"exit code {result.returncode}")
+        raise UpdateError(f"{args[0]} failed: {summary}", details=details)
     return result
 
 
-def _get_commit_hash(repo_root: Path, ref: str) -> Optional[str]:
-    """Get the commit hash for a reference."""
+def _git(
+    path: Path,
+    *args: str,
+    allowed: tuple[int, ...] = (0,),
+    timeout: int = 120,
+) -> subprocess.CompletedProcess:
+    return _run(
+        ["git", "--no-optional-locks", "-C", str(path), *args],
+        allowed=allowed,
+        timeout=timeout,
+    )
+
+
+def _source() -> tuple[Path, str]:
+    if getattr(sys, "frozen", False):
+        raise UpdateError("This packaged installation must be updated by its package manager.")
     try:
-        result = _run_git_command(["-C", str(repo_root), "rev-parse", ref])
-        return result.stdout.strip()
-    except Exception:
+        installed = distribution("windows-tweaks")
+    except PackageNotFoundError as exc:
+        raise UpdateError("Install this project with 'pip install -e .' before using the updater.") from exc
+    metadata = installed.read_text("direct_url.json")
+    try:
+        direct = json.loads(metadata) if metadata else {}
+    except json.JSONDecodeError as exc:
+        raise UpdateError("Installation source metadata is invalid.") from exc
+    if not isinstance(direct, dict) or not isinstance(direct.get("dir_info"), dict):
+        raise UpdateError("This installation is not an editable checkout; use its package manager to update it.")
+    if direct["dir_info"].get("editable") is not True or not isinstance(direct.get("url"), str):
+        raise UpdateError("This installation is not an editable checkout; use its package manager to update it.")
+    source = urlsplit(direct["url"])
+    if source.scheme != "file" or source.netloc not in ("", "localhost") or source.query or source.fragment:
+        raise UpdateError("Editable installation source is not a supported local directory.")
+    path = Path(url2pathname(source.path))
+    if not path.is_absolute():
+        raise UpdateError("Editable installation source must be an absolute local path.")
+    path = path.resolve()
+    if (path / "src" / "windows_tweaks").resolve() != Path(__file__).resolve().parent:
+        raise UpdateError("Editable installation metadata does not match the running application.")
+    return path, installed.version
+
+
+def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
+    """Check the official branch without changing the checkout or installation."""
+    if branch not in ("main", "dev"):
+        raise UpdateError("Update branch must be 'main' or 'dev'.")
+    path, version = _source()
+    root = Path(_git(path, "rev-parse", "--show-toplevel", timeout=timeout).stdout.strip()).resolve()
+    if root != path:
+        raise UpdateError("The editable project must be the root of its Git checkout.")
+    remote = _git(path, "remote", "get-url", "origin", timeout=timeout).stdout.strip()
+    if remote not in _REPOSITORY_URLS:
+        raise UpdateError("The checkout's origin is not the official windows-tweaks repository.")
+    current_branch = _git(
+        path, "symbolic-ref", "--quiet", "--short", "HEAD",
+        allowed=(0, 1), timeout=timeout,
+    )
+    if current_branch.returncode == 1:
+        raise UpdateError("The checkout is detached; switch to a branch before updating.")
+    current = _git(path, "rev-parse", "--verify", "HEAD", timeout=timeout).stdout.strip()
+    if not _COMMIT.fullmatch(current):
+        raise UpdateError("Git returned an invalid current commit.")
+    clean = not _git(
+        path, "status", "--porcelain=v1", "--untracked-files=normal", timeout=timeout
+    ).stdout.strip()
+    ref = f"refs/heads/{branch}"
+    remote_lines = _git(
+        path, "ls-remote", "--heads", "origin", ref, timeout=timeout
+    ).stdout.splitlines()
+    if len(remote_lines) != 1:
+        raise UpdateError(f"Could not resolve the remote {branch} branch.")
+    fields = remote_lines[0].split()
+    if len(fields) != 2 or fields[1] != ref or not _COMMIT.fullmatch(fields[0]):
+        raise UpdateError(f"Git returned an invalid remote {branch} commit.")
+    return {"installation": "editable", "version": version, "checkout": str(path), "remote": remote,
+            "branch": branch, "current_branch": current_branch.stdout.strip(),
+            "current_commit": current, "remote_commit": fields[0],
+            "revisions_differ": current != fields[0], "worktree_clean": clean}
+
+
+def check_current_update(*, timeout: int = 10) -> dict:
+    """Check the current official branch without changing the checkout."""
+    path, _ = _source()
+    branch = _git(
+        path, "symbolic-ref", "--quiet", "--short", "HEAD", timeout=timeout
+    ).stdout.strip()
+    if branch not in ("main", "dev"):
+        raise UpdateError(f"Update notices are unavailable on branch '{branch}'.")
+    return check_update(branch, timeout=timeout)
+
+
+def _notice_path() -> Path:
+    root = Path(
+        os.environ.get(
+            "WT_STATE_DIR",
+            str(Path.home() / ".config" / "windows-tweaks" / "refactor"),
+        )
+    )
+    return root / "update-notice.json"
+
+
+def update_notice(*, force: bool = False, max_age: int = _UPDATE_NOTICE_MAX_AGE) -> dict | None:
+    """Return a cached/current update notice, never an exception."""
+    if os.environ.get("WT_UPDATE_CHECK", "1").strip().casefold() in ("0", "false", "no", "off"):
         return None
-
-
-def _clone_repo(branch: str) -> Path:
-    """Clone the repository into a temporary location."""
-    repo_root = _find_git_repo_root()
-    temp_dir = repo_root / ".wintweaks_update_tmp"
-    remote_url = get_remote_url(repo_root)
-
-    if not remote_url:
-        raise UpdateError("No origin remote configured")
-
-    # Clean up any previous temp directory
-    if temp_dir.exists():
-        shutil.rmtree(temp_dir)
-
-    try:
-        _run_git_command(["clone", "--branch", branch, remote_url, str(temp_dir)])
-        return temp_dir
-    except UpdateError:
-        if temp_dir.exists():
-            shutil.rmtree(temp_dir)
-        raise
-
-
-def _backup_package(backup_path: Path) -> None:
-    """Create a timestamped backup of the current package."""
-    src_pkg = Path(__file__).parent.parent
-    backup_pkg = backup_path / "windows_tweaks"
-
-    # Copy the entire package structure
-    if src_pkg.exists():
-        shutil.copytree(src_pkg, backup_pkg, dirs_exist_ok=True)
-
-
-def _validate_clone(clone_dir: Path) -> tuple[bool, str]:
-    """Validate that the cloned code is compatible and complete.
-
-    Returns:
-        Tuple of (is_valid, message).
-    """
-    errors = []
-
-    # Check that core modules exist
-    required_modules = [
-        "src/windows_tweaks/__init__.py",
-        "src/windows_tweaks/cli/__init__.py",
-        "src/windows_tweaks/registry/operations.py",
-        "src/windows_tweaks/core/gpo.py",
-    ]
-
-    for module in required_modules:
-        if not (clone_dir / module).exists():
-            errors.append(f"Missing required file: {module}")
-
-    # Validate YAML config exists
-    config_path = clone_dir / "config/tweaks.yaml"
-    if not config_path.exists():
-        errors.append("Missing config/tweaks.yaml")
-
-    # Validate Python syntax of core modules
-    import py_compile
-    python_files = list((clone_dir / "src").rglob("*.py"))
-    for py_file in python_files:
+    path = _notice_path()
+    if not force and path.is_file():
         try:
-            py_compile.compile(str(py_file), doraise=True)
-        except py_compile.PyCompileError as e:
-            errors.append(f"Syntax error in {py_file}: {e}")
-
-    if errors:
-        return False, "\n".join(errors)
-    return True, "All validations passed"
-
-
-def update(branch: str = "main", backup: bool = True, dry_run: bool = False) -> bool:
-    """Update the tool from a Git branch.
-
-    Args:
-        branch: The Git branch to update from (default: dev).
-        backup: Create a backup before updating (default: True).
-        dry_run: Preview changes without applying (default: False).
-
-    Returns:
-        True if the update was successful.
-
-    Raises:
-        UpdateError: If the update process fails.
-    """
-    print(f"Updating wintweaks from '{branch}' branch...")
-
-    # Check if git is available
-    try:
-        _run_git_command(["--version"])
-    except FileNotFoundError:
-        raise UpdateError("Git is not installed on this system. Please install Git first.")
-
-    repo_root = _find_git_repo_root()
-    temp_dir = _clone_repo(branch)
-
-    try:
-        # Validate the clone before applying
-        is_valid, validation_msg = _validate_clone(temp_dir)
-        if not is_valid:
-            print(f"Validation failed:\n{validation_msg}")
-            return False
-
-        if dry_run:
-            print("DRY RUN - No changes will be applied.")
-            print(f"Validated code from {temp_dir}")
-            print("Changes would be applied to the installed package.")
-            return True
-
-        # Create backup before replacing
-        if backup:
-            backup_dir = repo_root / ".wintweaks_backup"
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            _backup_package(backup_dir / f"wintweaks_{timestamp}")
-            print(f"Backup created at {backup_dir}")
-
-        # Replace the package
-        _replace_package_from_temp(temp_dir)
-
-        print("Update complete! Restart wintweaks to use the new version.")
-        return True
-    finally:
-        # Clean up temp directory
-        if temp_dir.exists():
-            _remove_tree(temp_dir)
-
-
-def _remove_tree(path: Path) -> None:
-    """Remove a temporary tree, clearing Windows read-only attributes."""
-    def onerror(func, target, exc_info):
-        try:
-            os.chmod(target, stat.S_IWRITE)
-            func(target)
-        except OSError:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            checked_at = datetime.fromisoformat(cached["checked_at"])
+            if datetime.now(timezone.utc).timestamp() - checked_at.timestamp() < max_age:
+                return cached.get("status")
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
             pass
-
-    shutil.rmtree(path, onerror=onerror)
-
-
-def _replace_package_from_temp(temp_dir: Path) -> None:
-    """Replace the installed package with the updated code from temp directory.
-
-    This function is designed to be safe for user data. It only replaces the
-    Python package (src/windows_tweaks/) and copies config/docs if they don't
-    already exist. User data such as backups, GPO backups, state, cache, and
-    profiles are never touched.
-    """
-    src_pkg = temp_dir / "src" / "windows_tweaks"
-    dst_pkg = Path(__file__).parent.parent
-
-    # Copy the entire package structure
-    if src_pkg.exists():
-        shutil.copytree(src_pkg, dst_pkg, dirs_exist_ok=True)
-
-    # Refresh bundled defaults, but do not overwrite arbitrary custom configs.
-    workspace_root = Path(__file__).parent.parent.parent
-    _refresh_bundled_config(temp_dir, workspace_root)
-
-    src_docs = temp_dir / "docs"
-    dst_docs = workspace_root / "docs"
-    if src_docs.exists() and not dst_docs.exists():
-        shutil.copytree(src_docs, dst_docs)
+    try:
+        status = check_current_update(timeout=5)
+    except (OSError, UpdateError, ValueError, TypeError):
+        status = None
+    payload = {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    except OSError:
+        pass
+    return status
 
 
-def _refresh_bundled_config(temp_dir: Path, workspace_root: Path) -> None:
-    """Refresh bundled config files while preserving custom config files."""
-    for filename in (
-        "tweaks.yaml",
-        "appx-safe-removal.yaml",
-        "appx-protected.yaml",
-    ):
-        src_config = temp_dir / "config" / filename
-        dst_config = workspace_root / "config" / filename
-        if src_config.exists():
-            dst_config.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_config, dst_config)
+def validate_update(status: dict) -> None:
+    """Reject changes that would switch branches or overwrite local work."""
+    if status["current_branch"] != status["branch"]:
+        raise UpdateError(f"Checkout is on '{status['current_branch']}'; update its current branch explicitly.")
+    if not status["worktree_clean"]:
+        raise UpdateError("Checkout has local changes or untracked files; resolve them before updating.")
+
+
+def update(branch: str, expected: dict, *, include_diagnostics: bool = False) -> dict:
+    """Fast-forward the confirmed checkout and refresh its editable installation."""
+    status = check_update(branch)
+    validate_update(status)
+    if status != expected:
+        raise UpdateError("Checkout or remote branch changed; review the update and try again.")
+    if not status["revisions_differ"]:
+        return {**status, "updated": False}
+    path = Path(status["checkout"])
+    _git(path, "fetch", "--no-tags", "origin", branch)
+    fetched = _git(path, "rev-parse", "--verify", "FETCH_HEAD").stdout.strip()
+    if fetched != status["remote_commit"]:
+        raise UpdateError("Remote branch changed during fetch; review the update and try again.")
+    if _git(path, "merge-base", "--is-ancestor", status["current_commit"], fetched, allowed=(0, 1)).returncode:
+        raise UpdateError("The remote branch is not a fast-forward; resolve the Git history manually.")
+    if _git(path, "rev-parse", "--verify", "HEAD").stdout.strip() != status["current_commit"]:
+        raise UpdateError("Checkout changed during fetch; review the update and try again.")
+    current_branch = _git(path, "symbolic-ref", "--quiet", "--short", "HEAD", allowed=(0, 1))
+    if current_branch.returncode or current_branch.stdout.strip() != status["current_branch"]:
+        raise UpdateError("Checkout branch changed during fetch; review the update and try again.")
+    if _git(path, "remote", "get-url", "origin").stdout.strip() != status["remote"]:
+        raise UpdateError("Checkout origin changed during fetch; review the update and try again.")
+    if _git(path, "status", "--porcelain=v1", "--untracked-files=normal").stdout.strip():
+        raise UpdateError("Checkout changed during fetch; resolve local changes before updating.")
+    _git(path, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", fetched)
+    try:
+        args = [sys.executable, "-m", "pip", "install", "--no-input", "--disable-pip-version-check"]
+        if not include_diagnostics:
+            args.append("--quiet")
+        installed = _run([*args, "--editable", str(path)], timeout=600)
+    except UpdateError as exc:
+        raise UpdateError(f"Checkout advanced from {status['current_commit']} to {fetched}, "
+                          f"but the editable install refresh failed: {exc}. "
+                          f"After the command exits, run 'python -m pip install -e .' "
+                          f"from '{path}' using the same Python environment ({sys.executable}).",
+                          details=exc.details) from exc
+    result = {**status, "updated": True}
+    if installed.stderr.strip():
+        result["warnings"] = installed.stderr.strip()
+    if include_diagnostics:
+        result["installer_output"] = {"stdout": installed.stdout.strip(), "stderr": installed.stderr.strip()}
+    return result

@@ -1,15 +1,5 @@
-"""Windows Tweaks - Privacy and Security Hardening Tool."""
+"""Windows Tweaks central service."""
 
-from .appx import AppxManager, AppxPackage, PackageStatus
-from .profile import GeneratedProfile, ProfileGenerator, UserPreferences
+from .service import TweaksService
 
-__version__ = "0.1.0"
-
-__all__ = [
-    "AppxManager",
-    "AppxPackage",
-    "PackageStatus",
-    "GeneratedProfile",
-    "ProfileGenerator",
-    "UserPreferences",
-]
+__all__ = ["TweaksService"]
