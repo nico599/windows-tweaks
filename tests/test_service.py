@@ -81,7 +81,9 @@ def test_startup_registry_disable_enable_is_reversible(config, registry, tmp_pat
 
 def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     backend = FakeMaintenance()
-    service = TweaksService(state_dir=tmp_path / "state", maintenance=backend)
+    service = TweaksService(
+        state_dir=tmp_path / "state", maintenance=backend, services=backend
+    )
     result = service.list_cleanup()
     assert result["summary"]["known_size_bytes"] == 4096
     assert service.clean(["old-user-temp"])["results"][0]["deleted"] == 3

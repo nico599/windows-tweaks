@@ -25,6 +25,97 @@ def current_windows_build() -> int | None:
     return None
 
 
+def get_windows_edition() -> str | None:
+    """Return the Windows edition caption, or None when it cannot be determined."""
+    if os.name != "nt":
+        return None
+    try:
+        result = _run_powershell(
+            "Get-CimInstance Win32_OperatingSystem -ErrorAction Stop | "
+            "Select-Object -ExpandProperty Caption | ConvertTo-Json -Compress"
+        )
+        value = _powershell_json(result, empty="Windows edition")
+        return value.strip() if isinstance(value, str) and value.strip() else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def get_windows_components() -> list[str]:
+    """Return the names of enabled optional Windows features."""
+    if os.name != "nt":
+        return []
+    try:
+        result = _run_powershell(
+            "try { Get-WindowsOptionalFeature -Online -ErrorAction Stop | "
+            "Where-Object { $_.State -eq 'Enabled' } | "
+            "Select-Object -ExpandProperty FeatureName } catch { "
+            "Get-WindowsFeature -ErrorAction Stop | "
+            "Where-Object { $_.Installed } | Select-Object -ExpandProperty Name }"
+        )
+        return _powershell_lines(result, empty="Windows component data")
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def get_installed_services() -> list[str]:
+    """Return the names of services installed on the local system."""
+    if os.name != "nt":
+        return []
+    try:
+        result = _run_powershell(
+            "Get-Service -ErrorAction Stop | Select-Object -ExpandProperty Name"
+        )
+        return _powershell_lines(result, empty="Windows service data")
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def get_hardware_capabilities() -> dict[str, bool]:
+    """Return detected Hyper-V, GPU, and TPM capabilities."""
+    if os.name != "nt":
+        return {}
+    try:
+        result = _run_powershell(
+            "$computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; "
+            "$video = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue); "
+            "$tpm = $false; "
+            "try { $tpm = [bool](Get-Tpm -ErrorAction Stop).TpmPresent } catch {}; "
+            "[ordered]@{ "
+            "hyper_v = [bool]$computer.HypervisorPresent; "
+            "gpu_present = $video.Count -gt 0; "
+            "tpm = $tpm "
+            "} | ConvertTo-Json -Compress"
+        )
+        value = _powershell_json(result, empty="hardware capability data")
+        if not isinstance(value, dict):
+            raise ValueError("PowerShell returned invalid hardware capability data")
+        return {name: bool(value.get(name, False)) for name in ("hyper_v", "gpu_present", "tpm")}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def get_policy_keys() -> list[str]:
+    """Return relative policy key paths found below HKLM and HKCU policy roots."""
+    if os.name != "nt":
+        return []
+    try:
+        result = _run_powershell(
+            "$roots = @("
+            "'Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies',"
+            "'Registry::HKEY_CURRENT_USER\\SOFTWARE\\Policies'"
+            "); "
+            "foreach ($root in $roots) { "
+            "if (Test-Path $root) { Get-ChildItem $root -Recurse -ErrorAction SilentlyContinue | "
+            "ForEach-Object { $relative = $_.PSPath -replace "
+            "'^Microsoft\\.PowerShell\\.Core\\\\Registry::HKEY_(LOCAL_MACHINE|CURRENT_USER)"
+            "\\\\SOFTWARE\\\\Policies\\\\', ''; "
+            "$relative; $relative.Split('\\')[-1] } } } | Sort-Object -Unique"
+        )
+        return _powershell_lines(result, empty="Windows policy data")
+    except (OSError, ValueError, TypeError):
+        return []
+
+
 def _run_powershell(script: str) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -48,6 +139,15 @@ def _powershell_json(result: subprocess.CompletedProcess, *, empty: str = "No da
         return json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         raise ValueError(f"PowerShell returned invalid {empty}") from exc
+
+
+def _powershell_lines(result: subprocess.CompletedProcess, *, empty: str = "No data") -> list[str]:
+    if result.returncode:
+        raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError(f"PowerShell returned empty {empty}")
+    return lines
 
 
 def _powershell_quote(value: str) -> str:
@@ -209,7 +309,7 @@ class Appx:
         if result.returncode:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
 
-class Maintenance:
+class Services:
     def list_services(self) -> list[dict]:
         result = _run_powershell(
             r"""
@@ -267,6 +367,8 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
             })
         return services
 
+
+class Maintenance:
     def list_startup(self) -> list[dict]:
         result = _run_powershell(
             r"""
@@ -320,6 +422,7 @@ foreach ($startup in @(
       }))
     }
 }
+if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
 Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object {
   $startup=$false
   foreach ($trigger in @($_.Triggers)) {
@@ -338,6 +441,7 @@ Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object {
       target_exists=$exists
     }))
   }
+}
 }
 $items | ConvertTo-Json -Depth 4 -Compress
 """
@@ -414,7 +518,9 @@ $items=@(
   (FileSummary 'old-crash-dumps' 'Old crash dumps' 'Crash dumps older than __DAYS__ days.' @(
     (Join-Path $env:LOCALAPPDATA 'CrashDumps')))
 )
+$recycleBin=Get-Command Clear-RecycleBin -ErrorAction SilentlyContinue
 $items += FileSummary 'recycle-bin' 'Recycle Bin' 'Items currently in this administrator account Recycle Bin. They remain recoverable until cleared.' @() $true
+$items[-1]['supported']=[bool]$recycleBin
 $delivery=Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue
 $items += [ordered]@{
   id='delivery-optimization'; name='Delivery Optimization cache';

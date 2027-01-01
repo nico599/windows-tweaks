@@ -19,7 +19,18 @@ from typing import Any
 
 import yaml
 
-from .windows import Appx, Maintenance, Registry, current_windows_build
+from .windows import (
+    Appx,
+    Maintenance,
+    Registry,
+    Services,
+    current_windows_build,
+    get_hardware_capabilities,
+    get_installed_services,
+    get_policy_keys,
+    get_windows_components,
+    get_windows_edition,
+)
 
 
 REGISTRY_TYPES = {
@@ -29,7 +40,16 @@ REGISTRY_TYPES = {
 HIVES = {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE"}
 TWEAK_RISKS = ("safe", "cosmetic", "moderate", "advanced", "caution")
 TWEAK_CONFIDENCE = ("verified", "documented", "review")
-COMPATIBILITY_STATES = ("supported", "warning", "unknown", "not_applicable")
+COMPATIBILITY_STATES = (
+    "supported",
+    "warning",
+    "unknown",
+    "not_applicable",
+    "component_absent",
+    "service_absent",
+    "hardware_absent",
+    "policy_absent",
+)
 PREFERENCES = {
     "use_office_365": True, "use_onedrive": True, "use_teams": True,
     "use_windows_search": True, "use_windows_update": True,
@@ -242,7 +262,7 @@ class TweaksService:
     def __init__(
         self, config_path: Path | None = None, state_dir: Path | None = None,
         registry: Registry | None = None, appx: Appx | None = None,
-        maintenance: Maintenance | None = None,
+        maintenance: Maintenance | None = None, services: Services | None = None,
     ) -> None:
         self.config_path = Path(config_path) if config_path is not None else _data_file("tweaks.yaml")
         self.state_dir = Path(state_dir) if state_dir is not None else Path(
@@ -251,6 +271,7 @@ class TweaksService:
         self._registry = registry
         self._appx = appx
         self._maintenance = maintenance
+        self._services = services
         try:
             self.backup_limit = int(os.environ.get("WT_BACKUP_LIMIT", "20"))
         except ValueError as exc:
@@ -275,6 +296,12 @@ class TweaksService:
         if self._maintenance is None:
             self._maintenance = Maintenance()
         return self._maintenance
+
+    @property
+    def services(self) -> Services:
+        if self._services is None:
+            self._services = Services()
+        return self._services
 
     def _audit(self, operation: str, result: str, *, changes: dict | None = None) -> None:
         entry = {
@@ -559,6 +586,23 @@ class TweaksService:
                 raise ValueError(f"Tweak {tweak_id} requires_reboot must be boolean")
             if not isinstance(item.get("default_selected", True), bool):
                 raise ValueError(f"Tweak {tweak_id} default_selected must be boolean")
+            for field in (
+                "requires_components",
+                "requires_services",
+                "requires_hardware",
+                "requires_policy_keys",
+            ):
+                requirements = item.get(field, [])
+                if (
+                    not isinstance(requirements, list)
+                    or not all(isinstance(value, str) and value for value in requirements)
+                ):
+                    raise ValueError(f"Tweak {tweak_id} has invalid {field}")
+            requires_edition = item.get("requires_edition")
+            if requires_edition is not None and (
+                not isinstance(requires_edition, str) or not requires_edition
+            ):
+                raise ValueError(f"Tweak {tweak_id} has invalid requires_edition")
             choice_group = item.get("choice_group")
             if choice_group is not None and (
                 not isinstance(choice_group, str) or not choice_group
@@ -1294,7 +1338,7 @@ class TweaksService:
         choices = self.preferences()
         preferences = choices["preferences"] if choices else dict(PREFERENCES)
         items = []
-        for item in self.maintenance.list_services():
+        for item in self.services.list_services():
             protected = []
             name = item["name"].casefold()
             if name == "wsearch" and preferences["use_windows_search"]:
@@ -1356,12 +1400,6 @@ class TweaksService:
                     reason=f"Applies only through Windows build {tweak['max_build']}; detected {build}.",
                     source="windows_build",
                 )
-        if tweak.get("confidence") == "review":
-            return _compatibility(
-                state="warning",
-                reason="The configured behavior needs explicit review for this Windows build.",
-                source="confidence",
-            )
         if build is None and (
             tweak.get("min_build") is not None or tweak.get("max_build") is not None
         ):
@@ -1369,6 +1407,64 @@ class TweaksService:
                 state="unknown",
                 reason="The Windows build could not be determined.",
                 source="windows_build",
+            )
+        requires_components = tweak.get("requires_components", [])
+        if requires_components:
+            components = {name.casefold() for name in get_windows_components()}
+            for required in requires_components:
+                if required.casefold() not in components:
+                    return _compatibility(
+                        state="component_absent",
+                        reason=f"Requires Windows component {required!r}, which is not enabled.",
+                        source="component-compatibility",
+                    )
+        requires_services = tweak.get("requires_services", [])
+        if requires_services:
+            services = {name.casefold() for name in get_installed_services()}
+            for required in requires_services:
+                if required.casefold() not in services:
+                    return _compatibility(
+                        state="service_absent",
+                        reason=f"Requires Windows service {required!r}, which is not installed.",
+                        source="component-compatibility",
+                    )
+        requires_hardware = tweak.get("requires_hardware", [])
+        if requires_hardware:
+            capabilities = get_hardware_capabilities()
+            for required in requires_hardware:
+                if not capabilities.get(required.casefold(), False):
+                    return _compatibility(
+                        state="hardware_absent",
+                        reason=f"Requires hardware capability {required!r}, which is not present.",
+                        source="component-compatibility",
+                    )
+        requires_edition = tweak.get("requires_edition")
+        if requires_edition:
+            edition = get_windows_edition()
+            if edition is None or requires_edition.casefold() not in edition.casefold():
+                return _compatibility(
+                    state="not_applicable",
+                    reason=(
+                        f"Requires Windows edition {requires_edition!r}; "
+                        f"detected {edition!r}."
+                    ),
+                    source="windows_edition",
+                )
+        requires_policy_keys = tweak.get("requires_policy_keys", [])
+        if requires_policy_keys:
+            policy_keys = {name.casefold() for name in get_policy_keys()}
+            for required in requires_policy_keys:
+                if required.casefold() not in policy_keys:
+                    return _compatibility(
+                        state="policy_absent",
+                        reason=f"Requires Windows policy key {required!r}, which is not present.",
+                        source="component-compatibility",
+                    )
+        if tweak.get("confidence") == "review":
+            return _compatibility(
+                state="warning",
+                reason="The configured behavior needs explicit review for this Windows build.",
+                source="confidence",
             )
         return _compatibility(
             reason=(

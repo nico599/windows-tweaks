@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import queue
 import json
+import re
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -30,6 +32,7 @@ PAGES = {
     "Setup": "Tell Windows Tweaks what to preserve, then review suggested changes.",
     "Registry": "Review human-readable registry changes and their technical values.",
     "Apps": "Decide which installed apps to keep, protect, or remove.",
+    "Services": "Inspect installed Windows services, startup modes, and dependencies.",
     "Maintenance": "Review startup entries and safe Windows-owned cleanup categories.",
     "Registry backups": "Restore, export, or import portable registry backups.",
     "Audit log": "Review commands executed and the changes recorded by Windows Tweaks.",
@@ -40,9 +43,21 @@ PAGES = {
 PAGE_GROUPS = (
     ("HOME", ("Overview",)),
     ("CONFIGURE", ("Setup",)),
-    ("REVIEW", ("Registry", "Apps", "Maintenance")),
+    ("REVIEW", ("Registry", "Apps", "Services", "Maintenance")),
     ("RECOVERY", ("Registry backups", "Audit log")),
 )
+
+NAVIGATION_ICONS = {
+    "Overview": "\u2302",
+    "Setup": "\u2699",
+    "Registry": "\u25a6",
+    "Apps": "\u25a3",
+    "Services": "\u25c9",
+    "Maintenance": "\u2726",
+    "Registry backups": "\u21b6",
+    "Audit log": "\u2637",
+    "About": "\u24d8",
+}
 
 PREFERENCE_LABELS = {
     "use_office_365": ("Microsoft 365 and Office", "Keep Office and Office Hub features available."),
@@ -60,6 +75,7 @@ PREFERENCE_LABELS = {
 TABLES = {
     "Registry": ("Tweak", "Value", "Current", "Configured", "Status", "Selected", "Protected"),
     "Apps": ("App", "Version", "Category", "Selected", "Protected", "Status"),
+    "Services": ("Service", "Description", "Startup", "State", "Dependencies"),
     "Registry backups": ("Created", "Source", "Values", "Complete", "Path"),
     "Audit log": ("Time", "Operation", "Result", "Changes"),
     "Maintenance": ("Kind", "Item", "Context", "State", "Impact"),
@@ -69,6 +85,7 @@ TABLE_WIDTHS = {
     "Configured": 130, "Status": 120, "Selected": 70, "Protected": 100,
     "Version": 90, "Category": 100, "Complete": 90, "Kind": 90, "Item": 220,
     "Context": 180, "State": 130, "Impact": 290, "Time": 210,
+    "Service": 220, "Description": 320, "Startup": 110, "Dependencies": 220,
     "Operation": 210, "Result": 100, "Changes": 420,
     "Created": 190, "Source": 90, "Values": 80,
 }
@@ -150,6 +167,48 @@ def _readable_color(root: tk.Tk, background: str, colors: tuple[str, str]) -> st
     return best if contrast(best) >= 4.5 else max(("#000000", "#ffffff"), key=contrast)
 
 
+def _position_window(window: tk.Toplevel, parent: tk.Misc) -> None:
+    window.update_idletasks()
+    parent.update_idletasks()
+    width = max(window.winfo_width(), window.winfo_reqwidth())
+    height = max(window.winfo_height(), window.winfo_reqheight())
+    parent_width, parent_height = parent.winfo_width(), parent.winfo_height()
+    parent_x, parent_y = parent.winfo_rootx(), parent.winfo_rooty()
+    if parent_width <= 1 or parent_height <= 1:
+        match = re.fullmatch(
+            r"(\d+)x(\d+)([+-]\d+)([+-]\d+)",
+            str(parent.wm_geometry()),
+        )
+        if match:
+            parent_width = int(match.group(1))
+            parent_height = int(match.group(2))
+            parent_x = int(match.group(3))
+            parent_y = int(match.group(4))
+    x = parent_x + max(0, (parent_width - width) // 2)
+    y = parent_y + max(0, (parent_height - height) // 2)
+    x = max(0, min(x, window.winfo_screenwidth() - width))
+    y = max(0, min(y, window.winfo_screenheight() - height))
+    window.geometry(f"{width}x{height}+{x}+{y}")
+
+
+def _enable_windows_dpi_awareness() -> None:
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except (AttributeError, OSError):
+            return
+
+
+def _configure_tk_scaling(root: tk.Tk) -> None:
+    pixels_per_inch = root.winfo_fpixels("1i")
+    current = float(root.tk.call("tk", "scaling"))
+    expected = pixels_per_inch / 72
+    if abs(current - expected) >= 0.05:
+        root.tk.call("tk", "scaling", expected)
+
+
 def _status_tag(status: str, *, protected: bool = False) -> str:
     if status == "failed":
         return "failed"
@@ -164,6 +223,7 @@ def _status_tag(status: str, *, protected: bool = False) -> str:
 
 class RegistryValueDialog(simpledialog.Dialog):
     def __init__(self, parent: tk.Tk, tweak: dict, value: dict) -> None:
+        self.dialog_parent = parent
         self.tweak = tweak
         self.value = value
         super().__init__(parent, title="Edit registry value")
@@ -193,6 +253,8 @@ class RegistryValueDialog(simpledialog.Dialog):
         self.entry.insert(0, json.dumps(self.value["desired"], ensure_ascii=False))
         self.entry.pack(fill="x", pady=(0, 8))
         ttk.Label(master, text="Saving this choice does not apply it.").pack(anchor="w")
+        dialog = master.winfo_toplevel()
+        dialog.after_idle(_position_window, dialog, self.dialog_parent)
         return self.entry
 
     def _choose_option(self, _event: tk.Event) -> None:
@@ -266,6 +328,14 @@ class WindowsTweaksApp:
         self.body_bold_font = font.Font(root, family=self.font_family, size=10, weight="bold")
         self.caption_font = font.Font(root, family=self.font_family, size=9)
         self.nav_font = font.Font(root, family=self.font_family, size=11)
+        icon_family = next(
+            (
+                name for name in ("Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans")
+                if name.casefold() in families
+            ),
+            self.font_family,
+        )
+        self.nav_icon_font = font.Font(root, family=icon_family, size=16)
         self.mono_font = font.Font(root, family=self.mono_family, size=9)
 
         self.menu = tk.Menu(root)
@@ -287,40 +357,57 @@ class WindowsTweaksApp:
 
         self.navigation = ttk.Frame(root, padding=(20, 24), style="Drawer.TFrame")
         self.navigation.grid(row=0, column=0, sticky="ns")
-        self.navigation.columnconfigure(0, weight=1)
+        self.navigation.columnconfigure(1, weight=1)
         ttk.Label(self.navigation, text="Windows Tweaks", font=self.section_font,
-                  style="DrawerHeading.TLabel").grid(row=0, column=0, sticky="w")
+                  style="DrawerHeading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(self.navigation, text="DESKTOP PREVIEW", style="Preview.TLabel").grid(
-            row=1, column=0, sticky="w", pady=(5, 24)
+            row=1, column=0, columnspan=2, sticky="w", pady=(5, 24)
         )
         nav_row = 2
         self.navigation_buttons = {}
+        self.navigation_icons = {}
         for group, pages in PAGE_GROUPS:
             ttk.Label(self.navigation, text=group, style="DrawerCaption.TLabel").grid(
-                row=nav_row, column=0, sticky="w", pady=(4, 6)
+                row=nav_row, column=0, columnspan=2, sticky="w", pady=(8, 6)
             )
             nav_row += 1
             for name in pages:
+                icon = ttk.Label(
+                    self.navigation,
+                    text=NAVIGATION_ICONS[name],
+                    style="NavigationIcon.TLabel",
+                )
+                icon.grid(row=nav_row, column=0, sticky="w", padx=(12, 0))
+                icon.bind("<Button-1>", lambda _event, name=name: self.show_page(name))
+                self.navigation_icons[name] = icon
                 button = ttk.Button(
                     self.navigation, text=name,
                     command=lambda name=name: self.show_page(name), style="Navigation.TButton",
                 )
-                button.grid(row=nav_row, column=0, sticky="ew", pady=2, ipady=6)
+                button.grid(row=nav_row, column=1, sticky="ew", pady=2, ipady=7)
                 self.navigation_buttons[name] = button
                 nav_row += 1
         ttk.Label(self.navigation, text="Help", style="DrawerCaption.TLabel").grid(
-            row=nav_row, column=0, sticky="w", pady=(16, 6)
+            row=nav_row, column=0, columnspan=2, sticky="w", pady=(16, 6)
         )
+        about_icon = ttk.Label(
+            self.navigation,
+            text=NAVIGATION_ICONS["About"],
+            style="NavigationIcon.TLabel",
+        )
+        about_icon.grid(row=nav_row + 1, column=0, sticky="w", padx=(12, 0))
+        about_icon.bind("<Button-1>", lambda _event: self.show_page("About"))
+        self.navigation_icons["About"] = about_icon
         about = ttk.Button(
             self.navigation, text="About",
             command=lambda: self.show_page("About"), style="Navigation.TButton",
         )
-        about.grid(row=nav_row + 1, column=0, sticky="ew", pady=2, ipady=6)
+        about.grid(row=nav_row + 1, column=1, sticky="ew", pady=2, ipady=7)
         self.navigation_buttons["About"] = about
         nav_row += 2
         self.navigation.rowconfigure(nav_row, weight=1)
         nav_footer = ttk.Frame(self.navigation, style="Drawer.TFrame")
-        nav_footer.grid(row=nav_row + 1, column=0, sticky="ew")
+        nav_footer.grid(row=nav_row + 1, column=0, columnspan=2, sticky="ew")
         ttk.Separator(nav_footer).pack(fill="x", pady=(0, 16))
         ttk.Label(nav_footer, text="Changes are explicit",
                   font=self.body_bold_font, style="Drawer.TLabel").pack(anchor="w")
@@ -661,7 +748,7 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Navigation.TButton", background=THEME["surface"], foreground=THEME["text"],
-            font=self.nav_font, borderwidth=0, padding=(12, 8), anchor="w"
+            font=self.nav_font, borderwidth=0, padding=(10, 10), anchor="w"
         )
         style.map(
             "Navigation.TButton",
@@ -670,7 +757,15 @@ class WindowsTweaksApp:
         style.configure(
             "NavigationActive.TButton", background=THEME["primary_container"],
             foreground=THEME["primary"], font=self.nav_font, borderwidth=0,
-            padding=(12, 8), anchor="w"
+            padding=(10, 10), anchor="w"
+        )
+        style.configure(
+            "NavigationIcon.TLabel", background=THEME["surface"],
+            foreground=THEME["muted"], font=self.nav_icon_font, padding=(0, 9)
+        )
+        style.configure(
+            "NavigationIconActive.TLabel", background=THEME["surface"],
+            foreground=THEME["primary"], font=self.nav_icon_font, padding=(0, 9)
         )
         style.configure(
             "TButton", font=self.body_bold_font, padding=(14, 8), borderwidth=0
@@ -702,7 +797,7 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Material.Treeview", background=THEME["surface"], fieldbackground=THEME["surface"],
-            foreground=THEME["text"], rowheight=34, font=self.body_font, borderwidth=0
+            foreground=THEME["text"], rowheight=38, font=self.body_font, borderwidth=0
         )
         style.configure(
             "Material.Treeview.Heading", background=THEME["surface_variant"],
@@ -870,6 +965,13 @@ class WindowsTweaksApp:
                     else "Navigation.TButton"
                 )
             )
+            self.navigation_icons[page].configure(
+                style=(
+                    "NavigationIconActive.TLabel"
+                    if page == name
+                    else "NavigationIcon.TLabel"
+                )
+            )
         self.title.configure(text=name)
         self.description.configure(text=description)
         if name == "Overview":
@@ -893,8 +995,14 @@ class WindowsTweaksApp:
             elif name == "Maintenance":
                 section = "Maintain startup and temporary data"
                 message = (
-                    "Service information is read-only. Review startup and cleanup actions before "
-                    "running them; generic dead-registry deletion is not offered."
+                    "Review startup and cleanup actions before running them; "
+                    "generic dead-registry deletion is not offered."
+                )
+            elif name == "Services":
+                section = "Inspect installed services"
+                message = (
+                    "Service identity, startup mode, and dependencies are read-only. "
+                    "Startup changes require an explicit compatibility review."
                 )
             elif name == "Registry backups":
                 section = "Registry recovery points"
@@ -942,7 +1050,7 @@ class WindowsTweaksApp:
             if name == "Audit log":
                 self.details_card.grid_remove()
             self.table_actions.grid()
-            if name != "Audit log":
+            if name not in ("Audit log", "Services"):
                 self.table_primary.grid()
             else:
                 self.table_primary.grid_remove()
@@ -1002,6 +1110,7 @@ class WindowsTweaksApp:
             text={
                 "Registry": "Preview selected changes",
                 "Apps": "Review marked removals",
+                "Services": "Service information is read-only",
                 "Maintenance": "Review maintenance actions",
                 "Registry backups": "Restore selected registry backup",
                 "Audit log": "Refresh audit log",
@@ -1032,6 +1141,8 @@ class WindowsTweaksApp:
                     ("Review selected actions...", self._preview_selected),
                     ("Open desktop performance tweaks", lambda: self.show_page("Registry")),
                 )
+            elif page == "Services":
+                entries = ()
             elif page == "Registry backups":
                 entries = (
                     ("Restore selected registry backup...", self._restore_selected),
@@ -1436,6 +1547,8 @@ class WindowsTweaksApp:
         ):
             self.status.set("Maintenance actions cancelled.")
             return
+        if not self._require_admin_for_change():
+            return
         self._start_operation(
             "Running selected maintenance actions...",
             lambda: self.service.apply_maintenance(actions),
@@ -1534,6 +1647,7 @@ class WindowsTweaksApp:
                 side="right", padx=(0, 8)
             )
         dialog.protocol("WM_DELETE_WINDOW", lambda: finish(False))
+        _position_window(dialog, self.root)
         dialog.grab_set()
         self.root.wait_window(dialog)
         return bool(confirmed.get())
@@ -1889,8 +2003,9 @@ class WindowsTweaksApp:
                 elif page == "Maintenance":
                     startup = self.service.list_startup()
                     cleanup = self.service.list_cleanup()
-                    services = self.service.list_services()
-                    data = {"services": services, "startup": startup, "cleanup": cleanup}
+                    data = {"startup": startup, "cleanup": cleanup}
+                elif page == "Services":
+                    data = self.service.list_services()
                 elif page == "Registry backups":
                     data = self.service.list_backups()
                 else:
@@ -2044,23 +2159,33 @@ class WindowsTweaksApp:
                                  {"is_result_only": True, **item},
                                  _status_tag(item["status"])))
             notice = " Choose Keep, Mark for removal, or Always keep for each installed app."
-        elif page == "Maintenance":
-            for item in data["services"]["items"]:
+        elif page == "Services":
+            for item in data["items"]:
                 state = item["state"]
                 if item["delayed_auto"]:
                     state += " · delayed auto"
-                impact = item["description"] or "No local service description was reported."
+                description = item["description"] or "No local service description was reported."
                 compatibility = item.get("compatibility", {})
                 if compatibility.get("state") == "not_applicable":
-                    impact += f" Protected by {', '.join(compatibility.get('conflicts', []))}."
-                if item["dependencies"]:
-                    impact += f" Depends on: {', '.join(item['dependencies'])}."
+                    description += (
+                        f" Protected by {', '.join(compatibility.get('conflicts', []))}."
+                    )
                 rows.append((
-                    ("Service", item["display_name"] or item["name"],
-                     item["start_mode"], state, impact),
+                    (
+                        item["display_name"] or item["name"],
+                        description,
+                        item["start_mode"],
+                        state,
+                        ", ".join(item["dependencies"]) or "None reported",
+                    ),
                     {"kind": "service", **item},
                     "good" if item["state"].casefold() == "running" else "",
                 ))
+            notice = (
+                f" {data['summary'].get('services', len(data['items']))} services inspected; "
+                "service changes are not available in this area."
+            )
+        elif page == "Maintenance":
             for item in data["startup"]["items"]:
                 state = "Enabled" if item["enabled"] else "Disabled"
                 if item.get("target_exists") is False:
@@ -2086,9 +2211,7 @@ class WindowsTweaksApp:
                     "attention" if not item["supported"] else "",
                 ))
             notice = (
-                f" {data['services']['summary'].get('services', len(data['services']['items']))} "
-                "services are information-only; "
-                f"{data['startup']['summary']['broken_references']} broken startup references "
+                f" {data['startup']['summary']['broken_references']} broken startup references "
                 "are review-only."
             )
         elif page == "Audit log":
@@ -2127,7 +2250,9 @@ class WindowsTweaksApp:
         self.status.set(f"Loaded {len(rows)} rows.{notice}")
 
 def main() -> None:
+    _enable_windows_dpi_awareness()
     root = tk.Tk()
+    _configure_tk_scaling(root)
     root.withdraw()
     try:
         require_admin()

@@ -61,6 +61,9 @@ def test_sidebar_navigation_shows_placeholders_without_system_changes(app):
     }
     buttons["Setup"].invoke()
     assert app.page.get() == "Setup"
+    assert set(app.navigation_icons) == set(app.navigation_buttons) | {"About"}
+    assert all(icon.cget("text") for icon in app.navigation_icons.values())
+    assert app.navigation_icons["Setup"].cget("style") == "NavigationIconActive.TLabel"
     assert app.section.cget("text") == "First-run choices"
     wait_for_read(app)
     view = app.root.nametowidget(app.menu.entrycget("View", "menu"))
@@ -272,24 +275,75 @@ def test_maintenance_workspace_surfaces_broken_references_and_cleanup(app, monke
         }],
         "summary": {"categories": 1, "known_size_bytes": 4096, "known_item_count": 4},
     })
+    app.show_page("Maintenance")
+    wait_for_read(app)
+    assert app.table.cget("columns")[-2] == "State"
+    rows = [app.table.item(item, "values") for item in app.table.get_children()]
+    assert rows[0][0:4] == ("Startup", "Missing helper", "Task Scheduler",
+                            "Enabled · broken reference")
+    assert rows[1][0:2] == ("Cleanup", "Old user temporary files")
+    assert "broken startup references" in app.status.get()
+
+
+def test_services_workspace_is_separate_from_maintenance(app, monkeypatch):
     monkeypatch.setattr(app.service, "list_services", lambda: {
         "items": [{
             "name": "WSearch", "display_name": "Windows Search",
             "description": "Provides content indexing and search.",
             "state": "Running", "start_mode": "Auto", "delayed_auto": True,
             "dependencies": ["RPCSS"], "service_type": "Win32ShareProcess",
+            "compatibility": {
+                "state": "not_applicable",
+                "conflicts": ["use_windows_search"],
+            },
         }],
         "summary": {"services": 1, "running": 1, "stopped": 0, "automatic": 1},
     })
+    monkeypatch.setattr(
+        app.service,
+        "list_startup",
+        lambda: (_ for _ in ()).throw(AssertionError("Maintenance inventory was loaded")),
+    )
+
+    app.show_page("Services")
+    wait_for_read(app)
+
+    assert app.table.cget("columns")[0] == "Service"
+    rows = [app.table.item(item, "values") for item in app.table.get_children()]
+    assert rows[0][0] == "Windows Search"
+    assert rows[0][1].endswith("Protected by use_windows_search.")
+    assert not app.table_primary.grid_info()
+
+
+def test_service_inventory_failure_does_not_block_maintenance(app, monkeypatch):
+    monkeypatch.setattr(
+        app.service,
+        "list_services",
+        lambda: (_ for _ in ()).throw(OSError("Get-CimInstance is unavailable")),
+    )
+    monkeypatch.setattr(app.service, "list_startup", lambda: {
+        "items": [],
+        "summary": {
+            "startup_items": 0,
+            "enabled": 0,
+            "disabled": 0,
+            "broken_references": 0,
+        },
+    })
+    monkeypatch.setattr(app.service, "list_cleanup", lambda: {
+        "items": [],
+        "summary": {
+            "categories": 0,
+            "known_size_bytes": 0,
+            "known_item_count": 0,
+        },
+    })
+
     app.show_page("Maintenance")
     wait_for_read(app)
-    assert app.table.cget("columns")[-2] == "State"
-    rows = [app.table.item(item, "values") for item in app.table.get_children()]
-    assert rows[0][0:2] == ("Service", "Windows Search")
-    assert rows[1][0:4] == ("Startup", "Missing helper", "Task Scheduler",
-                            "Enabled · broken reference")
-    assert rows[2][0:2] == ("Cleanup", "Old user temporary files")
-    assert "broken startup references" in app.status.get()
+
+    assert app.error.get() == ""
+    assert app.status.get().startswith("Loaded")
 
 
 def test_audit_log_workspace_lists_safe_change_summaries(app):
@@ -566,13 +620,30 @@ def test_gui_result_shows_partial_registry_outcomes_and_backup(app, monkeypatch)
 
 
 def test_preview_dialog_handles_bulk_text_and_confirmation(app):
+    geometry = {}
+    app.root.geometry("800x600+100+80")
+    app.root.deiconify()
+    app.root.update_idletasks()
+
     def accept():
         dialog = next(child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel))
+        geometry["dialog"] = (
+            dialog.winfo_rootx(),
+            dialog.winfo_rooty(),
+            dialog.winfo_width(),
+            dialog.winfo_height(),
+        )
         buttons = next(child for child in dialog.winfo_children() if isinstance(child, ttk.Frame))
         next(child for child in buttons.winfo_children() if child.cget("text") == "Apply").invoke()
 
     app.root.after(50, accept)
     assert app._confirm_preview("\n".join(f"Item {number}" for number in range(500)))
+    dialog_x, dialog_y, dialog_width, dialog_height = geometry["dialog"]
+    root_x, root_y = app.root.winfo_rootx(), app.root.winfo_rooty()
+    assert root_x <= dialog_x
+    assert dialog_x + dialog_width <= root_x + app.root.winfo_width()
+    assert root_y <= dialog_y
+    assert dialog_y + dialog_height <= root_y + app.root.winfo_height()
 
 
 def test_registry_value_dialog_selects_documented_meaning(app):

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from windows_tweaks import windows
-from windows_tweaks.windows import Registry
+from windows_tweaks.windows import Registry, Services
 
 
 def test_gui_elevation_relaunches_module_with_runas(monkeypatch):
@@ -71,7 +71,7 @@ def test_service_inventory_excludes_paths_but_keeps_identity(monkeypatch):
     monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
         returncode=0, stdout=json.dumps(data), stderr=""
     ))
-    services = windows.Maintenance().list_services()
+    services = Services().list_services()
     assert services == data
     assert "path" not in services[0]
 
@@ -86,7 +86,7 @@ def test_service_inventory_normalizes_single_or_null_dependencies(monkeypatch, d
     monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
         returncode=0, stdout=json.dumps([data[0]]), stderr=""
     ))
-    item = windows.Maintenance().list_services()[0]
+    item = Services().list_services()[0]
     assert item["display_name"] == "WSearch"
     assert item["dependencies"] == ([] if dependencies is None else ["RPCSS"])
     assert item["delayed_auto"] is True
@@ -104,6 +104,45 @@ def test_cleanup_inventory_accepts_windows_null_size_values(monkeypatch):
     assert item["item_count"] is None
     assert item["name"] == "delivery-optimization"
     assert item["supported"] is True
+
+
+def test_windows_requirement_probes_parse_powershell_output(monkeypatch):
+    monkeypatch.setattr(windows.os, "name", "nt")
+    outputs = iter([
+        SimpleNamespace(returncode=0, stdout='"Windows 11 Pro"', stderr=""),
+        SimpleNamespace(returncode=0, stdout="Hyper-V\nContainers\n", stderr=""),
+        SimpleNamespace(returncode=0, stdout="Spooler\nWSearch\n", stderr=""),
+        SimpleNamespace(
+            returncode=0,
+            stdout='{"hyper_v":true,"gpu_present":false,"tpm":true}',
+            stderr="",
+        ),
+        SimpleNamespace(returncode=0, stdout="Microsoft\nMicrosoft\\Edge\n", stderr=""),
+    ])
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: next(outputs))
+
+    assert windows.get_windows_edition() == "Windows 11 Pro"
+    assert windows.get_windows_components() == ["Hyper-V", "Containers"]
+    assert windows.get_installed_services() == ["Spooler", "WSearch"]
+    assert windows.get_hardware_capabilities() == {
+        "hyper_v": True,
+        "gpu_present": False,
+        "tpm": True,
+    }
+    assert windows.get_policy_keys() == ["Microsoft", "Microsoft\\Edge"]
+
+
+def test_windows_requirement_probes_do_not_run_off_windows(monkeypatch):
+    monkeypatch.setattr(windows.os, "name", "posix")
+    run = MagicMock()
+    monkeypatch.setattr(windows, "_run_powershell", run)
+
+    assert windows.get_windows_edition() is None
+    assert windows.get_windows_components() == []
+    assert windows.get_installed_services() == []
+    assert windows.get_hardware_capabilities() == {}
+    assert windows.get_policy_keys() == []
+    run.assert_not_called()
 
 
 def test_registry_read_write_and_missing_value(monkeypatch):

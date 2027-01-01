@@ -171,13 +171,18 @@ apps do not attempt console elevation; `apply` and `backups restore` fail
 immediately and ask for an Administrator terminal. `apply --dry-run`, queries,
 setup, decisions, and other read-only operations do not require elevation.
 
+## Services
+
+The Services workspace inventories installed Windows services separately from
+maintenance. It shows localized descriptions, current state, startup mode,
+delayed-auto state, and dependencies. This view is read-only; Windows Tweaks
+does not apply service changes implicitly.
+
 ## Maintenance
 
 The Maintenance workspace inventories startup behavior and Windows-owned
 temporary data without removing anything during a read:
 
-- Installed Windows services and their localized descriptions, current state,
-  startup mode, delayed-auto state, and dependencies
 - Registry Run entries for the current and local-machine account
 - Startup-folder shortcuts
 - Scheduled tasks triggered at boot or logon
@@ -200,7 +205,7 @@ review-only evidence; registry keys are not deleted merely because a target file
 is missing. Browser caches, download folders, application data, and generic
 registry keys are deliberately excluded.
 
-The service inventory is informed by the service-review approach used by
+The separate service inventory is informed by the service-review approach used by
 [Black Viper Service Configurations](http://www.blackviper.com/) and
 [Madbomb122's BlackViperScript](https://github.com/madbomb122/BlackViperScript):
 show current versus proposed state, distinguish delayed automatic startup,
@@ -221,7 +226,7 @@ CLI examples:
 
 ```powershell
 wintweaks maintenance startup list
-wintweaks maintenance services list
+wintweaks services list
 wintweaks maintenance startup set disable "registry:HKCU:Example"
 wintweaks maintenance startup set enable "registry:HKCU:Example"
 wintweaks maintenance cleanup list

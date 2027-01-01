@@ -136,6 +136,123 @@ def test_tweak_compatibility_explains_user_preference(config, registry, tmp_path
     assert "use_windows_search" in tweak["compatibility"]["conflicts"]
 
 
+@pytest.mark.parametrize(
+    ("field", "required", "probe", "detected", "state"),
+    [
+        (
+            "requires_components",
+            "Hyper-V",
+            "get_windows_components",
+            [],
+            "component_absent",
+        ),
+        (
+            "requires_services",
+            "Spooler",
+            "get_installed_services",
+            [],
+            "service_absent",
+        ),
+        (
+            "requires_hardware",
+            "hyper_v",
+            "get_hardware_capabilities",
+            {},
+            "hardware_absent",
+        ),
+        (
+            "requires_edition",
+            "Enterprise",
+            "get_windows_edition",
+            "Windows 11 Pro",
+            "not_applicable",
+        ),
+        (
+            "requires_policy_keys",
+            "Microsoft",
+            "get_policy_keys",
+            [],
+            "policy_absent",
+        ),
+    ],
+)
+def test_tweak_compatibility_reports_missing_system_requirements(
+    config, registry, tmp_path, monkeypatch, field, required, probe, detected, state
+):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr(f"windows_tweaks.service.{probe}", lambda: detected)
+
+    result = service._tweak_compatibility(
+        {
+            "id": "test",
+            "subkey": "Software\\Example",
+            "values": [],
+            field: required if field == "requires_edition" else [required],
+        },
+        PREFERENCES,
+        26100,
+    )
+
+    assert result["state"] == state
+    assert required in result["reason"]
+
+
+def test_tweak_compatibility_accepts_case_insensitive_system_requirements(
+    config, registry, tmp_path, monkeypatch
+):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr("windows_tweaks.service.get_windows_components", lambda: ["Hyper-V"])
+    monkeypatch.setattr("windows_tweaks.service.get_installed_services", lambda: ["Spooler"])
+    monkeypatch.setattr(
+        "windows_tweaks.service.get_hardware_capabilities",
+        lambda: {"hyper_v": True},
+    )
+    monkeypatch.setattr(
+        "windows_tweaks.service.get_windows_edition",
+        lambda: "Microsoft Windows 11 Pro",
+    )
+    monkeypatch.setattr("windows_tweaks.service.get_policy_keys", lambda: ["Microsoft"])
+
+    result = service._tweak_compatibility(
+        {
+            "id": "test",
+            "subkey": "Software\\Example",
+            "values": [],
+            "requires_components": ["hyper-v"],
+            "requires_services": ["SPOOLER"],
+            "requires_hardware": ["HYPER_V"],
+            "requires_edition": "pro",
+            "requires_policy_keys": ["microsoft"],
+            "confidence": "verified",
+        },
+        PREFERENCES,
+        26100,
+    )
+
+    assert result["state"] == "supported"
+
+
+def test_tweak_compatibility_checks_requirements_before_review_warning(
+    config, registry, tmp_path, monkeypatch
+):
+    service = TweaksService(config, tmp_path / "state", registry=registry)
+    monkeypatch.setattr("windows_tweaks.service.get_windows_components", lambda: [])
+
+    result = service._tweak_compatibility(
+        {
+            "id": "test",
+            "subkey": "Software\\Example",
+            "values": [],
+            "requires_components": ["Hyper-V"],
+            "confidence": "review",
+        },
+        PREFERENCES,
+        26100,
+    )
+
+    assert result["state"] == "component_absent"
+
+
 def test_appx_decisions_are_persistent_exclusive_and_do_not_remove(config, registry, tmp_path, appx_patterns):
     backend = Packages()
     service = TweaksService(config, tmp_path / "state", registry=registry, appx=backend)

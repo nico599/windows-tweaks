@@ -770,7 +770,7 @@ def test_maintenance_cli_lists_startup_without_setup(monkeypatch):
     assert json.loads(result.output)["summary"]["broken_references"] == 1
 
 
-def test_maintenance_service_inventory_without_setup(monkeypatch):
+def test_service_inventory_without_setup(monkeypatch):
     class Service:
         def list_services(self):
             return {
@@ -785,7 +785,7 @@ def test_maintenance_service_inventory_without_setup(monkeypatch):
 
     monkeypatch.setattr(cli, "TweaksService", Service)
     result = CliRunner().invoke(
-        cli.main, ["maintenance", "services", "list", "--output", "json"]
+        cli.main, ["services", "list", "--output", "json"]
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["items"][0]["name"] == "WSearch"

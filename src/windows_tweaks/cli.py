@@ -461,7 +461,7 @@ def main(ctx: click.Context) -> None:
     if ctx.invoked_subcommand is None:
         _banner("text")
         click.echo(ctx.get_help())
-    elif ctx.invoked_subcommand not in ("setup", "update", "maintenance", "audit") and _call(
+    elif ctx.invoked_subcommand not in ("setup", "update", "services", "maintenance", "audit") and _call(
         lambda: TweaksService().preferences()
     ) is None:
         raise click.ClickException("First-run setup is required; run 'wintweaks setup'")
@@ -706,22 +706,22 @@ def maintenance() -> None:
     """Inventory and maintain startup items and safe Windows caches."""
 
 
-@maintenance.group("startup")
-def maintenance_startup() -> None:
-    """Inspect and control supported startup items."""
+@main.group()
+def services() -> None:
+    """Inspect installed Windows services without changing them."""
 
 
-@maintenance.group("services")
-def maintenance_services() -> None:
-    """Inspect installed Windows services without bulk changes."""
-
-
-@maintenance_services.command("list")
+@services.command("list")
 @_output_option
 def list_services(output_format: str) -> None:
     """List local service identity, state, startup mode, and dependencies."""
     _banner(output_format)
     _show(_call(lambda: TweaksService().list_services()), output_format)
+
+
+@maintenance.group("startup")
+def maintenance_startup() -> None:
+    """Inspect and control supported startup items."""
 
 
 @maintenance_startup.command("list")
