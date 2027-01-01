@@ -1,8 +1,13 @@
 # Windows Tweaks
 
-Experimental Windows registry and AppX management with a central service for
-the CLI and an early desktop GUI. The previous project, including its uncommitted
-changes, is preserved in [`v1/`](v1/); the new project does not import it.
+<p align="center">
+  <img src="src/windows_tweaks/web/brand-icon.png" alt="Windows Tweaks shield logo" width="180">
+</p>
+
+Experimental Windows registry, AppX, services, startup, cleanup, and
+performance management with a central service shared by the CLI and a modern
+desktop GUI. The previous project, including its uncommitted changes, is
+preserved in [`v1/`](v1/); the new project does not import it.
 
 ## Install
 
@@ -62,9 +67,9 @@ Alternatively, install from [python.org](https://www.python.org/downloads/window
 
 ### 3. Get and install Windows Tweaks
 
-This example checks out `dev`, the branch containing this experimental
-version. `main` currently contains the older project. The checkout must remain
-on disk for the editable installation and updater to work.
+This example checks out `dev`, the branch containing the latest experimental
+version. The checkout must remain on disk for the editable installation and
+updater to work.
 
 ```powershell
 Set-Location $HOME
@@ -142,8 +147,10 @@ runs after native backup creation and validated imports. Backup entries show
 creation time, native/imported/legacy origin, value count, completeness, and
 path.
 
-The Apps view does not check manifests, and listing apps for all users may
-require elevation. Failures are shown in the sidebar or operation result.
+The Apps view inspects package manifests, install footprint, current-account
+AppData footprint, capabilities, dependencies, entry points, and per-user
+install state. Listing apps for all users may require elevation. Failures are
+shown in the page status or operation result.
 Batch processing remains a placeholder.
 
 When you close the GUI during an operation, it remains open until the operation
@@ -181,8 +188,9 @@ setup, decisions, and other read-only operations do not require elevation.
 
 The Services workspace inventories installed Windows services separately from
 maintenance. It shows localized descriptions, current state, startup mode,
-delayed-auto state, and dependencies. This view is read-only; Windows Tweaks
-does not apply service changes implicitly.
+delayed-auto state, and dependencies. Search and state filters narrow the list;
+select a row to inspect its full details. Start, Stop, Enable, and Disable
+actions remain explicit and are protected by the user's feature preferences.
 
 ## Startup
 
@@ -195,7 +203,8 @@ during a read:
 
 Registry startup entries can be disabled and restored reversibly. Task Scheduler
 entries can be enabled or disabled through Task Scheduler itself. Startup-folder
-shortcuts are shown for identification but remain read-only in this release.
+shortcuts are atomically renamed in place while disabled, remain visible in the
+inventory, and are restored only after hash and size verification.
 
 ## Cleanup
 
@@ -208,15 +217,28 @@ reviewable card rather than a table row:
 - The Delivery Optimization download cache when Windows exposes its cleanup
   command
 
+The page also offers read-only AppData inspection for the largest Local,
+LocalLow, and Roaming application folders plus known regenerable caches for
+Edge, Chrome, DirectX, Discord, Visual Studio Code, and Windows Error Reporting.
+Generic application data is never treated as disposable.
+
 Every cleanup operation is reviewed first, excludes recent temporary files, and
 skips files that remain locked.
 
 Windows does not provide a trustworthy global definition of an orphaned or
-"dead" registry key. The Startup workspace therefore validates known references instead of
-claiming to clean arbitrary registry data. Broken startup commands are shown as
-review-only evidence; registry keys are not deleted merely because a target file
-is missing. Browser caches, download folders, application data, and generic
-registry keys are deliberately excluded.
+"dead" registry key. The Startup workspace therefore validates known references
+instead of claiming to clean arbitrary registry data. Broken startup commands
+are shown as review evidence; registry keys are not deleted merely because a
+target file is missing. Download folders, generic application data, and
+unrecognized registry keys remain inspect-only.
+
+## Performance
+
+The Performance navigation group contains Visual effects, Power & sleep,
+Services, Startup, and Cleanup. Visual effects use `SystemParametersInfoW` for
+reversible, user-scoped rendering controls. Power & sleep uses native
+`powercfg` data to expose the active plan and AC/DC display, sleep, and
+hibernate timeouts.
 
 The separate service inventory is informed by the service-review approach used by
 [Black Viper Service Configurations](http://www.blackviper.com/) and
@@ -248,11 +270,11 @@ wintweaks backups export "BACKUP_PATH" registry-backup.zip
 wintweaks backups import registry-backup.zip
 wintweaks audit list
 ```
-The GUI uses Tkinter, normally included with the python.org Windows installer;
-check it with `python -m tkinter`. If it is missing, modify or reinstall Python
-with the **tcl/tk and IDLE** component enabled. No Rust or C++ build tools are
-needed. This still requires Python: a standalone Windows installer has not
-been created. Windows execution has not yet been verified on a real machine.
+The primary GUI uses Microsoft Edge WebView2. End users do not need Node.js.
+The legacy Tkinter fallback can be launched with `wintweaks-gui-tk`; if Tkinter
+is missing from that optional fallback, modify or reinstall Python with the
+**tcl/tk and IDLE** component enabled. No Rust or C++ build tools are needed.
+This still requires Python: a standalone Windows installer has not been created.
 
 ## Release security checks
 

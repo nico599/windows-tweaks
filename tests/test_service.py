@@ -732,8 +732,17 @@ def test_appx_inspection_parses_package_and_manifest_metadata():
         {"Name": "Example.App", "PackageFullName": "Example.App_1", "PackageFamilyName": "Example_family",
          "Publisher": "Example", "PublisherId": "publisher", "Version": "1.0", "Architecture": "X64",
          "InstallLocation": "C:\\Apps\\Example", "Status": "Ok", "IsFramework": False,
+         "InstallSizeBytes": 1048576, "InstallFileCount": 25,
+         "InstalledAt": "2027-01-01T00:00:00Z", "DataSizeBytes": 524288,
+         "DataLocations": [{"name": "LocalState", "path": "C:\\Data",
+                            "size_bytes": 524288, "file_count": 4}],
+         "PackageUsers": [{"user": "S-1-5-21", "state": "Installed"}],
          "ManifestDisplayName": "Example", "ManifestDescription": "Description", "ManifestLogo": "logo.png",
-         "Applications": [{"id": "App"}], "Dependencies": [{"name": "Framework"}]},
+         "ManifestPublisherDisplayName": "Example Publisher",
+         "OSMinVersion": "10.0.19041.0", "OSMaxVersionTested": "10.0.26100.0",
+         "Applications": [{"id": "App"}], "Dependencies": [{"name": "Framework"}],
+         "Capabilities": ["internetClient", "runFullTrust"],
+         "Extensions": ["windows.startupTask"]},
         {"Name": "Example.Failed", "ManifestError": "Access denied"},
     ])
     with patch("windows_tweaks.windows.subprocess.run") as run:
@@ -745,6 +754,10 @@ def test_appx_inspection_parses_package_and_manifest_metadata():
     assert packages[0]["family"] == "Example_family" and packages[0]["is_framework"] is False
     assert packages[0]["applications"] == [{"id": "App"}]
     assert packages[0]["dependencies"] == [{"name": "Framework"}]
+    assert packages[0]["install_size_bytes"] == 1048576
+    assert packages[0]["data_locations"][0]["size_bytes"] == 524288
+    assert packages[0]["manifest_publisher_display_name"] == "Example Publisher"
+    assert packages[0]["capabilities"] == ["internetClient", "runFullTrust"]
     assert packages[1]["manifest_error"] == "Access denied"
 
 

@@ -1036,7 +1036,37 @@ class WindowsTweaksApp extends LitElement {
       <article class="card"><h3>${app.manifest_display_name || app.name}</h3>
         <p>${app.manifest_description || app.description || app.name}</p>
         <span class="chip">${app.classification}</span>
+        <p style="margin-top: 8px">
+          ${app.manifest_publisher_display_name || app.publisher || "Unknown publisher"}
+          · ${app.version || "Unknown version"}
+          · Package ${Math.round((app.install_size_bytes || 0) / 1048576)} MB
+          · Data ${Math.round((app.data_size_bytes || 0) / 1048576)} MB
+        </p>
         <div class="toolbar"><span class="spacer"></span>
+          <button class="action" @click=${() => this.openPalette(
+            app.manifest_display_name || app.name,
+            [
+              `Package: ${app.name}`,
+              `Full name: ${app.package_full_name || "Unknown"}`,
+              `Publisher: ${app.manifest_publisher_display_name || app.publisher || "Unknown"}`,
+              `Version: ${app.version || "Unknown"} (${app.architecture || "Unknown architecture"})`,
+              `Installed: ${app.installed_at || "Unknown"}`,
+              `Install footprint: ${Math.round((app.install_size_bytes || 0) / 1048576)} MB across ${app.install_file_count || 0} files`,
+              `Current-account data: ${Math.round((app.data_size_bytes || 0) / 1048576)} MB`,
+              `Applications: ${(app.applications || []).map((entry) => entry.id || entry.executable).filter(Boolean).join(", ") || "None reported"}`,
+              `Capabilities: ${(app.capabilities || []).join(", ") || "None reported"}`,
+              `Extensions: ${(app.extensions || []).join(", ") || "None reported"}`,
+              `Dependencies: ${(app.dependencies || []).map((entry) => entry.name).join(", ") || "None reported"}`,
+              `OS range: ${app.os_min_version || "Unknown"} - ${app.os_max_version_tested || "Unknown"}`,
+              `Install state: ${(app.package_users || []).map((entry) => `${entry.user}: ${entry.state}`).join(", ") || app.package_status || "Unknown"}`,
+              "Data paths:",
+              ...(app.data_locations || []).map((entry) =>
+                `  ${entry.name}: ${Math.round((entry.size_bytes || 0) / 1048576)} MB, ${entry.file_count || 0} files — ${entry.path}`
+              ),
+              "",
+              app.manifest_description || app.description || "No description reported.",
+            ].join("\n"),
+          )}>Details</button>
           <button class="action" @click=${() => this.perform("app_decision", { names: [app.name], decision: "deselect" })}>Keep</button>
           <button class="action" @click=${() => this.perform("app_decision", { names: [app.name], decision: "select" })}>Mark for removal</button>
           <button class="action" @click=${() => this.perform("app_decision", { names: [app.name], decision: "protect" })}>Always keep</button>

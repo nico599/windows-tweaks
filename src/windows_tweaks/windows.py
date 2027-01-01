@@ -294,17 +294,52 @@ class Appx:
             manifest = (
                 "try { $m=Get-AppxPackageManifest -Package $p.PackageFullName -ErrorAction Stop; "
                 "$record['ManifestDisplayName']=[string]$m.Package.Properties.DisplayName; "
+                "$record['ManifestPublisherDisplayName']=[string]$m.Package.Properties.PublisherDisplayName; "
                 "$record['ManifestDescription']=[string]$m.Package.Properties.Description; "
                 "$record['ManifestLogo']=[string]$m.Package.Properties.Logo; "
+                "$record['ManifestBackgroundColor']=[string]$m.Package.Properties.BackgroundColor; "
+                "$record['OSMinVersion']=[string]$m.Package.Prerequisites.OSMinVersion; "
+                "$record['OSMaxVersionTested']=[string]$m.Package.Prerequisites.OSMaxVersionTested; "
                 "$record['Applications']=@($m.Package.Applications.Application | "
                 "Where-Object { $null -ne $_ } | ForEach-Object { "
                 "[ordered]@{ id=[string]$_.Id; executable=[string]$_.Executable; "
                 "entry_point=[string]$_.EntryPoint; start_page=[string]$_.StartPage } }); "
+                "$record['Capabilities']=@($m.Package.SelectNodes("
+                "\"//*[local-name()='Capability' or local-name()='DeviceCapability' or local-name()='CustomCapability']\""
+                ") | Where-Object { $_.Name } | ForEach-Object { [string]$_.Name } | "
+                "Sort-Object -Unique); "
+                "$record['Extensions']=@($m.Package.SelectNodes(\"//*[local-name()='Extension']\") | "
+                "Where-Object { $_.Category } | ForEach-Object { [string]$_.Category } | "
+                "Sort-Object -Unique); "
                 "$record['Dependencies']=@($m.Package.Dependencies.PackageDependency | "
                 "Where-Object { $null -ne $_ } | ForEach-Object { "
                 "[ordered]@{ name=[string]$_.Name; publisher=[string]$_.Publisher; "
                 "min_version=[string]$_.MinVersion } }) "
                 "} catch { $record['ManifestError']=[string]$_.Exception.Message }; "
+            )
+        package_details = ""
+        if include_manifest:
+            package_details = (
+                "$files=@(); try { if ($p.InstallLocation -and "
+                "(Test-Path -LiteralPath $p.InstallLocation)) { "
+                "$files=@(Get-ChildItem -LiteralPath $p.InstallLocation -File -Recurse -Force "
+                "-ErrorAction SilentlyContinue) } } catch {}; "
+                "$record['InstallSizeBytes']=[int64](($files | Measure-Object -Property Length -Sum).Sum); "
+                "$record['InstallFileCount']=[int]$files.Count; "
+                "try { $record['InstalledAt']=([datetime](Get-Item -LiteralPath "
+                "$p.InstallLocation -ErrorAction Stop).CreationTimeUtc).ToString('o') } catch { "
+                "$record['InstalledAt']=$null }; "
+                "$record['PackageUsers']=@($p.PackageUserInformation | ForEach-Object { "
+                "[ordered]@{ user=[string]$_.UserSecurityId; state=[string]$_.InstallState } }); "
+                "$dataRoot=Join-Path $env:LOCALAPPDATA (Join-Path 'Packages' $p.PackageFamilyName); "
+                "$record['DataSizeBytes']=0; $record['DataLocations']=@(); "
+                "foreach ($state in @('LocalState','LocalCache','RoamingState','TempState')) { "
+                "$statePath=Join-Path $dataRoot $state; if (-not (Test-Path -LiteralPath $statePath)) { continue }; "
+                "$stateFiles=@(Get-ChildItem -LiteralPath $statePath -File -Recurse -Force "
+                "-ErrorAction SilentlyContinue); $stateSize=[int64](($stateFiles | "
+                "Measure-Object -Property Length -Sum).Sum); $record['DataSizeBytes'] += $stateSize; "
+                "$record['DataLocations'] += [ordered]@{ name=$state; path=$statePath; "
+                "size_bytes=$stateSize; file_count=[int]$stateFiles.Count } }; "
             )
         result = self._run(
             "$records=@(Get-AppxPackage -AllUsers -ErrorAction Stop | ForEach-Object { "
@@ -315,7 +350,8 @@ class Appx:
             "InstallLocation=[string]$p.InstallLocation; Status=[string]$p.Status; "
             "IsFramework=$p.IsFramework; IsResourcePackage=$p.IsResourcePackage; IsBundle=$p.IsBundle; "
             "IsDevelopmentMode=$p.IsDevelopmentMode; IsPartiallyStaged=$p.IsPartiallyStaged }; "
-            + manifest + "[pscustomobject]$record }); ConvertTo-Json -InputObject $records -Depth 8 -Compress"
+            + manifest + package_details
+            + "[pscustomobject]$record }); ConvertTo-Json -InputObject $records -Depth 8 -Compress"
         )
         if result.returncode:
             raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
@@ -346,6 +382,14 @@ class Appx:
                        **{key: str(item.get(field) or "") for key, field in fields.items()},
                        **{key: item.get(field) for key, field in flags.items()}}
             if include_manifest:
+                package.update({
+                    "install_size_bytes": int(item.get("InstallSizeBytes") or 0),
+                    "install_file_count": int(item.get("InstallFileCount") or 0),
+                    "installed_at": item.get("InstalledAt"),
+                    "package_users": item.get("PackageUsers") or [],
+                    "data_size_bytes": int(item.get("DataSizeBytes") or 0),
+                    "data_locations": item.get("DataLocations") or [],
+                })
                 if "ManifestError" in item:
                     package["manifest_error"] = str(item["ManifestError"] or "Manifest query failed")
                 else:
@@ -355,9 +399,25 @@ class Appx:
                         raise ValueError(f"PowerShell returned malformed manifest data for {item['Name']}")
                     package.update({
                         "manifest_display_name": str(item.get("ManifestDisplayName") or ""),
+                        "manifest_publisher_display_name": str(
+                            item.get("ManifestPublisherDisplayName") or ""
+                        ),
                         "manifest_description": str(item.get("ManifestDescription") or ""),
                         "manifest_logo": str(item.get("ManifestLogo") or ""),
+                        "manifest_background_color": str(
+                            item.get("ManifestBackgroundColor") or ""
+                        ),
+                        "os_min_version": str(item.get("OSMinVersion") or ""),
+                        "os_max_version_tested": str(item.get("OSMaxVersionTested") or ""),
                         "applications": applications, "dependencies": dependencies,
+                        "capabilities": [
+                            str(capability)
+                            for capability in (item.get("Capabilities") or [])
+                        ],
+                        "extensions": [
+                            str(extension)
+                            for extension in (item.get("Extensions") or [])
+                        ],
                     })
             packages.append(package)
         return packages
