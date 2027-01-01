@@ -98,6 +98,17 @@ def test_cleanup_inventory_and_execution_use_supported_categories(tmp_path):
     assert services["items"][0]["compatibility"]["conflicts"] == ["use_windows_search"]
 
 
+def test_service_changes_respect_preferences(tmp_path):
+    backend = FakeMaintenance()
+    service = TweaksService(
+        state_dir=tmp_path / "state",
+        services=backend,
+    )
+
+    with pytest.raises(ValueError, match="protected"):
+        service.set_service("WSearch", "disable")
+
+
 def test_registry_backup_export_import_and_audit(service, registry, tmp_path):
     backup = Path(service.apply()["registry"]["backup_path"])
     archive = tmp_path / "registry-backup.zip"

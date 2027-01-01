@@ -84,6 +84,7 @@ def test_web_api_performs_reviewed_actions(service):
     )["message"].casefold()
     api.perform("cleanup", {"ids": ["old-user-temp"]})
     api.perform("startup", {"id": "task:Example", "enabled": False})
+    api.perform("service", {"name": "WSearch", "action": "start"})
     api.perform(
         "registry_selection",
         {"ids": ["privacy_test"], "selected": True},
@@ -107,6 +108,7 @@ def test_web_api_performs_reviewed_actions(service):
     service.save_preferences.assert_called_once_with(service.profile.return_value)
     service.apply_maintenance.assert_called_once()
     service.set_startup.assert_called_once_with("task:Example", False)
+    service.set_service.assert_called_once_with("WSearch", "start")
     service.select_registry.assert_called_once_with(["privacy_test"], True)
     service.set_registry_value.assert_called_once_with(
         "privacy_test",
@@ -124,6 +126,13 @@ def test_web_api_rejects_unknown_pages_and_actions(service):
         api.load_page("Unknown")
     with pytest.raises(ValueError, match="Unknown action"):
         api.perform("unknown")
+
+
+def test_web_api_reports_update_notices(service, monkeypatch):
+    notice = {"revisions_differ": True, "branch": "dev"}
+    monkeypatch.setattr("windows_tweaks.web_gui.updater.update_notice", lambda: notice)
+
+    assert WebApi(service).update_notice() == notice
 
 
 def test_lit_assets_are_packaged():

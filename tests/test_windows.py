@@ -92,6 +92,29 @@ def test_service_inventory_normalizes_single_or_null_dependencies(monkeypatch, d
     assert item["delayed_auto"] is True
 
 
+def test_service_actions_use_validated_powershell_commands(monkeypatch):
+    scripts = []
+
+    def run(script):
+        scripts.append(script)
+        return SimpleNamespace(
+            returncode=0,
+            stdout='"ok"',
+            stderr="",
+        )
+
+    monkeypatch.setattr(windows, "_run_powershell", run)
+    backend = Services()
+
+    backend.set_service("WSearch", "stop")
+    backend.set_service("WSearch", "disable")
+    backend.set_service("WSearch", "enable")
+
+    assert "Stop-Service -Name 'WSearch'" in scripts[0]
+    assert "Set-Service -Name 'WSearch' -StartupType Disabled" in scripts[1]
+    assert "Set-Service -Name 'WSearch' -StartupType Manual" in scripts[2]
+
+
 def test_cleanup_inventory_accepts_windows_null_size_values(monkeypatch):
     data = [{
         "id": "delivery-optimization", "name": None, "description": None,

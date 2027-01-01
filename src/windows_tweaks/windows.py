@@ -367,6 +367,24 @@ Get-CimInstance Win32_Service -ErrorAction Stop | ForEach-Object {
             })
         return services
 
+    def set_service(self, name: str, action: str) -> None:
+        if action not in ("start", "stop", "disable", "enable"):
+            raise ValueError("Unsupported service action")
+        quoted = _powershell_quote(name)
+        if action == "start":
+            script = f"Start-Service -Name {quoted} -ErrorAction Stop"
+        elif action == "stop":
+            script = f"Stop-Service -Name {quoted} -Force -ErrorAction Stop"
+        elif action == "disable":
+            script = (
+                f"Set-Service -Name {quoted} -StartupType Disabled -ErrorAction Stop; "
+                f"Stop-Service -Name {quoted} -Force -ErrorAction SilentlyContinue"
+            )
+        else:
+            script = f"Set-Service -Name {quoted} -StartupType Manual -ErrorAction Stop"
+        result = _run_powershell(script + "; 'ok' | ConvertTo-Json")
+        _powershell_json(result, empty="service update")
+
 
 class Maintenance:
     def list_startup(self) -> list[dict]:

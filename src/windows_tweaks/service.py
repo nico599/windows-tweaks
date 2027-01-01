@@ -76,6 +76,12 @@ PREFERENCE_TWEAKS = {
     "use_copilot": {"privacy_copilot"},
 }
 
+WINDOWS_UPDATE_COMPATIBLE_TWEAKS = frozenset({
+    "perf_update_auto_reboot",
+    "privacy_update_telemetry",
+    "security_update_telemetry",
+})
+
 
 def preference_to_answer(key: str, preference: bool) -> bool:
     if key not in PREFERENCES or not isinstance(preference, bool):
@@ -133,7 +139,10 @@ def _protected_tweak(tweak: dict, preferences: dict[str, bool]) -> list[str]:
         "use_teams": "teams" in subkey or any("teams" in name for name in value_names),
         "use_windows_search": any(path in subkey for path in
                                   ("\\windows search", "\\search service", "\\services\\wsearch")),
-        "use_windows_update": "\\windowsupdate" in subkey,
+        "use_windows_update": (
+            "\\windowsupdate" in subkey
+            and tweak["id"] not in WINDOWS_UPDATE_COMPATIBLE_TWEAKS
+        ),
         "use_copilot": "copilot" in subkey or any("copilot" in name for name in value_names),
         "use_xbox": any(term in subkey or any(term in name for name in value_names)
                         for term in ("xbox", "gamedvr", "gamebar")),
@@ -1372,6 +1381,29 @@ class TweaksService:
                 ),
             },
         }
+
+    def set_service(self, name: str, action: str) -> dict:
+        inventory = {item["name"].casefold(): item for item in self.list_services()["items"]}
+        item = inventory.get(name.casefold()) if isinstance(name, str) else None
+        if item is None:
+            raise ValueError(f"Unknown Windows service: {name!r}")
+        if action not in ("start", "stop", "disable", "enable"):
+            raise ValueError("Unsupported service action")
+        if (
+            action in ("stop", "disable")
+            and item["compatibility"]["state"] == "not_applicable"
+        ):
+            raise ValueError(
+                f"{item['display_name']} is protected by your preferences."
+            )
+        self.services.set_service(item["name"], action)
+        result = {"name": item["name"], "action": action}
+        self._audit(
+            "windows_service_changed",
+            "complete",
+            changes=result,
+        )
+        return result
 
     def _tweak_compatibility(
         self,

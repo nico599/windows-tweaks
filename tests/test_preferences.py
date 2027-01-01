@@ -9,6 +9,7 @@ from windows_tweaks import cli
 from windows_tweaks.service import (
     PREFERENCES,
     TweaksService,
+    _protected_tweak,
     operation_has_failures,
     preference_from_answer,
     preference_to_answer,
@@ -596,6 +597,20 @@ def test_setup_explains_windows_update_choice_and_preserves_its_meaning(
     update = next(item for item in service.list_tweaks()["tweaks"] if item["id"] == "perf_update_autodownload")
     assert ("use_windows_update" in update["protected_by"]) is expected
     assert not registry.writes
+
+
+def test_update_reboot_prevention_does_not_conflict_with_update_preference():
+    service = TweaksService()
+    tweak = next(
+        item
+        for item in service._selected(None)[0]
+        if item["id"] == "perf_update_auto_reboot"
+    )
+
+    assert "use_windows_update" not in _protected_tweak(
+        tweak,
+        {**PREFERENCES, "use_windows_update": True},
+    )
 
 
 def test_first_run_apply_requires_setup_without_changes(config, registry, tmp_path, monkeypatch):

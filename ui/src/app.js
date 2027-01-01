@@ -40,6 +40,10 @@ function icon(name) {
     trash: svg`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
     sync: svg`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
     crash: svg`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
+    check: svg`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
+    warning: svg`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
+    error: svg`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>`,
+    skipped: svg`<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>`,
     backup: svg`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
     audit: svg`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
     about: svg`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
@@ -56,6 +60,7 @@ class WindowsTweaksApp extends LitElement {
     selected: { type: Object },
     palette: { type: Object },
     status: { type: String },
+    updateInfo: { type: Object },
   };
 
   static styles = css`
@@ -214,6 +219,41 @@ class WindowsTweaksApp extends LitElement {
       padding: 7px 10px; color: var(--text); background: var(--surface);
     }
     .service-controls input { min-width: 260px; }
+    .registry-table { table-layout: fixed; }
+    .registry-table th:nth-child(1), .registry-table td:nth-child(1) { width: 56px; text-align: center; }
+    .registry-table th:nth-child(2), .registry-table td:nth-child(2) { width: 21%; }
+    .registry-table th:nth-child(3), .registry-table td:nth-child(3) { width: 17%; }
+    .registry-table th:nth-child(4), .registry-table td:nth-child(4) { width: 17%; }
+    .registry-table th:nth-child(5), .registry-table td:nth-child(5) { width: 28%; }
+    .registry-table th:nth-child(6), .registry-table td:nth-child(6) { width: 72px; text-align: center; }
+    .registry-table td, .registry-table th {
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .registry-table select { display: block; max-width: 180px; margin-top: 6px; }
+    .state-mark {
+      width: 22px; height: 22px; display: inline-flex; align-items: center;
+      justify-content: center; color: var(--muted); border-radius: 50%;
+    }
+    .state-mark svg {
+      width: 19px; height: 19px; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .state-mark.good { color: #137333; background: #e9f7ef; }
+    .state-mark.attention { color: #9a6700; background: #fff4ce; }
+    .state-mark.failed { color: var(--danger); background: #fce8e6; }
+    .loader {
+      display: flex; align-items: center; gap: 10px; color: var(--muted);
+      min-height: 120px;
+    }
+    .loader::before {
+      content: ""; width: 20px; height: 20px; border-radius: 50%;
+      border: 2px solid #d7e0eb; border-top-color: var(--primary);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .update-button {
+      color: #6b4f00; background: #fef3d0; border-color: #efd99b;
+    }
     table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
     td { padding: 10px 12px; border-top: 1px solid #edf0f4; vertical-align: top; font-size: 13px; }
@@ -262,6 +302,9 @@ class WindowsTweaksApp extends LitElement {
     this.bulkOption = "";
     this.serviceQuery = "";
     this.serviceState = "";
+    this.registryQuery = "";
+    this.registryStatus = "";
+    this.updateInfo = null;
     this.palette = null;
     this.handleKey = (event) => {
       if (!this.palette) return;
@@ -275,6 +318,11 @@ class WindowsTweaksApp extends LitElement {
     window.addEventListener("keydown", this.handleKey);
     if (window.pywebview?.api) this.load(this.page);
     else window.addEventListener("pywebviewready", () => this.load(this.page), { once: true });
+    const check = () => {
+      if (window.pywebview?.api) this.checkForUpdates();
+      else window.addEventListener("pywebviewready", () => this.checkForUpdates(), { once: true });
+    };
+    check();
   }
 
   disconnectedCallback() {
@@ -291,15 +339,6 @@ class WindowsTweaksApp extends LitElement {
     this.bulkOption = "";
     try {
       this.data = await window.pywebview.api.load_page(page);
-      if (page === "Registry") {
-        this.selected = new Set(
-          (this.data.results || []).flatMap((item) =>
-            item.selected_for_apply
-              ? (item.values || []).map((value) => `${item.id}\u0000${value.name}`)
-              : [],
-          ),
-        );
-      }
       this.status = `Loaded ${page}.`;
     } catch (error) {
       this.error = String(error);
@@ -310,12 +349,16 @@ class WindowsTweaksApp extends LitElement {
   }
 
   async perform(action, payload = {}) {
+    const selected = new Set(this.selected);
+    const preserveSelection = action === "registry_selection"
+      || action === "set_registry_values";
     try {
       this.loading = true;
       this.error = "";
       const result = await window.pywebview.api.perform(action, payload);
       this.status = result.message || "Operation complete.";
       await this.load(this.page);
+      if (preserveSelection) this.selected = selected;
       return result;
     } catch (error) {
       this.error = String(error);
@@ -323,6 +366,15 @@ class WindowsTweaksApp extends LitElement {
       return null;
     } finally {
       this.loading = false;
+    }
+  }
+
+  async checkForUpdates() {
+    try {
+      const result = await window.pywebview.api.update_notice();
+      this.updateInfo = result?.revisions_differ ? result : null;
+    } catch (_error) {
+      this.updateInfo = null;
     }
   }
 
@@ -367,7 +419,7 @@ class WindowsTweaksApp extends LitElement {
     ];
     return html`<div class="overview-grid">${cards.map(([page, summary, text]) => html`
       <article class="card"><h3>${page}</h3><p class="muted">${summary}</p><p>${text}</p>
-        <button class="action" @click=${() => this.load(page)}>Open ${page}</button>
+        <button class="action" @click=${() => this.load(page)}>Open</button>
       </article>
     `)}</div>`;
   }
@@ -401,6 +453,15 @@ class WindowsTweaksApp extends LitElement {
         value,
       })),
     );
+    const query = this.registryQuery.trim().toLowerCase();
+    const visibleRows = rows.filter((row) => {
+      const text = `${row.item.description || ""} ${row.item.id} ${row.value.name || ""}`.toLowerCase();
+      return (!query || text.includes(query))
+        && (!this.registryStatus || row.value.status === this.registryStatus);
+    });
+    const selectableRows = visibleRows.filter(
+      (row) => !(row.item.protected_by || []).length,
+    );
     const selectedRows = rows.filter((row) => this.selected.has(row.key));
     const commonOptions = selectedRows.length
       ? (selectedRows[0].value.options || []).filter((option) =>
@@ -424,10 +485,15 @@ class WindowsTweaksApp extends LitElement {
       this.perform("registry_selection", { ids: [item.id], selected });
     };
     const setAllIncluded = (selected) => {
-      this.selected = selected ? new Set(rows.map((row) => row.key)) : new Set();
+      const next = new Set(this.selected);
+      for (const row of selectableRows) {
+        if (selected) next.add(row.key);
+        else next.delete(row.key);
+      }
+      this.selected = next;
       this.bulkOption = "";
       this.perform("registry_selection", {
-        ids: [...new Set(rows.map((row) => row.item.id))],
+        ids: [...new Set(selectableRows.map((row) => row.item.id))],
         selected,
       });
     };
@@ -440,9 +506,35 @@ class WindowsTweaksApp extends LitElement {
         }],
       });
     };
+    const stateIcon = (state) => {
+      if (state === "already_set") {
+        return html`<span class="state-mark good" title=${state} aria-label=${state}>${icon("check")}</span>`;
+      }
+      if (state === "failed") {
+        return html`<span class="state-mark failed" title=${state} aria-label=${state}>${icon("error")}</span>`;
+      }
+      if (state === "differs" || state === "pending") {
+        return html`<span class="state-mark attention" title=${state} aria-label=${state}>${icon("warning")}</span>`;
+      }
+      return html`<span class="state-mark" title=${state} aria-label=${state}>${icon("skipped")}</span>`;
+    };
     return html`
       <div class="toolbar">
         <button class="action" @click=${() => this.load("Registry")}>Refresh</button>
+        <input
+          type="search"
+          placeholder="Filter tweaks or values"
+          value=${this.registryQuery}
+          @input=${(event) => { this.registryQuery = event.target.value; this.requestUpdate(); }}
+          style="min-width: 220px; min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px; padding: 7px 10px;"
+        >
+        <select @change=${(event) => { this.registryStatus = event.target.value; this.requestUpdate(); }}>
+          <option value="">All states</option>
+          <option value="differs">Differs</option>
+          <option value="already_set">Already set</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+        </select>
         ${selectedRows.length ? html`
           <span class="muted">${selectedIds.length} tweak${selectedIds.length === 1 ? "" : "s"} selected</span>
           <select ?disabled=${!commonOptions.length}
@@ -474,21 +566,27 @@ class WindowsTweaksApp extends LitElement {
           { ids: selectedIds },
         )}>Review selected</button>
       </div>
-      <table><thead><tr>
+      <table class="registry-table"><thead><tr>
         <th><input type="checkbox"
-          .checked=${rows.length > 0 && this.selected.size === rows.length}
+          .checked=${selectableRows.length > 0 && selectableRows.every((row) => this.selected.has(row.key))}
           aria-label="Apply all registry tweaks"
           @change=${(event) => setAllIncluded(event.target.checked)}> Apply</th>
-        <th>Tweak</th><th>Value</th><th>Current</th><th>Configured</th><th>Option</th><th>Status</th>
+        <th>Tweak</th><th>Value</th><th>Current</th><th>Suggested</th><th>State</th>
       </tr></thead>
-        <tbody>${rows.map((row) => html`
+        <tbody>${visibleRows.map((row) => html`
           <tr class=${this.selected.has(row.key) ? "selected" : ""}>
             <td><input type="checkbox" .checked=${this.selected.has(row.key)}
+              ?disabled=${Boolean((row.item.protected_by || []).length)}
+              title=${(row.item.protected_by || []).length
+                ? `Protected by: ${row.item.protected_by.join(", ")}`
+                : ""}
               aria-label=${`Include ${row.item.id} in apply plan`}
               @change=${(event) => setIncluded(row.item, event.target.checked)}></td>
             <td>${row.item.description || row.item.id}</td><td>${row.value.name || "(Default)"}</td>
-            <td>${JSON.stringify(row.value.current)}</td><td>${JSON.stringify(row.value.desired)}</td>
-            <td>${row.value.options?.length ? html`
+            <td>${JSON.stringify(row.value.current)}</td>
+            <td>
+              ${JSON.stringify(row.value.desired)}
+              ${row.value.options?.length ? html`
               <select @change=${(event) => setRowValue(row, JSON.parse(event.target.value))}>
                 ${row.value.options.map((option) => html`
                   <option value=${JSON.stringify(option.value)}
@@ -497,8 +595,9 @@ class WindowsTweaksApp extends LitElement {
                   </option>
                 `)}
               </select>
-            ` : html`<span class="muted">—</span>`}</td>
-            <td>${row.value.status}</td></tr>
+              ` : ""}
+            </td>
+            <td>${stateIcon(row.value.status)}</td></tr>
         `)}</tbody>
       </table>`;
   }
@@ -539,38 +638,69 @@ class WindowsTweaksApp extends LitElement {
         <button class="action" @click=${() => this.load("Services")}>Refresh</button>
       </div>
       <table><thead><tr><th>Service</th><th>Description</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
-      <tbody>${visible.map((item) => html`
+      <tbody>${visible.map((item) => {
+        const running = item.state?.toLowerCase() === "running";
+        const disabled = item.start_mode?.toLowerCase() === "disabled";
+        const protectedByPreference = item.compatibility?.state === "not_applicable";
+        const action = (name, details) => this.openPalette(
+          `${details} ${item.display_name || item.name}`,
+          `Service: ${item.name}\nCurrent state: ${item.state}\nStartup: ${item.start_mode}`,
+          "service",
+          { name: item.name, action: name },
+        );
+        return html`
         <tr><td>${item.display_name || item.name}</td><td>${item.description || "No description reported."}</td>
           <td>${item.start_mode}</td><td>${item.state}${item.delayed_auto ? " · delayed auto" : ""}</td>
           <td>${(item.dependencies || []).join(", ") || "None"}</td>
-          <td><button class="action" @click=${() => this.openPalette(
-            item.display_name || item.name,
-            [
-              `Name: ${item.name}`,
-              `Type: ${item.service_type || "Unknown"}`,
-              `State: ${item.state}`,
-              `Startup: ${item.start_mode}${item.delayed_auto ? " · delayed auto" : ""}`,
-              `Dependencies: ${(item.dependencies || []).join(", ") || "None"}`,
-              `Compatibility: ${item.compatibility?.reason || "No compatibility notes."}`,
-              "",
-              item.description || "No description reported.",
-            ].join("\n"),
-          )}>Details</button></td></tr>
-      `)}</tbody></table>`;
+          <td>
+            <button class="action" ?disabled=${protectedByPreference && running}
+              @click=${() => action(running ? "stop" : "start", running ? "Stop" : "Start")}>
+              ${running ? "Stop" : "Start"}
+            </button>
+            <button class="action" ?disabled=${protectedByPreference && !disabled}
+              @click=${() => action(disabled ? "enable" : "disable", disabled ? "Enable startup for" : "Disable")}>
+              ${disabled ? "Enable" : "Disable"}
+            </button>
+            <button class="action" @click=${() => this.openPalette(
+              item.display_name || item.name,
+              [
+                `Name: ${item.name}`,
+                `Type: ${item.service_type || "Unknown"}`,
+                `State: ${item.state}`,
+                `Startup: ${item.start_mode}${item.delayed_auto ? " · delayed auto" : ""}`,
+                `Dependencies: ${(item.dependencies || []).join(", ") || "None"}`,
+                `Compatibility: ${item.compatibility?.reason || "No compatibility notes."}`,
+                "",
+                item.description || "No description reported.",
+              ].join("\n"),
+            )}>Details</button>
+          </td></tr>`;
+      })}</tbody></table>`;
   }
 
   renderStartup() {
-    return html`<table><thead><tr><th>Item</th><th>Context</th><th>State</th><th>Source</th><th></th></tr></thead>
-      <tbody>${(this.data?.items || []).map((item) => html`
-        <tr><td>${item.name}</td><td>${item.target_exists === false ? "Broken reference" : "Available"}</td>
-          <td>${item.enabled ? "Enabled" : "Disabled"}</td><td>${item.source}</td>
-          <td>${item.can_toggle ? html`<button class="action" @click=${() => this.openPalette(
-            `${item.enabled ? "Disable" : "Enable"} ${item.name}`,
-            `${item.command || ""}\nSource: ${item.source}`,
-            "startup",
-            { id: item.id, enabled: !item.enabled },
-          )}>${item.enabled ? "Disable" : "Enable"}</button>` : html`<span class="chip">Read only</span>`}</td></tr>
-      `)}</tbody></table>`;
+    const items = this.data?.items || [];
+    const groups = [
+      ["Startup items", items.filter((item) => item.provider !== "task")],
+      ["Task Scheduler", items.filter((item) => item.provider === "task")],
+    ];
+    return html`${groups.map(([title, group]) => html`
+      <section style="margin-bottom: 24px">
+        <h2>${title}</h2>
+        <table><thead><tr><th>Item</th><th>Context</th><th>State</th><th>Source</th><th></th></tr></thead>
+          <tbody>${group.map((item) => html`
+            <tr><td>${item.name}</td><td>${item.target_exists === false ? "Broken reference" : "Available"}</td>
+              <td>${item.enabled ? "Enabled" : "Disabled"}</td><td>${item.source}</td>
+              <td>${item.can_toggle ? html`<button class="action" @click=${() => this.openPalette(
+                `${item.enabled ? "Disable" : "Enable"} ${item.name}`,
+                `${item.command || ""}\nSource: ${item.source}`,
+                "startup",
+                { id: item.id, enabled: !item.enabled },
+              )}>${item.enabled ? "Disable" : "Enable"}</button>` : html`<span class="chip">Read only</span>`}</td></tr>
+          `)}</tbody>
+        </table>
+      </section>
+    `)}`;
   }
 
   renderCleanup() {
@@ -654,9 +784,29 @@ class WindowsTweaksApp extends LitElement {
           ${this.renderNavigation()}
         </aside>
         <main>
-          <header><div><h1>${this.page}</h1><div class="description">${pageDescriptions[this.page]}</div></div></header>
+          <header>
+            <div><h1>${this.page}</h1><div class="description">${pageDescriptions[this.page]}</div></div>
+            ${this.updateInfo ? html`
+              <button class="action update-button" @click=${() => this.openPalette(
+                "Update available",
+                [
+                  `An update is available on ${this.updateInfo.branch || "the current branch"}.`,
+                  "",
+                  `Current: ${(this.updateInfo.current_commit || "").slice(0, 12)}`,
+                  `Available: ${(this.updateInfo.remote_commit || "").slice(0, 12)}`,
+                  "",
+                  `Review it with: wintweaks update --branch ${this.updateInfo.branch || "dev"} --dry-run`,
+                  "Nothing is downloaded or installed automatically.",
+                ].join("\n"),
+              )}>Update available</button>
+            ` : ""}
+          </header>
           <div class="status ${this.error ? "error" : ""}">${this.error || this.status || "Ready."}</div>
-          <section class="section">${this.loading ? html`<span class="muted">Loading...</span>` : this.renderPage()}</section>
+          <section class="section">${this.loading ? html`
+            <div class="loader" role="status" aria-live="polite">
+              Loading ${this.page}...
+            </div>
+          ` : this.renderPage()}</section>
         </main>
       </div>
       ${this.palette ? html`<div class="palette-layer">

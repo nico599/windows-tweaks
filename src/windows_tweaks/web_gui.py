@@ -6,6 +6,7 @@ import os
 from importlib.resources import as_file, files
 from typing import Any
 
+from . import update as updater
 from .service import PREFERENCES, TweaksService
 from .windows import relaunch_gui_as_admin, require_admin
 
@@ -69,6 +70,9 @@ class WebApi:
             }
         raise ValueError(f"Unknown page: {page}")
 
+    def update_notice(self) -> dict | None:
+        return updater.update_notice()
+
     def perform(self, action: str, payload: dict[str, Any] | None = None) -> dict:
         data = payload or {}
         if action == "save_setup":
@@ -101,6 +105,13 @@ class WebApi:
             return {
                 "message": f"{'Enabled' if enabled else 'Disabled'} startup item {item_id}."
             }
+        if action == "service":
+            name = data.get("name")
+            service_action = data.get("action")
+            if not isinstance(name, str) or not isinstance(service_action, str):
+                raise ValueError("Invalid service action")
+            self.service.set_service(name, service_action)
+            return {"message": f"Completed {service_action} for service {name}."}
         if action == "registry_selection":
             ids = data.get("ids")
             selected = data.get("selected")
