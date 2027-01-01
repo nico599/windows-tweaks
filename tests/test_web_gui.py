@@ -55,6 +55,10 @@ def service():
         "items": [],
         "summary": {"categories": 0, "known_size_bytes": 0, "known_item_count": 0},
     }
+    backend.analyze_app_data.return_value = {
+        "items": [],
+        "summary": {"items": 0, "total_bytes": 0, "known_cache_bytes": 0},
+    }
     backend.list_audit.return_value = {"entries": []}
     backend.profile.return_value = {
         "preferences": {"use_windows_search": True},
@@ -85,6 +89,7 @@ def test_web_api_loads_core_workspaces(service):
     assert api.load_page("Registry backups")["backups"][0]["complete"]
     assert api.load_page("Audit log")["entries"] == []
     assert api.load_page("About")["frontend"] == "Lit"
+    assert api.analyze_app_data()["summary"]["total_bytes"] == 0
 
 
 def test_web_api_setup_preview_recalculates_defaults(service):

@@ -128,6 +128,8 @@ class WindowsTweaksApp extends LitElement {
     settingsOpen: { type: Boolean },
     themeMode: { type: String },
     accent: { type: String },
+    appData: { type: Object },
+    appDataLoading: { type: Boolean },
   };
 
   static styles = css`
@@ -217,7 +219,13 @@ class WindowsTweaksApp extends LitElement {
     }
     .preview {
       align-self: center; margin: 0 10px 18px; padding: 5px 9px;
-      color: var(--accent-text); background: var(--primary-soft); border-radius: 6px;
+      color: var(--accent-text);
+      background: linear-gradient(
+        120deg,
+        var(--primary-soft),
+        color-mix(in srgb, var(--primary-soft) 55%, var(--surface))
+      );
+      border-radius: 6px;
       font-size: 11px; font-weight: 700; letter-spacing: .05em;
     }
     .github-footer {
@@ -226,13 +234,13 @@ class WindowsTweaksApp extends LitElement {
     }
     .github-footer button {
       width: 34px; height: 34px; display: grid; place-items: center;
-      border: 1px solid #d6dde7; border-radius: 9px; color: #596579;
-      background: var(--surface); cursor: pointer;
-      transition: color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+      border: 0; border-radius: 9px; color: #596579;
+      background: transparent; cursor: pointer;
+      transition: color .16s ease, background .16s ease, transform .16s ease;
     }
     .github-footer button:hover {
-      color: var(--accent-text); background: var(--primary-soft); transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(24, 34, 48, .12);
+      color: var(--accent-text); background: var(--primary-soft);
+      transform: translateY(-1px);
     }
     .github-footer svg {
       width: 17px; height: 17px; fill: none; stroke: currentColor;
@@ -250,7 +258,14 @@ class WindowsTweaksApp extends LitElement {
       box-shadow: 0 2px 7px rgba(27, 39, 57, .08);
       transform: translateY(-1px);
     }
-    nav button.active { color: var(--accent-text); background: var(--primary-soft); }
+    nav button.active {
+      color: var(--accent-text);
+      background: linear-gradient(
+        110deg,
+        var(--primary-soft),
+        color-mix(in srgb, var(--primary-soft) 72%, var(--surface))
+      );
+    }
     nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     main {
       min-width: 0; min-height: 0; height: 100vh; overflow: hidden;
@@ -315,7 +330,13 @@ class WindowsTweaksApp extends LitElement {
         border-color .16s ease, color .16s ease;
     }
     button.action.primary {
-      color: #fff; background: var(--primary); border-color: var(--primary);
+      color: #fff;
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--primary) 92%, white),
+        var(--primary-hover)
+      );
+      border-color: var(--primary);
       box-shadow: 0 2px 5px rgba(11, 87, 208, .2);
     }
     button.action:hover:not(:disabled) {
@@ -362,6 +383,11 @@ class WindowsTweaksApp extends LitElement {
     }
     .card:hover {
       border-top-color: color-mix(in srgb, var(--primary) 48%, transparent);
+      background: linear-gradient(
+        180deg,
+        var(--surface),
+        color-mix(in srgb, var(--surface) 96%, var(--primary-soft))
+      );
       box-shadow: 0 7px 20px rgba(24, 34, 48, .08); transform: translateY(-1px);
     }
     .card h3 { margin: 0 0 7px; font-size: 15px; }
@@ -373,7 +399,11 @@ class WindowsTweaksApp extends LitElement {
     .overview-card .overview-icon {
       width: 30px; height: 30px; display: grid; place-items: center;
       margin-bottom: 11px; color: var(--accent-text); border-radius: 8px;
-      background: var(--primary-soft);
+      background: linear-gradient(
+        145deg,
+        var(--primary-soft),
+        color-mix(in srgb, var(--primary-soft) 65%, var(--surface))
+      );
     }
     .overview-card .overview-icon svg {
       width: 18px; height: 18px; fill: none; stroke: currentColor;
@@ -419,6 +449,13 @@ class WindowsTweaksApp extends LitElement {
       padding: 7px 10px; color: var(--text); background: var(--surface);
     }
     .service-controls input { min-width: 260px; }
+    .list-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .list-controls input, .list-controls select {
+      min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px;
+      padding: 7px 10px; color: var(--text); background: var(--surface);
+    }
+    .list-controls input { min-width: 260px; }
+    .list-controls .count { color: var(--muted); font-size: 12px; }
     .services-table th:first-child, .services-table td:first-child {
       width: 42px; text-align: center;
     }
@@ -497,7 +534,9 @@ class WindowsTweaksApp extends LitElement {
       gap: 5px; margin-bottom: 22px;
     }
     .wizard-progress span { height: 4px; border-radius: 999px; background: #dfe5ed; }
-    .wizard-progress span.complete { background: var(--primary); }
+    .wizard-progress span.complete {
+      background: linear-gradient(90deg, var(--primary-hover), var(--primary));
+    }
     .wizard-step { color: var(--accent-text); font-size: 12px; font-weight: 650; }
     .wizard h2 { margin: 8px 0; font-size: 23px; letter-spacing: -.02em; }
     .wizard > p { color: var(--muted); line-height: 1.6; max-width: 620px; }
@@ -529,7 +568,9 @@ class WindowsTweaksApp extends LitElement {
     .palette {
       width: min(760px, calc(100vw - 80px)); max-height: calc(100vh - 130px);
       display: flex; flex-direction: column; padding: 20px; background: var(--surface);
-      border-radius: 14px; box-shadow: 0 22px 65px rgba(24, 34, 48, .25), 0 3px 12px rgba(24, 34, 48, .12);
+      border-radius: 14px;
+      border-top: 3px solid color-mix(in srgb, var(--primary) 48%, transparent);
+      box-shadow: 0 22px 65px rgba(24, 34, 48, .25), 0 3px 12px rgba(24, 34, 48, .12);
     }
     .palette header { align-items: center; }
     .palette h2 { margin: 0; font-size: 17px; }
@@ -562,6 +603,10 @@ class WindowsTweaksApp extends LitElement {
     this.selectedServiceName = "";
     this.registryQuery = "";
     this.registryStatus = "";
+    this.appQuery = "";
+    this.appCategory = "";
+    this.appData = null;
+    this.appDataLoading = false;
     this.updateInfo = null;
     this.palette = null;
     this.setupStep = 0;
@@ -637,6 +682,11 @@ class WindowsTweaksApp extends LitElement {
     this.status = `Loading ${page}...`;
     this.selected = new Set();
     this.bulkOption = "";
+    if (page === "Apps") {
+      this.appQuery = "";
+      this.appCategory = "";
+    }
+    if (page === "Cleanup") this.appData = null;
     if (page === "Setup") {
       this.setupStep = 0;
       this.setupReview = null;
@@ -897,7 +947,7 @@ class WindowsTweaksApp extends LitElement {
       return html`<span class="state-mark" title=${state} aria-label=${state}>${icon("skipped")}</span>`;
     };
     return html`
-      <div class="toolbar">
+      <div class="toolbar list-controls">
         <button class="action" @click=${() => this.load("Registry")}>Refresh</button>
         <input
           type="search"
@@ -962,7 +1012,27 @@ class WindowsTweaksApp extends LitElement {
   }
 
   renderApps() {
-    return html`<div class="app-grid">${(this.data?.packages || []).map((app) => html`
+    const apps = this.data?.packages || [];
+    const query = this.appQuery.trim().toLowerCase();
+    const visible = apps.filter((app) => {
+      const text = `${app.manifest_display_name || ""} ${app.name || ""} ${app.manifest_description || ""} ${app.description || ""}`.toLowerCase();
+      return (!query || text.includes(query))
+        && (!this.appCategory || app.classification === this.appCategory);
+    });
+    return html`
+      <div class="list-controls">
+        <input type="search" placeholder="Search apps" value=${this.appQuery}
+          @input=${(event) => { this.appQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.appCategory = event.target.value; this.requestUpdate(); }}>
+          <option value="">All categories</option>
+          <option value="recommended">Recommended</option>
+          <option value="candidate">Candidate</option>
+          <option value="protected">Protected</option>
+          <option value="other">Other</option>
+        </select>
+        <span class="count">${visible.length} of ${apps.length} apps</span>
+      </div>
+      <div class="app-grid">${visible.map((app) => html`
       <article class="card"><h3>${app.manifest_display_name || app.name}</h3>
         <p>${app.manifest_description || app.description || app.name}</p>
         <span class="chip">${app.classification}</span>
@@ -985,7 +1055,7 @@ class WindowsTweaksApp extends LitElement {
     });
     const selected = visible.find((item) => item.name === this.selectedServiceName);
     return html`
-      <div class="service-controls">
+      <div class="service-controls list-controls">
         <input type="search" placeholder="Search services" value=${this.serviceQuery}
           @input=${(event) => { this.serviceQuery = event.target.value; this.requestUpdate(); }}>
         <select @change=${(event) => { this.serviceState = event.target.value; this.requestUpdate(); }}>
@@ -1150,9 +1220,23 @@ class WindowsTweaksApp extends LitElement {
       "cleanup",
       { ids: chosen.map((item) => item.id) },
     );
+    const analyze = async () => {
+      this.appDataLoading = true;
+      this.error = "";
+      try {
+        this.appData = await window.pywebview.api.analyze_app_data();
+      } catch (error) {
+        this.error = String(error);
+      } finally {
+        this.appDataLoading = false;
+      }
+    };
     return html`
       <div class="toolbar"><button class="action" @click=${() => this.load("Cleanup")}>Refresh</button>
         <button class="action primary" ?disabled=${!compatible.length} @click=${() => run(compatible)}>Run all</button>
+        <button class="action" ?disabled=${this.appDataLoading} @click=${analyze}>
+          ${this.appDataLoading ? "Analyzing..." : "Analyze app data"}
+        </button>
         <span>${compatible.length} compatible categories</span>
       </div>
       <div class="cleanup-grid">${items.map((item) => html`
@@ -1176,7 +1260,25 @@ class WindowsTweaksApp extends LitElement {
             ${item.size_bytes == null ? "" : ` · ${Math.round(item.size_bytes / 1048576)} MB`}</div>
           <button class="action primary" ?disabled=${!item.supported} @click=${() => run([item])}>Run</button>
         </article>
-      `)}</div>`;
+      `)}</div>
+      ${this.appData ? html`
+        <section style="margin-top: 22px">
+          <h2>App data inspection</h2>
+          <p class="lede">
+            ${Math.round(this.appData.summary.total_bytes / 1048576)} MB across the largest app folders;
+            ${Math.round(this.appData.summary.known_cache_bytes / 1048576)} MB is in identified caches.
+            This report does not delete anything.
+          </p>
+          <table><thead><tr><th>Owner / cache</th><th>Location</th><th>Type</th><th>Size</th><th>Files</th></tr></thead>
+            <tbody>${this.appData.items.map((item) => html`
+              <tr><td>${item.name}</td><td class="muted">${item.path}</td>
+                <td><span class="chip">${item.kind === "known-cache" ? "Regenerable cache" : "Application data"}</span></td>
+                <td>${Math.round(item.size_bytes / 1048576)} MB</td><td>${item.file_count}</td>
+              </tr>
+            `)}</tbody>
+          </table>
+        </section>
+      ` : ""}`;
   }
 
   renderBackups() {

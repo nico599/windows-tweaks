@@ -1788,6 +1788,19 @@ class TweaksService:
             },
         }
 
+    def analyze_app_data(self, limit: int = 30) -> dict:
+        items = self.maintenance.analyze_app_data(limit)
+        return {
+            "items": items,
+            "summary": {
+                "items": len(items),
+                "total_bytes": sum(item["size_bytes"] for item in items),
+                "known_cache_bytes": sum(
+                    item["size_bytes"] for item in items if item["kind"] == "known-cache"
+                ),
+            },
+        }
+
     def clean(self, category_ids: list[str], days: int = 7) -> dict:
         if not isinstance(category_ids, list) or not category_ids:
             raise ValueError("Select one or more cleanup categories")

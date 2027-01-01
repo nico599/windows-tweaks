@@ -74,6 +74,30 @@ def test_maintenance_cleanup_inventory_is_parsed(monkeypatch):
     assert "AddDays(-14)" in scripts[0]
 
 
+def test_app_data_inventory_parses_known_caches(monkeypatch):
+    data = [{
+        "name": "VS Code cache",
+        "path": r"C:\Users\Example\AppData\Roaming\Code\Cache",
+        "root": "Roaming",
+        "size_bytes": 4096,
+        "file_count": 12,
+        "kind": "known-cache",
+        "safe_to_delete": True,
+        "note": "Editor cache",
+    }]
+    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps(data),
+        stderr="",
+    ))
+
+    items = windows.Maintenance().analyze_app_data(10)
+
+    assert items[0]["safe_to_delete"] is True
+    assert items[0]["kind"] == "known-cache"
+    assert items[0]["size_bytes"] == 4096
+
+
 def test_service_inventory_excludes_paths_but_keeps_identity(monkeypatch):
     data = [{
         "name": "WSearch", "display_name": "Windows Search",

@@ -97,6 +97,9 @@ class WebApi:
     def check_update(self) -> dict | None:
         return updater.update_notice(force=True)
 
+    def analyze_app_data(self) -> dict:
+        return self.service.analyze_app_data()
+
     def open_repository(self, stargazers: bool = False) -> bool:
         path = "/stargazers" if stargazers else ""
         return webbrowser.open(f"https://github.com/nico599/windows-tweaks{path}")

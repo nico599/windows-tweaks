@@ -681,6 +681,89 @@ class PowerSettings:
 
 
 class Maintenance:
+    def analyze_app_data(self, limit: int = 30) -> list[dict]:
+        if limit < 1 or limit > 200:
+            raise ValueError("AppData result limit must be between 1 and 200")
+        script = r"""
+$ErrorActionPreference='Continue'
+$items=[System.Collections.Generic.List[object]]::new()
+$roots=@(
+  @{name='Local'; path=$env:LOCALAPPDATA},
+  @{name='LocalLow'; path=Join-Path $env:USERPROFILE 'AppData\LocalLow'},
+  @{name='Roaming'; path=$env:APPDATA}
+) | Where-Object { $_.path -and (Test-Path -LiteralPath $_.path) }
+foreach ($root in $roots) {
+  Get-ChildItem -LiteralPath $root.path -Directory -Force -ErrorAction SilentlyContinue |
+    ForEach-Object {
+      $folder=$_
+      $files=@(Get-ChildItem -LiteralPath $folder.FullName -File -Recurse -Force -ErrorAction SilentlyContinue)
+      $size=[int64](($files | Measure-Object -Property Length -Sum).Sum)
+      $items.Add([pscustomobject][ordered]@{
+        name=$folder.Name
+        path=$folder.FullName
+        root=$root.name
+        size_bytes=$size
+        file_count=[int]$files.Count
+        kind='application-data'
+        safe_to_delete=$false
+        note='Application-owned data; inspect before any cleanup.'
+      })
+    }
+}
+$cachePaths=@(
+  @{name='Microsoft Edge cache'; path=Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data\Default\Cache'; note='Browser cache; regenerated after reopening Edge.'},
+  @{name='Google Chrome cache'; path=Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default\Cache'; note='Browser cache; regenerated after reopening Chrome.'},
+  @{name='Microsoft Edge GPU cache'; path=Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data\Default\GPUCache'; note='Browser GPU cache; close Edge before cleanup.'},
+  @{name='DirectX shader cache'; path=Join-Path $env:LOCALAPPDATA 'D3DSCache'; note='GPU shader cache; Windows and games can regenerate it.'},
+  @{name='Discord cache'; path=Join-Path $env:APPDATA 'discord\Cache'; note='Discord cache; close Discord before cleanup.'},
+  @{name='VS Code cache'; path=Join-Path $env:APPDATA 'Code\Cache'; note='Editor cache; close Visual Studio Code before cleanup.'},
+  @{name='VS Code GPU cache'; path=Join-Path $env:APPDATA 'Code\GPUCache'; note='Editor GPU cache; close Visual Studio Code before cleanup.'},
+  @{name='Windows Error Reports'; path=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER'; note='Problem reports and diagnostic archives.'}
+)
+foreach ($cache in $cachePaths) {
+  if (-not (Test-Path -LiteralPath $cache.path)) { continue }
+  $files=@(Get-ChildItem -LiteralPath $cache.path -File -Recurse -Force -ErrorAction SilentlyContinue)
+  $items.Add([pscustomobject][ordered]@{
+    name=$cache.name
+    path=$cache.path
+    root='Local'
+    size_bytes=[int64](($files | Measure-Object -Property Length -Sum).Sum)
+    file_count=[int]$files.Count
+    kind='known-cache'
+    safe_to_delete=$true
+    note=$cache.note
+  })
+}
+$items | Sort-Object size_bytes -Descending | Select-Object -First __LIMIT__ |
+  ConvertTo-Json -Depth 4 -Compress
+"""
+        result = _run_powershell(script.replace("__LIMIT__", str(limit)))
+        data = _powershell_json(result, empty="AppData inventory")
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            raise ValueError("PowerShell returned malformed AppData inventory")
+        items = []
+        for index, item in enumerate(data):
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("name"), str)
+                or not isinstance(item.get("path"), str)
+                or not isinstance(item.get("size_bytes"), (int, float))
+            ):
+                raise ValueError(
+                    f"PowerShell returned malformed AppData item {index + 1}"
+                )
+            items.append({
+                **item,
+                "size_bytes": int(item["size_bytes"]),
+                "file_count": int(item.get("file_count") or 0),
+                "kind": str(item.get("kind") or "application-data"),
+                "safe_to_delete": bool(item.get("safe_to_delete", False)),
+                "note": str(item.get("note") or ""),
+            })
+        return items
+
     def list_startup(self) -> list[dict]:
         result = _run_powershell(
             r"""

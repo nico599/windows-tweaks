@@ -241,6 +241,44 @@ def test_service_changes_respect_preferences(tmp_path):
         service.set_service("WSearch", "disable")
 
 
+def test_app_data_analysis_summarizes_without_deleting(tmp_path):
+    backend = FakeMaintenance()
+    backend.analyze_app_data = lambda limit=30: [
+        {
+            "name": "Cache",
+            "path": "C:\\Cache",
+            "root": "Local",
+            "size_bytes": 100,
+            "file_count": 2,
+            "kind": "known-cache",
+            "safe_to_delete": True,
+            "note": "Regenerable",
+        },
+        {
+            "name": "Vendor",
+            "path": "C:\\Vendor",
+            "root": "Roaming",
+            "size_bytes": 900,
+            "file_count": 20,
+            "kind": "application-data",
+            "safe_to_delete": False,
+            "note": "Application-owned",
+        },
+    ]
+    service = TweaksService(
+        state_dir=tmp_path / "state",
+        maintenance=backend,
+    )
+
+    report = service.analyze_app_data()
+
+    assert report["summary"] == {
+        "items": 2,
+        "total_bytes": 1000,
+        "known_cache_bytes": 100,
+    }
+
+
 def test_visual_effect_changes_are_audited(tmp_path):
     backend = Mock()
     backend.list.return_value = [{
