@@ -229,6 +229,7 @@ class WindowsTweaksApp extends LitElement {
     serviceLiveLoading: { type: String },
     activityLog: { type: Array },
     activityLimit: { type: Number },
+    activityOpen: { type: Boolean },
     servicePage: { type: Number },
     servicePageSize: { type: Number },
   };
@@ -414,9 +415,43 @@ class WindowsTweaksApp extends LitElement {
       margin: 22px 0 0; padding: 12px 15px; border-radius: 8px;
       background: var(--surface-soft); min-height: 44px; display: flex; align-items: center;
       border-left: 3px solid color-mix(in srgb, var(--primary) 60%, transparent);
+      min-height: 42px;
     }
     .status-message { flex: 1; min-width: 0; }
     .status button { flex: 0 0 auto; margin-left: 12px; }
+    .terminal {
+      margin-top: 10px; border-radius: 10px; overflow: hidden;
+      color: #dce5f1; background: #101722; border: 1px solid #29374a;
+      box-shadow: 0 7px 20px rgba(0, 0, 0, .12);
+    }
+    .terminal.collapsed { height: 38px; }
+    .terminal-header {
+      height: 38px; display: flex; align-items: center; gap: 8px;
+      padding: 0 12px; border-bottom: 1px solid #29374a;
+      font-size: 11px; font-weight: 700; letter-spacing: .04em;
+      text-transform: uppercase; color: #9fb0c5;
+    }
+    .terminal-header .spacer { flex: 1; }
+    .terminal-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #64748b;
+    }
+    .terminal-dot.success { background: #34d399; }
+    .terminal-dot.error { background: #fb7185; }
+    .terminal-header button {
+      min-height: 26px; padding: 3px 8px; border: 1px solid #3a4b61;
+      border-radius: 6px; color: #c7d2e2; background: #182230; cursor: pointer;
+    }
+    .terminal-body {
+      max-height: 160px; overflow: auto; padding: 9px 12px 12px;
+      font-family: "Cascadia Code", Consolas, monospace; font-size: 11px;
+      line-height: 1.55;
+    }
+    .terminal.collapsed .terminal-body { display: none; }
+    .terminal-row { display: grid; grid-template-columns: 82px 58px 1fr; gap: 9px; padding: 2px 0; }
+    .terminal-row time { color: #718096; }
+    .terminal-row .info { color: #93c5fd; }
+    .terminal-row .success { color: #6ee7b7; }
+    .terminal-row .error { color: #fda4af; }
     .status.error { color: var(--danger); background: #fce8e6; }
     .section { margin-top: 28px; min-height: 0; flex: 1; overflow: auto; }
     .section h2 { margin: 0 0 8px; font-size: 18px; }
@@ -494,6 +529,11 @@ class WindowsTweaksApp extends LitElement {
     }
     .app-card .app-stats { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
     .app-card .toolbar { margin: 14px 0 0; margin-top: auto; }
+    .app-actions {
+      display: grid; grid-template-columns: repeat(4, 34px);
+      justify-content: end; gap: 6px; margin-top: auto; padding-top: 12px;
+    }
+    .app-actions .icon-action { margin: 0; }
     .spark-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px; margin: 10px 0 2px;
@@ -808,6 +848,7 @@ class WindowsTweaksApp extends LitElement {
       localStorage.getItem("wt-activity-limit") || "100",
       10,
     );
+    this.activityOpen = false;
     try {
       this.activityLog = JSON.parse(
         localStorage.getItem("wt-activity-log") || "[]",
@@ -874,7 +915,12 @@ class WindowsTweaksApp extends LitElement {
         && message !== this.lastActivityMessage
       ) {
         this.lastActivityMessage = message;
-        this.recordActivity(message, this.error ? "error" : "info");
+        const level = this.error
+          ? "error"
+          : /complete|completed|saved|updated|up to date|refreshed|loaded/i.test(message)
+            ? "success"
+            : "info";
+        this.recordActivity(message, level);
       }
     }
   }
@@ -897,13 +943,12 @@ class WindowsTweaksApp extends LitElement {
   }
 
   showActivity() {
-    const lines = [...this.activityLog].reverse().map((entry) =>
-      `${new Date(entry.at).toLocaleString()} · ${entry.level.toUpperCase()}\n${entry.message}`
-    );
-    this.openPalette(
-      "Recent activity",
-      lines.length ? lines.join("\n\n") : "No activity has been recorded yet.",
-    );
+    this.activityOpen = !this.activityOpen;
+  }
+
+  clearActivity() {
+    this.activityLog = [];
+    localStorage.setItem("wt-activity-log", "[]");
   }
 
   clearSavedFilters() {
@@ -1696,7 +1741,7 @@ class WindowsTweaksApp extends LitElement {
             · ${samples.length} sample${samples.length === 1 ? "" : "s"} in ${this.appUsageDays} days
           </div>
         ` : ""}
-        <div class="toolbar"><span class="spacer"></span>
+        <div class="app-actions">
           <button class="action icon-action ${this.appLiveLoading === app.name ? "button-busy" : ""}"
             ?disabled=${Boolean(this.appLiveLoading)}
             aria-label="Sample app usage" title="Sample CPU, memory, and disk usage"
@@ -2225,8 +2270,32 @@ class WindowsTweaksApp extends LitElement {
           <div class="status ${this.error ? "error" : ""}">
             <span class="status-message">${this.error || this.status || "Ready."}</span>
             <button class="action" @click=${() => this.showActivity()}>
-              Activity
+              ${this.activityOpen ? "Hide activity" : "Activity"}
             </button>
+          </div>
+          <div class="terminal ${this.activityOpen ? "" : "collapsed"}">
+            <div class="terminal-header">
+              <span class="terminal-dot ${this.error ? "error" : "success"}"></span>
+              <span>Activity terminal</span>
+              <span class="spacer"></span>
+              <button @click=${() => this.clearActivity()}>Clear</button>
+              <button @click=${() => this.showActivity()}>
+                ${this.activityOpen ? "Collapse" : "Expand"}
+              </button>
+            </div>
+            <div class="terminal-body">
+              ${this.activityLog.length
+                ? [...this.activityLog].reverse().map((entry) => html`
+                  <div class="terminal-row">
+                    <time>${new Date(entry.at).toLocaleTimeString()}</time>
+                    <span class=${entry.level === "error" ? "error" : entry.level === "success" ? "success" : "info"}>
+                      ${entry.level}
+                    </span>
+                    <span>${entry.message}</span>
+                  </div>
+                `)
+                : html`<span class="muted">No activity recorded in this browser session yet.</span>`}
+            </div>
           </div>
           <section class="section">${this.loading ? html`
             <div class="loader" role="status" aria-live="polite">
