@@ -505,7 +505,19 @@ class WindowsTweaksApp extends LitElement {
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .update-button {
+      position: relative; padding-left: 23px;
       color: #6b4f00; background: #fef3d0; border-color: #efd99b;
+    }
+    .update-button::before {
+      content: ""; position: absolute; left: 9px; top: 50%;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #d93025; box-shadow: 0 0 0 0 rgba(217, 48, 37, .42);
+      transform: translateY(-50%); animation: update-pulse 1.8s ease-out infinite;
+    }
+    @keyframes update-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .42); }
+      70% { box-shadow: 0 0 0 7px rgba(217, 48, 37, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(217, 48, 37, 0); }
     }
     table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
@@ -732,6 +744,17 @@ class WindowsTweaksApp extends LitElement {
   }
 
   async checkForUpdates(force = false) {
+    if (!force) {
+      try {
+        const helperResult = await window.pywebview.api.update_result();
+        if (helperResult) {
+          this.error = helperResult.error || "";
+          this.status = helperResult.message || "Update completed.";
+        }
+      } catch (error) {
+        this.error = String(error);
+      }
+    }
     try {
       const result = force
         ? await window.pywebview.api.check_update()

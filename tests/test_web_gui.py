@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -7,8 +8,9 @@ from windows_tweaks.web_gui import WebApi
 
 
 @pytest.fixture
-def service():
+def service(tmp_path):
     backend = Mock()
+    backend.state_dir = tmp_path / "state"
     backend.preferences.return_value = {
         "preferences": {"use_windows_search": True},
         "selected_tweak_ids": ["privacy_test"],
@@ -183,11 +185,11 @@ def test_web_api_applies_update_and_restarts(service, monkeypatch):
         "current_branch": "dev",
         "worktree_clean": True,
     }
-    updated = {**expected, "updated": True}
     monkeypatch.setattr(
-        "windows_tweaks.web_gui.updater.update",
-        lambda branch, preview: updated,
+        "windows_tweaks.web_gui.updater.check_update",
+        lambda branch: expected,
     )
+    monkeypatch.setattr("windows_tweaks.web_gui.updater.validate_update", lambda status: None)
     launched = Mock()
     monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
     window = Mock()
@@ -199,7 +201,58 @@ def test_web_api_applies_update_and_restarts(service, monkeypatch):
 
     assert result["restart_required"] is True
     launched.assert_called_once()
+    assert launched.call_args.args[0][2] == "windows_tweaks.update_helper"
     window.destroy.assert_called_once_with()
+
+
+def test_web_api_surfaces_update_helper_result(service):
+    result = {
+        "updated": False,
+        "error": "fast-forward failed",
+        "message": "Update could not be completed: fast-forward failed",
+    }
+    path = service.state_dir / "update-helper-result.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(result), encoding="utf-8")
+    api = WebApi(service)
+
+    assert api.update_result() == result
+    assert api.update_result() is None
+
+
+def test_update_helper_relaunches_after_waiting(monkeypatch, tmp_path):
+    from windows_tweaks import update_helper
+
+    expected = {"branch": "dev", "current_branch": "dev"}
+    request = tmp_path / "request.json"
+    result_path = tmp_path / "result.json"
+    request.write_text(
+        json.dumps({"branch": "dev", "expected": expected}),
+        encoding="utf-8",
+    )
+    waited = []
+    launched = []
+    monkeypatch.setattr(
+        update_helper,
+        "_wait_for_parent",
+        lambda pid: waited.append(pid),
+    )
+    monkeypatch.setattr(
+        update_helper.updater,
+        "update",
+        lambda branch, payload: {**expected, "updated": True},
+    )
+    monkeypatch.setattr(
+        update_helper,
+        "_launch_gui",
+        lambda path: launched.append(path),
+    )
+
+    assert update_helper.run(request, result_path, 1234) == 0
+    assert waited == [1234]
+    assert json.loads(result_path.read_text(encoding="utf-8"))["updated"] is True
+    assert not request.exists()
+    assert launched
 
 
 def test_web_api_does_not_expose_native_window_to_bridge(service):

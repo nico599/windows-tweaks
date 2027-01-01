@@ -4,10 +4,8 @@
   <img src="src/windows_tweaks/web/brand-icon.png" alt="Windows Tweaks shield logo" width="180">
 </p>
 
-Experimental Windows registry, AppX, services, startup, cleanup, and
-performance management with a central service shared by the CLI and a modern
-desktop GUI. The previous project, including its uncommitted changes, is
-preserved in [`v1/`](v1/); the new project does not import it.
+Windows registry, AppX, services, startup, cleanup, and performance management
+with a central service shared by the CLI and a modern desktop GUI.
 
 ## Install
 
@@ -96,10 +94,10 @@ elevation uses a different account, ensure that account can access the
 checkout and Python; HKCU changes apply to the account running the elevated
 terminal.
 
-## Desktop GUI preview
+## Desktop GUI
 
-The Python desktop application is an early preview backed by the same service
-as the CLI. Setup saves preferences without making system changes; saving it
+The Python desktop application is backed by the same service as the CLI. Setup
+saves preferences without making system changes; saving it
 selects all unprotected registry defaults, replacing earlier registry selections.
 Registry and Apps require saved setup choices.
 
@@ -377,9 +375,10 @@ commits differ, not necessarily that the remote is newer.
 
 When running in a terminal, text output includes a concise update notice once
 per day after a read-only current-branch check. The desktop GUI performs the
-same check in the background and shows a non-blocking badge. No update is
-downloaded or installed automatically. Set `WT_UPDATE_CHECK=0` to disable these
-read-only notices; the explicit `wintweaks update` command remains available.
+same check in the background and shows a non-blocking **Update available**
+indicator. No update is downloaded or installed without confirmation. Set
+`WT_UPDATE_CHECK=0` to disable these read-only notices; the explicit
+`wintweaks update` command remains available.
 
 Registry choices now carry applicability metadata learned from the Win11Debloat
 and RyTuneX catalogue patterns: risk, evidence confidence, Windows build range,
@@ -392,12 +391,11 @@ AppX removals remain non-reversible. The Audit log identifies removed package
 names and scope but does not claim a rollback. Reinstallation must use a
 trusted package source and cannot guarantee app data recovery.
 
-On Windows, run updates through `python -m windows_tweaks.cli` as shown above.
-The `wintweaks.exe` launcher can be locked while running, preventing pip from
-refreshing the installation; the updater refuses to proceed from that launcher
-before changing the checkout. Dry-run still works from either entry point.
-Text output reports progress and results concisely; add `--verbose` for
-installer diagnostics.
+On Windows, terminal updates run through `python -m windows_tweaks.cli` as shown
+above. GUI updates are handed to a detached helper before the current process
+exits. The helper waits for the GUI to close, performs the verified fast-forward
+and pip refresh, records a result, then starts a fresh elevated GUI. This avoids
+the `wintweaks.exe` and WebView process holding files during pip installation.
 
 An update requires confirmation (or `--yes`, which is required for JSON/YAML
 when changes are pending), a clean checkout with no untracked files, and a
@@ -409,10 +407,8 @@ command to retry the pip install; the checkout is not silently rolled back.
 User preferences and backups are not removed.
 
 Non-editable and frozen installations are not modified: update them through
-their package manager. No package-specific self-updater is provided yet; a
-future packaging system must define its own update mechanism rather than
-overwriting a running installation. Git and pip behavior on Windows has not
-yet been verified on a real Windows machine.
+their package manager. A future installer must define its own update mechanism
+rather than overwriting a running installation.
 
 ## Query and apply
 
@@ -591,7 +587,7 @@ with appropriate Windows permissions to make changes. Use `list_tweaks()` and
 `list_appx()` to build a first-run UI, then pass the user's explicit choices
 to `profile()` and `save_preferences()`.
 
-The updater is also available separately for a future GUI:
+The updater is also available to embedders:
 
 ```python
 from windows_tweaks.update import check_update, update
@@ -603,9 +599,8 @@ result = update("main", expected=status)  # Only after the user confirms.
 These functions return JSON-compatible dictionaries and raise `UpdateError`
 on failure. `update` rechecks the supplied status before making changes.
 
-The new project intentionally excludes the previous GPO, diagnostics,
-legacy aliases, and report-import features. Its Windows behavior has not yet
-been verified on a real Windows machine.
+The supported scope is registry/AppX management, services, startup, cleanup,
+storage inspection, performance controls, audit history, and verified updates.
 
 ## Tests
 
