@@ -8,7 +8,6 @@ import os
 import shutil
 import sys
 import unicodedata
-from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 from typing import Any, Callable
 
@@ -25,15 +24,12 @@ from .service import (
     preference_from_answer,
     preference_to_answer,
 )
+from .version import current_version
 from .windows import require_admin
 
 
 def _version() -> str:
-    try:
-        release = distribution_version("windows-tweaks")
-    except PackageNotFoundError:
-        release = "0.2.0"
-    return f"{release} ({os.environ.get('WT_ENV', 'dev')})"
+    return f"{current_version()} ({os.environ.get('WT_ENV', 'dev')})"
 
 
 def _banner(output_format: str) -> None:

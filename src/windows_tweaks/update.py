@@ -127,10 +127,97 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
     fields = remote_lines[0].split()
     if len(fields) != 2 or fields[1] != ref or not _COMMIT.fullmatch(fields[0]):
         raise UpdateError(f"Git returned an invalid remote {branch} commit.")
-    return {"installation": "editable", "version": version, "checkout": str(path), "remote": remote,
-            "branch": branch, "current_branch": current_branch.stdout.strip(),
-            "current_commit": current, "remote_commit": fields[0],
-            "revisions_differ": current != fields[0], "worktree_clean": clean}
+    remote_commit = fields[0]
+    _git(
+        path,
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "origin",
+        branch,
+        timeout=timeout,
+    )
+    local_is_ancestor = not _git(
+        path,
+        "merge-base",
+        "--is-ancestor",
+        current,
+        remote_commit,
+        allowed=(0, 1),
+        timeout=timeout,
+    ).returncode
+    remote_is_ancestor = not _git(
+        path,
+        "merge-base",
+        "--is-ancestor",
+        remote_commit,
+        current,
+        allowed=(0, 1),
+        timeout=timeout,
+    ).returncode
+    if current == remote_commit:
+        relationship = "equal"
+    elif local_is_ancestor:
+        relationship = "behind"
+    elif remote_is_ancestor:
+        relationship = "ahead"
+    else:
+        relationship = "diverged"
+    current_tree = _git(
+        path, "rev-parse", f"{current}^{{tree}}", timeout=timeout
+    ).stdout.strip()
+    remote_tree = _git(
+        path, "rev-parse", f"{remote_commit}^{{tree}}", timeout=timeout
+    ).stdout.strip()
+    if current != remote_commit and current_tree == remote_tree:
+        relationship = "equivalent"
+    count_output = _git(
+        path,
+        "rev-list",
+        "--left-right",
+        "--count",
+        f"{current}...{remote_commit}",
+        timeout=timeout,
+    ).stdout.split()
+    if len(count_output) != 2 or not all(value.isdigit() for value in count_output):
+        raise UpdateError("Git returned an invalid ahead/behind count.")
+    ahead_by, behind_by = (int(value) for value in count_output)
+    commits = []
+    if relationship == "behind":
+        log = _git(
+            path,
+            "log",
+            "--reverse",
+            "--format=%H%x1f%s%x1f%an%x1f%cI",
+            f"{current}..{remote_commit}",
+            timeout=timeout,
+        ).stdout
+        for line in log.splitlines():
+            fields = line.split("\x1f", 3)
+            if len(fields) != 4 or not _COMMIT.fullmatch(fields[0]):
+                raise UpdateError("Git returned an invalid update commit list.")
+            commits.append({
+                "commit": fields[0],
+                "subject": fields[1],
+                "author": fields[2],
+                "date": fields[3],
+            })
+    return {
+        "installation": "editable",
+        "version": version,
+        "checkout": str(path),
+        "remote": remote,
+        "branch": branch,
+        "current_branch": current_branch.stdout.strip(),
+        "current_commit": current,
+        "remote_commit": remote_commit,
+        "relationship": relationship,
+        "ahead_by": ahead_by,
+        "behind_by": behind_by,
+        "commits": commits,
+        "revisions_differ": relationship == "behind",
+        "worktree_clean": clean,
+    }
 
 
 def check_current_update(*, timeout: int = 10) -> dict:
@@ -163,9 +250,34 @@ def update_notice(*, force: bool = False, max_age: int = _UPDATE_NOTICE_MAX_AGE)
         try:
             cached = json.loads(path.read_text(encoding="utf-8"))
             checked_at = datetime.fromisoformat(cached["checked_at"])
+            status = cached.get("status")
+            if status is not None:
+                source, _ = _source()
+                current_branch = _git(
+                    source,
+                    "symbolic-ref",
+                    "--quiet",
+                    "--short",
+                    "HEAD",
+                    allowed=(0, 1),
+                    timeout=2,
+                ).stdout.strip()
+                current_commit = _git(
+                    source,
+                    "rev-parse",
+                    "--verify",
+                    "HEAD",
+                    timeout=2,
+                ).stdout.strip()
+                if (
+                    current_branch != status.get("current_branch")
+                    or current_branch != status.get("branch")
+                    or current_commit != status.get("current_commit")
+                ):
+                    raise ValueError("Cached update belongs to another checkout state")
             if datetime.now(timezone.utc).timestamp() - checked_at.timestamp() < max_age:
-                return cached.get("status")
-        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+                return status
+        except (OSError, UpdateError, ValueError, TypeError, KeyError, json.JSONDecodeError):
             pass
     try:
         status = check_current_update(timeout=5)
@@ -194,6 +306,15 @@ def validate_update(status: dict) -> None:
         raise UpdateError(f"Checkout is on '{status['current_branch']}'; update its current branch explicitly.")
     if not status["worktree_clean"]:
         raise UpdateError("Checkout has local changes or untracked files; resolve them before updating.")
+    relationship = status.get("relationship")
+    if relationship == "ahead":
+        raise UpdateError(
+            "Local branch is ahead of the remote branch; there is no update to install."
+        )
+    if relationship == "diverged":
+        raise UpdateError(
+            "Local and remote branches have diverged; review and reconcile the Git history manually."
+        )
 
 
 def update(branch: str, expected: dict, *, include_diagnostics: bool = False) -> dict:

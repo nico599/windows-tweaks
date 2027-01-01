@@ -179,10 +179,19 @@ def test_web_api_reports_update_notices(service, monkeypatch):
     assert WebApi(service).update_notice() == notice
 
 
+def test_web_api_reports_package_version(service, monkeypatch):
+    monkeypatch.setattr("windows_tweaks.web_gui.current_version", lambda: "0.3.0")
+
+    assert WebApi(service).app_version() == "0.3.0"
+
+
 def test_web_api_applies_update_and_restarts(service, monkeypatch):
     expected = {
         "branch": "dev",
         "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
         "worktree_clean": True,
     }
     monkeypatch.setattr(
@@ -203,6 +212,59 @@ def test_web_api_applies_update_and_restarts(service, monkeypatch):
     launched.assert_called_once()
     assert launched.call_args.args[0][2] == "windows_tweaks.update_helper"
     window.destroy.assert_called_once_with()
+
+
+def test_web_api_tolerates_checkout_catching_up_before_update(service, monkeypatch):
+    expected = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    current = {
+        **expected,
+        "current_commit": "b" * 40,
+        "revisions_differ": False,
+    }
+    monkeypatch.setattr(
+        "windows_tweaks.web_gui.updater.check_update",
+        lambda branch: current,
+    )
+    monkeypatch.setattr("windows_tweaks.web_gui.updater.validate_update", lambda status: None)
+    launched = Mock()
+    monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
+
+    result = WebApi(service).perform("update", {"expected": expected})
+
+    assert result["update_not_needed"] is True
+    assert result["restart_required"] is False
+    launched.assert_not_called()
+
+
+def test_web_api_tolerates_local_branch_ahead_of_remote(service, monkeypatch):
+    status = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "relationship": "ahead",
+        "revisions_differ": False,
+        "worktree_clean": True,
+    }
+    monkeypatch.setattr(
+        "windows_tweaks.web_gui.updater.check_update",
+        lambda branch: status,
+    )
+    launched = Mock()
+    monkeypatch.setattr("windows_tweaks.web_gui.subprocess.Popen", launched)
+
+    result = WebApi(service).perform("update", {"expected": status})
+
+    assert result["update_not_needed"] is True
+    assert "ahead" in result["message"]
+    launched.assert_not_called()
 
 
 def test_web_api_surfaces_update_helper_result(service):

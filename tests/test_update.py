@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,14 @@ def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, mon
     status = updater.check_update()
     assert status["current_commit"] == before and status["remote_commit"] == target
     assert status["revisions_differ"] and status["worktree_clean"]
+    assert status["relationship"] == "behind"
+    assert status["ahead_by"] == 0 and status["behind_by"] == 1
+    assert status["commits"] == [{
+        "commit": target,
+        "subject": "update",
+        "author": "Update test",
+        "date": status["commits"][0]["date"],
+    }]
     assert status["current_branch"] == status["branch"] == "main"
     assert git("-C", project, "rev-parse", "HEAD") == before
     assert not (project / ".git" / "FETCH_HEAD").exists() and not calls
@@ -140,9 +149,45 @@ def test_update_rejects_branch_mismatch_and_divergence(checkout, monkeypatch):
     local_commit = git("-C", project, "rev-parse", "HEAD")
     advance(seed)
     status = updater.check_update()
-    with pytest.raises(updater.UpdateError, match="not a fast-forward"):
+    assert status["relationship"] == "diverged"
+    assert status["ahead_by"] == 1 and status["behind_by"] == 1
+    with pytest.raises(updater.UpdateError, match="diverged"):
         updater.update("main", expected=status)
     assert git("-C", project, "rev-parse", "HEAD") == local_commit and not calls
+
+
+def test_check_reports_local_branch_ahead_without_offering_update(checkout):
+    project, _ = checkout
+    (project / "local-file").write_text("local commit", encoding="utf-8")
+    git("-C", project, "add", "local-file")
+    git("-C", project, "commit", "-m", "local ahead")
+
+    status = updater.check_update()
+
+    assert status["relationship"] == "ahead"
+    assert status["ahead_by"] == 1 and status["behind_by"] == 0
+    assert status["commits"] == []
+    assert status["revisions_differ"] is False
+    with pytest.raises(updater.UpdateError, match="ahead"):
+        updater.validate_update(status)
+
+
+def test_check_treats_equal_trees_as_equivalent_despite_different_history(checkout):
+    project, seed = checkout
+    (project / "same-content.txt").write_text("same\n", encoding="utf-8")
+    git("-C", project, "add", "same-content.txt")
+    git("-C", project, "commit", "-m", "local history")
+    (seed / "same-content.txt").write_text("same\n", encoding="utf-8")
+    git("-C", seed, "add", "same-content.txt")
+    git("-C", seed, "commit", "-m", "remote history")
+    git("-C", seed, "push", "origin", "main")
+
+    status = updater.check_update()
+
+    assert status["relationship"] == "equivalent"
+    assert status["ahead_by"] == 1 and status["behind_by"] == 1
+    assert status["revisions_differ"] is False
+    updater.validate_update(status)
 
 
 def test_update_rejects_detached_head_and_does_not_refresh_unchanged_checkout(checkout, monkeypatch):
@@ -161,6 +206,7 @@ def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
     calls = []
     status = {
         "branch": "dev",
+        "current_branch": "dev",
         "current_commit": "a" * 40,
         "remote_commit": "b" * 40,
         "revisions_differ": True,
@@ -170,12 +216,103 @@ def test_update_notice_is_cached_and_can_be_disabled(monkeypatch, tmp_path):
         updater, "check_current_update",
         lambda **kwargs: calls.append(kwargs) or status,
     )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("dev\n" if "symbolic-ref" in args else f"{status['current_commit']}\n"),
+            "",
+        ),
+    )
     assert updater.update_notice() == status
     assert updater.update_notice() == status
     assert calls == [{"timeout": 5}]
     monkeypatch.setenv("WT_UPDATE_CHECK", "0")
     assert updater.update_notice(force=True) is None
     assert len(calls) == 1
+
+
+def test_update_notice_discards_cache_after_branch_switch(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    old = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    current = {**old, "branch": "main", "current_branch": "main"}
+    path = tmp_path / "state" / "update-notice.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": old,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("main\n" if "symbolic-ref" in args else f"{current['current_commit']}\n"),
+            "",
+        ),
+    )
+    monkeypatch.setattr(
+        updater,
+        "check_current_update",
+        lambda **kwargs: current,
+    )
+
+    assert updater.update_notice() == current
+
+
+def test_update_notice_discards_cache_after_manual_fast_forward(monkeypatch, tmp_path):
+    monkeypatch.setenv("WT_STATE_DIR", str(tmp_path / "state"))
+    old = {
+        "branch": "dev",
+        "current_branch": "dev",
+        "current_commit": "a" * 40,
+        "remote_commit": "b" * 40,
+        "revisions_differ": True,
+        "worktree_clean": True,
+    }
+    current = {
+        **old,
+        "current_commit": "b" * 40,
+        "revisions_differ": False,
+    }
+    path = tmp_path / "state" / "update-notice.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": old,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(updater, "_source", lambda: (tmp_path, "test"))
+    monkeypatch.setattr(
+        updater,
+        "_git",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [],
+            0,
+            ("dev\n" if "symbolic-ref" in args else f"{current['current_commit']}\n"),
+            "",
+        ),
+    )
+    monkeypatch.setattr(updater, "check_current_update", lambda **kwargs: current)
+
+    assert updater.update_notice() == current
 
 
 def test_update_preserves_ignored_file_that_conflicts_with_remote(checkout, monkeypatch):
@@ -225,7 +362,7 @@ def test_update_rechecks_branch_and_origin_after_fetch(checkout, monkeypatch, ch
         if fetched and change == "origin" and args == ("remote", "get-url", "origin"):
             return subprocess.CompletedProcess(["git"], 0, "https://example.invalid/repo\n", "")
         result = original_git(path, *args, **kwargs)
-        if args[:1] == ("fetch",):
+        if args == ("fetch", "--no-tags", "origin", "main"):
             fetched = True
             if change == "branch":
                 git("-C", project, "checkout", "-b", "other")

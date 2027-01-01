@@ -12,6 +12,7 @@ from typing import Any
 
 from . import update as updater
 from .service import PREFERENCES, TweaksService
+from .version import current_version
 from .windows import relaunch_gui_as_admin, require_admin
 
 _ACTIVE_WINDOW: Any = None
@@ -80,6 +81,9 @@ class WebApi:
             }
         raise ValueError(f"Unknown page: {page}")
 
+    def app_version(self) -> str:
+        return current_version()
+
     def update_notice(self) -> dict | None:
         return updater.update_notice()
 
@@ -96,7 +100,7 @@ class WebApi:
         }
 
     def check_update(self) -> dict | None:
-        return updater.update_notice(force=True)
+        return updater.check_current_update(timeout=10)
 
     def update_result(self) -> dict | None:
         path = self.service.state_dir / "update-helper-result.json"
@@ -123,7 +127,24 @@ class WebApi:
             if not isinstance(expected, dict) or not isinstance(expected.get("branch"), str):
                 raise ValueError("Invalid update preview")
             status = updater.check_update(expected["branch"])
+            if status.get("relationship") == "ahead":
+                return {
+                    "scheduled": False,
+                    "message": (
+                        f"Local branch is ahead by {status.get('ahead_by', 0)} commit(s); "
+                        "no remote update is needed."
+                    ),
+                    "restart_required": False,
+                    "update_not_needed": True,
+                }
             updater.validate_update(status)
+            if not status["revisions_differ"]:
+                return {
+                    "scheduled": False,
+                    "message": "Windows Tweaks is already up to date.",
+                    "restart_required": False,
+                    "update_not_needed": True,
+                }
             if status != expected:
                 raise updater.UpdateError(
                     "Checkout or remote branch changed; review the update and try again."

@@ -575,6 +575,49 @@ class FakeAppx:
             raise OSError(self.error)
 
 
+def test_appx_inventory_cache_reuses_manifest_scan_and_can_be_invalidated(tmp_path):
+    class Inventory:
+        def __init__(self):
+            self.calls = []
+
+        def list(self, *, include_manifest=False):
+            self.calls.append(include_manifest)
+            return [{
+                "name": "Contoso.App",
+                "manifest_display_name": "Contoso" if include_manifest else "",
+            }]
+
+    backend = Inventory()
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+
+    first = service._appx_inventory(True)
+    second = service._appx_inventory(True)
+
+    assert first == second
+    assert backend.calls == [True]
+    service._invalidate_appx_inventory()
+    service._appx_inventory(True)
+    assert backend.calls == [True, True]
+
+
+def test_appx_inventory_cache_tracks_requested_detail_level(tmp_path):
+    class Inventory:
+        def __init__(self):
+            self.calls = []
+
+        def list(self, *, include_manifest=False):
+            self.calls.append(include_manifest)
+            return [{"name": "Contoso.App", "detailed": include_manifest}]
+
+    backend = Inventory()
+    service = TweaksService(state_dir=tmp_path / "state", appx=backend)
+
+    service._appx_inventory(True)
+    assert service._appx_inventory(False)[0]["detailed"] is False
+    assert service._appx_inventory(False)[0]["detailed"] is False
+    assert backend.calls == [True, False]
+
+
 def test_combined_query_apply_and_rerun(config, registry, tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     backend = FakeAppx()

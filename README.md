@@ -410,6 +410,16 @@ Non-editable and frozen installations are not modified: update them through
 their package manager. A future installer must define its own update mechanism
 rather than overwriting a running installation.
 
+Before opening a release PR from `dev` to `main`, bump the package minor
+version:
+
+```powershell
+python scripts/bump_minor_version.py
+python scripts/check_main_version_bump.py origin/main
+```
+
+The `Main version` GitHub check enforces exactly one minor bump per main PR.
+
 ## Query and apply
 
 Query and apply use the registry tweaks and exact AppX package names saved in

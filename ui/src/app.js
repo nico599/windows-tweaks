@@ -123,6 +123,8 @@ class WindowsTweaksApp extends LitElement {
     palette: { type: Object },
     status: { type: String },
     updateInfo: { type: Object },
+    updateChecking: { type: Boolean },
+    updateInstalling: { type: Boolean },
     setupStep: { type: Number },
     setupReview: { type: Object },
     settingsOpen: { type: Boolean },
@@ -130,6 +132,7 @@ class WindowsTweaksApp extends LitElement {
     accent: { type: String },
     appData: { type: Object },
     appDataLoading: { type: Boolean },
+    appVersion: { type: String },
   };
 
   static styles = css`
@@ -505,14 +508,15 @@ class WindowsTweaksApp extends LitElement {
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .update-button {
-      position: relative; padding-left: 23px;
+      position: relative;
       color: #6b4f00; background: #fef3d0; border-color: #efd99b;
     }
     .update-button::before {
-      content: ""; position: absolute; left: 9px; top: 50%;
-      width: 7px; height: 7px; border-radius: 50%;
+      content: ""; position: absolute; right: -3px; top: -4px; z-index: 1;
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 2px solid var(--surface);
       background: #d93025; box-shadow: 0 0 0 0 rgba(217, 48, 37, .42);
-      transform: translateY(-50%); animation: update-pulse 1.8s ease-out infinite;
+      animation: update-pulse 1.8s ease-out infinite;
     }
     @keyframes update-pulse {
       0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .42); }
@@ -612,14 +616,19 @@ class WindowsTweaksApp extends LitElement {
     this.bulkOption = "";
     this.serviceQuery = "";
     this.serviceState = "";
+    this.serviceSearchField = "name";
     this.selectedServiceName = "";
     this.registryQuery = "";
     this.registryStatus = "";
+    this.registrySearchField = "name";
     this.appQuery = "";
     this.appCategory = "";
+    this.appSearchField = "name";
     this.appData = null;
     this.appDataLoading = false;
     this.updateInfo = null;
+    this.updateChecking = false;
+    this.updateInstalling = false;
     this.palette = null;
     this.setupStep = 0;
     this.setupReview = null;
@@ -627,6 +636,7 @@ class WindowsTweaksApp extends LitElement {
     this.themeMode = localStorage.getItem("wt-theme") || "system";
     this.accent = localStorage.getItem("wt-accent") || "blue";
     this.systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    this.appVersion = "";
     this.systemThemeChanged = () => {
       if (this.themeMode === "system") this.applyAppearance();
     };
@@ -642,8 +652,14 @@ class WindowsTweaksApp extends LitElement {
     this.applyAppearance();
     this.systemTheme.addEventListener?.("change", this.systemThemeChanged);
     window.addEventListener("keydown", this.handleKey);
-    if (window.pywebview?.api) this.load(this.page);
-    else window.addEventListener("pywebviewready", () => this.load(this.page), { once: true });
+    const start = () => {
+      this.load(this.page);
+      window.pywebview.api.app_version()
+        .then((version) => { this.appVersion = version; })
+        .catch(() => {});
+    };
+    if (window.pywebview?.api) start();
+    else window.addEventListener("pywebviewready", start, { once: true });
     const check = () => {
       if (window.pywebview?.api) this.checkForUpdates();
       else window.addEventListener("pywebviewready", () => this.checkForUpdates(), { once: true });
@@ -697,7 +713,10 @@ class WindowsTweaksApp extends LitElement {
     if (page === "Apps") {
       this.appQuery = "";
       this.appCategory = "";
+      this.appSearchField = "name";
     }
+    if (page === "Registry") this.registrySearchField = "name";
+    if (page === "Services") this.serviceSearchField = "name";
     if (page === "Cleanup") this.appData = null;
     if (page === "Setup") {
       this.setupStep = 0;
@@ -715,19 +734,21 @@ class WindowsTweaksApp extends LitElement {
   }
 
   async perform(action, payload = {}) {
+    if (action === "update") this.updateInstalling = true;
     try {
       this.loading = true;
       this.error = "";
       const result = await window.pywebview.api.perform(action, payload);
       this.status = result.message || "Operation complete.";
+      if (result.update_not_needed) this.updateInfo = null;
       if (result.restart_required) {
-        this.status = "Update installed. Restarting Windows Tweaks...";
+        this.status = "Update is running in the background. The GUI will close and restart shortly.";
         window.setTimeout(async () => {
           try {
             await window.pywebview.api.restart();
           } catch (error) {
-            this.error = String(error);
-            this.status = "The update installed, but automatic restart failed.";
+            this.error = "";
+            this.status = "Update completed, but the automatic restart could not be started. Reopen Windows Tweaks manually.";
           }
         }, 600);
         return result;
@@ -735,36 +756,63 @@ class WindowsTweaksApp extends LitElement {
       await this.load(this.page);
       return result;
     } catch (error) {
-      this.error = String(error);
-      this.status = "Operation failed.";
+      if (action === "update") {
+        this.error = "";
+        this.status = "Update could not start automatically. Your current installation was left unchanged.";
+      } else {
+        this.error = String(error);
+        this.status = "Operation failed.";
+      }
       return null;
     } finally {
       this.loading = false;
+      if (action === "update") this.updateInstalling = false;
     }
   }
 
   async checkForUpdates(force = false) {
+    if (this.updateChecking || this.updateInstalling) return;
+    this.updateChecking = true;
     if (!force) {
       try {
         const helperResult = await window.pywebview.api.update_result();
         if (helperResult) {
-          this.error = helperResult.error || "";
-          this.status = helperResult.message || "Update completed.";
+          this.error = "";
+          this.status = helperResult.error
+            ? "Update did not finish. Your current installation is still available; try again later."
+            : helperResult.message || "Update completed.";
         }
       } catch (error) {
-        this.error = String(error);
+        this.error = "";
       }
     }
     try {
       const result = force
         ? await window.pywebview.api.check_update()
         : await window.pywebview.api.update_notice();
-      this.updateInfo = result?.revisions_differ ? result : null;
+      const relationship = result?.relationship
+        || (result?.revisions_differ ? "behind" : "equal");
+      this.updateInfo = relationship === "behind" ? result : null;
       if (force) {
-        this.status = this.updateInfo ? "Update available." : "Windows Tweaks is up to date.";
+        const checkout = result?.checkout || "unknown checkout";
+        const local = (result?.current_commit || "").slice(0, 8);
+        const remote = (result?.remote_commit || "").slice(0, 8);
+        this.status = {
+          behind: `Update available on ${result?.branch}: ${local} -> ${remote}. Checkout: ${checkout}`,
+          equal: "Windows Tweaks is up to date.",
+          ahead: "This installation already contains local changes; no remote update is needed.",
+          diverged: "This checkout cannot update automatically. Your current installation was left unchanged.",
+          equivalent: "Windows Tweaks is up to date.",
+        }[relationship] || `Unable to determine update status for ${checkout}.`;
       }
-    } catch (_error) {
+    } catch (error) {
       this.updateInfo = null;
+      if (force) {
+        this.error = "";
+        this.status = "Update check is temporarily unavailable. Try again later.";
+      }
+    } finally {
+      this.updateChecking = false;
     }
   }
 
@@ -912,7 +960,15 @@ class WindowsTweaksApp extends LitElement {
     );
     const query = this.registryQuery.trim().toLowerCase();
     const visibleRows = rows.filter((row) => {
-      const text = `${row.item.description || ""} ${row.item.id} ${row.value.name || ""}`.toLowerCase();
+      const fields = {
+        name: `${row.item.description || ""} ${row.item.id}`,
+        description: row.item.description || "",
+        id: row.item.id || "",
+        value: row.value.name || "",
+        path: `${row.item.hive || ""} ${row.item.subkey || ""}`,
+        all: `${row.item.description || ""} ${row.item.id || ""} ${row.value.name || ""} ${row.item.hive || ""} ${row.item.subkey || ""}`,
+      };
+      const text = fields[this.registrySearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.registryStatus || row.value.status === this.registryStatus);
     });
@@ -979,6 +1035,14 @@ class WindowsTweaksApp extends LitElement {
           @input=${(event) => { this.registryQuery = event.target.value; this.requestUpdate(); }}
           style="min-width: 220px; min-height: 36px; border: 1px solid #cfd7e3; border-radius: 8px; padding: 7px 10px;"
         >
+        <select @change=${(event) => { this.registrySearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.registrySearchField === "name"}>Name</option>
+          <option value="description" ?selected=${this.registrySearchField === "description"}>Description</option>
+          <option value="id" ?selected=${this.registrySearchField === "id"}>Tweak ID</option>
+          <option value="value" ?selected=${this.registrySearchField === "value"}>Value name</option>
+          <option value="path" ?selected=${this.registrySearchField === "path"}>Registry path</option>
+          <option value="all" ?selected=${this.registrySearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.registryStatus = event.target.value; this.requestUpdate(); }}>
           <option value="">All states</option>
           <option value="differs">Differs</option>
@@ -1038,7 +1102,28 @@ class WindowsTweaksApp extends LitElement {
     const apps = this.data?.packages || [];
     const query = this.appQuery.trim().toLowerCase();
     const visible = apps.filter((app) => {
-      const text = `${app.manifest_display_name || ""} ${app.name || ""} ${app.manifest_description || ""} ${app.description || ""}`.toLowerCase();
+      const fields = {
+        name: app.manifest_display_name || app.name || "",
+        package: app.name || "",
+        description: app.manifest_description || app.description || "",
+        publisher: app.manifest_publisher_display_name || app.publisher || "",
+        identity: app.package_full_name || app.family || "",
+        all: [
+          app.manifest_display_name,
+          app.name,
+          app.manifest_description,
+          app.description,
+          app.manifest_publisher_display_name,
+          app.publisher,
+          app.package_full_name,
+          app.family,
+          app.version,
+          ...(app.capabilities || []),
+          ...(app.extensions || []),
+          ...(app.dependencies || []).map((item) => item.name),
+        ].filter(Boolean).join(" "),
+      };
+      const text = fields[this.appSearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.appCategory || app.classification === this.appCategory);
     });
@@ -1046,6 +1131,14 @@ class WindowsTweaksApp extends LitElement {
       <div class="list-controls">
         <input type="search" placeholder="Search apps" value=${this.appQuery}
           @input=${(event) => { this.appQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.appSearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.appSearchField === "name"}>Display name</option>
+          <option value="package" ?selected=${this.appSearchField === "package"}>Package name</option>
+          <option value="description" ?selected=${this.appSearchField === "description"}>Description</option>
+          <option value="publisher" ?selected=${this.appSearchField === "publisher"}>Publisher</option>
+          <option value="identity" ?selected=${this.appSearchField === "identity"}>Package identity</option>
+          <option value="all" ?selected=${this.appSearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.appCategory = event.target.value; this.requestUpdate(); }}>
           <option value="">All categories</option>
           <option value="recommended">Recommended</option>
@@ -1102,7 +1195,19 @@ class WindowsTweaksApp extends LitElement {
     const items = this.data?.items || [];
     const query = this.serviceQuery.trim().toLowerCase();
     const visible = items.filter((item) => {
-      const text = `${item.display_name || ""} ${item.name || ""} ${item.description || ""}`.toLowerCase();
+      const fields = {
+        name: item.display_name || item.name || "",
+        service: item.name || "",
+        description: item.description || "",
+        dependencies: (item.dependencies || []).join(" "),
+        all: [
+          item.display_name,
+          item.name,
+          item.description,
+          ...(item.dependencies || []),
+        ].filter(Boolean).join(" "),
+      };
+      const text = fields[this.serviceSearchField].toLowerCase();
       return (!query || text.includes(query))
         && (!this.serviceState || item.state?.toLowerCase() === this.serviceState);
     });
@@ -1111,6 +1216,13 @@ class WindowsTweaksApp extends LitElement {
       <div class="service-controls list-controls">
         <input type="search" placeholder="Search services" value=${this.serviceQuery}
           @input=${(event) => { this.serviceQuery = event.target.value; this.requestUpdate(); }}>
+        <select @change=${(event) => { this.serviceSearchField = event.target.value; this.requestUpdate(); }}>
+          <option value="name" ?selected=${this.serviceSearchField === "name"}>Display name</option>
+          <option value="service" ?selected=${this.serviceSearchField === "service"}>Service name</option>
+          <option value="description" ?selected=${this.serviceSearchField === "description"}>Description</option>
+          <option value="dependencies" ?selected=${this.serviceSearchField === "dependencies"}>Dependencies</option>
+          <option value="all" ?selected=${this.serviceSearchField === "all"}>All fields</option>
+        </select>
         <select @change=${(event) => { this.serviceState = event.target.value; this.requestUpdate(); }}>
           <option value="">All states</option>
           <option value="running">Running</option>
@@ -1374,7 +1486,10 @@ class WindowsTweaksApp extends LitElement {
       <div class="shell">
         <aside>
           <img class="brand-icon" src="./brand-icon.png" alt="">
-          <div class="brand">Windows Tweaks</div><div class="preview">DESKTOP PREVIEW</div>
+          <div class="brand">Windows Tweaks</div>
+          <div class="preview">
+            DESKTOP PREVIEW${this.appVersion ? ` · v${this.appVersion}` : ""}
+          </div>
           ${this.renderNavigation()}
           <div class="github-footer">
             <button type="button" aria-label="Open Windows Tweaks on GitHub"
@@ -1398,11 +1513,18 @@ class WindowsTweaksApp extends LitElement {
                   "",
                   `Current: ${(this.updateInfo.current_commit || "").slice(0, 12)}`,
                   `Available: ${(this.updateInfo.remote_commit || "").slice(0, 12)}`,
+                  `Commits: ${(this.updateInfo.commits || []).length}`,
                   this.updateInfo.worktree_clean
                     ? "The checkout is clean and the update is a verified fast-forward."
                     : "The checkout has local changes; resolve them before updating.",
                   "",
+                  ...((this.updateInfo.commits || []).map((commit, index) =>
+                    `${index + 1}. ${commit.subject} (${commit.commit.slice(0, 8)}, ${commit.author})`
+                  )),
+                  "",
+                  "The running GUI will close before pip refreshes the editable installation.",
                   "After a successful install, Windows Tweaks will restart automatically.",
+                  "If pip fails, the helper records the error and restarts the previous GUI.",
                 ].join("\n"),
                 this.updateInfo.worktree_clean ? "update" : null,
                 { expected: this.updateInfo },
