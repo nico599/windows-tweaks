@@ -184,6 +184,16 @@ function cacheLabel(cache) {
   return `${cache.cached ? "Cached" : "Fresh"} · ${age} old`;
 }
 
+function metricValue(samples, field, mode) {
+  const values = samples
+    .map((sample) => Number(sample?.[field]))
+    .filter((value) => Number.isFinite(value));
+  if (!values.length) return null;
+  if (mode === "min") return Math.min(...values);
+  if (mode === "max") return Math.max(...values);
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
 class WindowsTweaksApp extends LitElement {
   static properties = {
     page: { type: String },
@@ -211,6 +221,7 @@ class WindowsTweaksApp extends LitElement {
     appSamples: { type: Object },
     appFirewall: { type: Object },
     appUsageDays: { type: Number },
+    metricMode: { type: String },
     serviceSamples: { type: Object },
     serviceLiveLoading: { type: String },
     activityLog: { type: Array },
@@ -790,6 +801,7 @@ class WindowsTweaksApp extends LitElement {
     }
     this.appFirewall = new Map();
     this.appUsageDays = Number.parseInt(localStorage.getItem("wt-app-usage-days") || "7", 10);
+    this.metricMode = localStorage.getItem("wt-metric-mode") || "avg";
     this.updateInfo = null;
     this.updateChecking = false;
     this.updateInstalling = false;
@@ -1038,6 +1050,12 @@ class WindowsTweaksApp extends LitElement {
       (this.appPage - 1) * this.appPageSize,
       this.appPage * this.appPageSize,
     ).map((app) => app.name));
+    this.requestUpdate();
+  }
+
+  setMetricMode(mode) {
+    this.metricMode = mode;
+    localStorage.setItem("wt-metric-mode", mode);
     this.requestUpdate();
   }
 
@@ -1550,6 +1568,12 @@ class WindowsTweaksApp extends LitElement {
           <option value="30" ?selected=${this.appUsageDays === 30}>Usage: 30 days</option>
           <option value="90" ?selected=${this.appUsageDays === 90}>Usage: 90 days</option>
         </select>
+        <select aria-label="Metric aggregation"
+          @change=${(event) => this.setMetricMode(event.target.value)}>
+          <option value="avg" ?selected=${this.metricMode === "avg"}>Metrics: Average</option>
+          <option value="min" ?selected=${this.metricMode === "min"}>Metrics: Minimum</option>
+          <option value="max" ?selected=${this.metricMode === "max"}>Metrics: Maximum</option>
+        </select>
         <span class="count">${visible.length} of ${apps.length} apps</span>
         <span class="count">Page ${this.appPage} of ${pageCount}</span>
         <button class="action" ?disabled=${this.appPage <= 1 || this.appDetailsLoading}
@@ -1578,6 +1602,8 @@ class WindowsTweaksApp extends LitElement {
         const display = appNickname(app);
         const samples = this.appSamples.get(app.name) || [];
         const latest = samples.at(-1);
+        const cpuMetric = metricValue(samples, "cpu_percent", this.metricMode);
+        const memoryMetric = metricValue(samples, "memory_bytes", this.metricMode);
         const details = () => this.openPalette(
           app.manifest_display_name || app.name,
           [
@@ -1622,6 +1648,8 @@ class WindowsTweaksApp extends LitElement {
           <span>${app.version || "Unknown"}</span>
           <span>Package ${Math.round((app.install_size_bytes || 0) / 1048576)} MB</span>
           <span>Data ${Math.round((app.data_size_bytes || 0) / 1048576)} MB</span>
+          <span>CPU ${cpuMetric === null ? "—" : `${cpuMetric.toFixed(1)}%`}</span>
+          <span>Mem ${memoryMetric === null ? "—" : `${Math.round(memoryMetric / 1048576)} MB`}</span>
         </div>
         ${latest ? html`
           <div class="spark-grid">
@@ -1756,6 +1784,12 @@ class WindowsTweaksApp extends LitElement {
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </select>
+        <select aria-label="Metric aggregation"
+          @change=${(event) => this.setMetricMode(event.target.value)}>
+          <option value="avg" ?selected=${this.metricMode === "avg"}>Metrics: Average</option>
+          <option value="min" ?selected=${this.metricMode === "min"}>Metrics: Minimum</option>
+          <option value="max" ?selected=${this.metricMode === "max"}>Metrics: Maximum</option>
+        </select>
         <span class="muted">${visible.length} of ${items.length} services</span>
         <span class="muted">Page ${this.servicePage} of ${pageCount}</span>
         <button class="action" ?disabled=${this.servicePage <= 1}
@@ -1766,8 +1800,12 @@ class WindowsTweaksApp extends LitElement {
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Services")}>Refresh</button>
       </div>
       ${serviceDetail}
-      <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>Dependencies</th><th></th></tr></thead>
+      <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>CPU ${this.metricMode}</th><th>Memory ${this.metricMode}</th><th>Dependencies</th><th></th></tr></thead>
       <tbody>${pageItems.map((item) => {
+        const samples = this.serviceSamples.get(item.name) || [];
+        const cpuMetric = metricValue(samples, "cpu_percent", this.metricMode);
+        const memoryMetric = metricValue(samples, "memory_bytes", this.metricMode)
+          ?? item.memory_bytes;
         const running = item.state?.toLowerCase() === "running";
         const disabled = item.start_mode?.toLowerCase() === "disabled";
         const protectedByPreference = item.compatibility?.state === "not_applicable";
@@ -1784,6 +1822,8 @@ class WindowsTweaksApp extends LitElement {
             aria-label=${`Select ${item.display_name || item.name}`}></td>
           <td>${item.display_name || item.name}</td>
           <td>${item.start_mode}</td><td>${item.state}${item.delayed_auto ? " · delayed auto" : ""}</td>
+          <td>${cpuMetric === null ? "—" : `${cpuMetric.toFixed(1)}%`}</td>
+          <td>${memoryMetric ? `${Math.round(memoryMetric / 1048576)} MB` : "—"}</td>
           <td>${(item.dependencies || []).join(", ") || "None"}</td>
           <td>
             <span class="row-actions">

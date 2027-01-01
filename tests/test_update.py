@@ -117,7 +117,7 @@ def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, mon
     assert state.read_text() == "unchanged"
 
 
-@pytest.mark.parametrize("kind", ["modified", "staged", "untracked"])
+@pytest.mark.parametrize("kind", ["modified", "staged"])
 def test_update_rejects_dirty_checkout(checkout, monkeypatch, kind):
     project, seed = checkout
     advance(seed)
@@ -128,10 +128,52 @@ def test_update_rejects_dirty_checkout(checkout, monkeypatch, kind):
         git("-C", project, "add", path)
     status = updater.check_update()
     assert not status["worktree_clean"]
-    with pytest.raises(updater.UpdateError, match="local changes or untracked"):
+    with pytest.raises(updater.UpdateError, match="local tracked changes"):
         updater.update("main", expected=status)
     assert path.read_text() == "local work\n" and not calls
     assert not (project / ".git" / "FETCH_HEAD").exists()
+
+
+def test_update_allows_runtime_untracked_files(checkout, monkeypatch):
+    project, seed = checkout
+    advance(seed)
+    calls = fake_pip(monkeypatch)
+    runtime = project / "runtime-cache.json"
+    runtime.write_text("local runtime state\n", encoding="utf-8")
+
+    status = updater.check_update()
+    result = updater.update("main", expected=status)
+
+    assert status["worktree_clean"] is True
+    assert result["updated"] is True and calls
+    assert runtime.read_text(encoding="utf-8") == "local runtime state\n"
+
+
+def test_update_retries_transient_pip_file_lock(checkout, monkeypatch):
+    project, seed = checkout
+    advance(seed)
+    calls = []
+    original_run = updater._run
+
+    def run(args, **kwargs):
+        if args[0] == sys.executable:
+            calls.append(args)
+            if len(calls) == 1:
+                raise updater.UpdateError(
+                    "pip failed",
+                    details="WinError 32: The process cannot access the file because it is being used by another process",
+                )
+            return subprocess.CompletedProcess(args, 0, "installed", "")
+        return original_run(args, **kwargs)
+
+    monkeypatch.setattr(updater, "_run", run)
+    monkeypatch.setattr(updater.time, "sleep", lambda seconds: None)
+    status = updater.check_update()
+
+    result = updater.update("main", expected=status)
+
+    assert result["updated"] is True
+    assert len(calls) == 2
 
 
 def test_update_rejects_branch_mismatch_and_divergence(checkout, monkeypatch):
@@ -340,8 +382,8 @@ def test_update_rechecks_remote_and_local_work_before_mutating(checkout, monkeyp
     with pytest.raises(updater.UpdateError, match="changed"):
         updater.update("main", expected=status)
     status = updater.check_update()
-    (project / "local-file").write_text("local", encoding="utf-8")
-    with pytest.raises(updater.UpdateError, match="local changes or untracked"):
+    (project / "pyproject.toml").write_text("[project]\nname='changed'\n", encoding="utf-8")
+    with pytest.raises(updater.UpdateError, match="local tracked changes"):
         updater.update("main", expected=status)
     assert not calls and not (project / ".git" / "FETCH_HEAD").exists()
 

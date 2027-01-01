@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
@@ -116,7 +117,7 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
     if not _COMMIT.fullmatch(current):
         raise UpdateError("Git returned an invalid current commit.")
     clean = not _git(
-        path, "status", "--porcelain=v1", "--untracked-files=normal", timeout=timeout
+        path, "status", "--porcelain=v1", "--untracked-files=no", timeout=timeout
     ).stdout.strip()
     ref = f"refs/heads/{branch}"
     remote_lines = _git(
@@ -305,7 +306,7 @@ def validate_update(status: dict) -> None:
     if status["current_branch"] != status["branch"]:
         raise UpdateError(f"Checkout is on '{status['current_branch']}'; update its current branch explicitly.")
     if not status["worktree_clean"]:
-        raise UpdateError("Checkout has local changes or untracked files; resolve them before updating.")
+        raise UpdateError("Checkout has local tracked changes; resolve them before updating.")
     relationship = status.get("relationship")
     if relationship == "ahead":
         raise UpdateError(
@@ -339,14 +340,36 @@ def update(branch: str, expected: dict, *, include_diagnostics: bool = False) ->
         raise UpdateError("Checkout branch changed during fetch; review the update and try again.")
     if _git(path, "remote", "get-url", "origin").stdout.strip() != status["remote"]:
         raise UpdateError("Checkout origin changed during fetch; review the update and try again.")
-    if _git(path, "status", "--porcelain=v1", "--untracked-files=normal").stdout.strip():
+    if _git(path, "status", "--porcelain=v1", "--untracked-files=no").stdout.strip():
         raise UpdateError("Checkout changed during fetch; resolve local changes before updating.")
     _git(path, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", fetched)
     try:
         args = [sys.executable, "-m", "pip", "install", "--no-input", "--disable-pip-version-check"]
         if not include_diagnostics:
             args.append("--quiet")
-        installed = _run([*args, "--editable", str(path)], timeout=600)
+        installed = None
+        lock_error = None
+        for attempt in range(3):
+            try:
+                installed = _run([*args, "--editable", str(path)], timeout=600)
+                break
+            except UpdateError as exc:
+                lock_error = exc
+                lock_text = f"{exc}\n{exc.details}".casefold()
+                if not any(marker in lock_text for marker in (
+                    "being used by another process",
+                    "permission denied",
+                    "access is denied",
+                    "could not install",
+                    "winerror 5",
+                    "winerror 32",
+                )):
+                    raise
+                if attempt == 2:
+                    break
+                time.sleep(2 * (attempt + 1))
+        if installed is None:
+            raise lock_error or UpdateError("Editable install failed")
     except UpdateError as exc:
         raise UpdateError(f"Checkout advanced from {status['current_commit']} to {fetched}, "
                           f"but the editable install refresh failed: {exc}. "
