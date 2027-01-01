@@ -163,6 +163,26 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
         relationship = "ahead"
     else:
         relationship = "diverged"
+    commits = []
+    if relationship == "behind":
+        log = _git(
+            path,
+            "log",
+            "--reverse",
+            "--format=%H%x1f%s%x1f%an%x1f%cI",
+            f"{current}..{remote_commit}",
+            timeout=timeout,
+        ).stdout
+        for line in log.splitlines():
+            fields = line.split("\x1f", 3)
+            if len(fields) != 4 or not _COMMIT.fullmatch(fields[0]):
+                raise UpdateError("Git returned an invalid update commit list.")
+            commits.append({
+                "commit": fields[0],
+                "subject": fields[1],
+                "author": fields[2],
+                "date": fields[3],
+            })
     return {
         "installation": "editable",
         "version": version,
@@ -173,6 +193,7 @@ def check_update(branch: str = "main", *, timeout: int = 120) -> dict:
         "current_commit": current,
         "remote_commit": remote_commit,
         "relationship": relationship,
+        "commits": commits,
         "revisions_differ": relationship == "behind",
         "worktree_clean": clean,
     }

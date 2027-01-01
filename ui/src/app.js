@@ -1484,11 +1484,18 @@ class WindowsTweaksApp extends LitElement {
                   "",
                   `Current: ${(this.updateInfo.current_commit || "").slice(0, 12)}`,
                   `Available: ${(this.updateInfo.remote_commit || "").slice(0, 12)}`,
+                  `Commits: ${(this.updateInfo.commits || []).length}`,
                   this.updateInfo.worktree_clean
                     ? "The checkout is clean and the update is a verified fast-forward."
                     : "The checkout has local changes; resolve them before updating.",
                   "",
+                  ...((this.updateInfo.commits || []).map((commit, index) =>
+                    `${index + 1}. ${commit.subject} (${commit.commit.slice(0, 8)}, ${commit.author})`
+                  )),
+                  "",
+                  "The running GUI will close before pip refreshes the editable installation.",
                   "After a successful install, Windows Tweaks will restart automatically.",
+                  "If pip fails, the helper records the error and restarts the previous GUI.",
                 ].join("\n"),
                 this.updateInfo.worktree_clean ? "update" : null,
                 { expected: this.updateInfo },

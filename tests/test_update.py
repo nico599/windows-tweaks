@@ -98,6 +98,12 @@ def test_check_is_read_only_and_update_fast_forwards_and_refreshes(checkout, mon
     assert status["current_commit"] == before and status["remote_commit"] == target
     assert status["revisions_differ"] and status["worktree_clean"]
     assert status["relationship"] == "behind"
+    assert status["commits"] == [{
+        "commit": target,
+        "subject": "update",
+        "author": "Update test",
+        "date": status["commits"][0]["date"],
+    }]
     assert status["current_branch"] == status["branch"] == "main"
     assert git("-C", project, "rev-parse", "HEAD") == before
     assert not (project / ".git" / "FETCH_HEAD").exists() and not calls
@@ -156,6 +162,7 @@ def test_check_reports_local_branch_ahead_without_offering_update(checkout):
     status = updater.check_update()
 
     assert status["relationship"] == "ahead"
+    assert status["commits"] == []
     assert status["revisions_differ"] is False
     with pytest.raises(updater.UpdateError, match="ahead"):
         updater.validate_update(status)
