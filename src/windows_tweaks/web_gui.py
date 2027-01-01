@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import webbrowser
 from importlib.resources import as_file, files
+from pathlib import Path
 from typing import Any
 
 from . import update as updater
@@ -16,6 +19,20 @@ from .version import current_version
 from .windows import relaunch_gui_as_admin, require_admin
 
 _ACTIVE_WINDOW: Any = None
+
+
+def _launch_assets(index_path: Path, state_dir: Path) -> Path:
+    source_dir = index_path.parent
+    app_path = source_dir / "app.js"
+    digest = hashlib.sha256(app_path.read_bytes()).hexdigest()[:16]
+    runtime_dir = state_dir / "web-runtime" / digest
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(app_path, runtime_dir / "app.js")
+    shutil.copyfile(index_path, runtime_dir / "index.html")
+    brand = source_dir / "brand-icon.png"
+    if brand.is_file():
+        shutil.copyfile(brand, runtime_dir / "brand-icon.png")
+    return runtime_dir / "index.html"
 
 
 class WebApi:
@@ -147,6 +164,38 @@ class WebApi:
     def analyze_app_data(self) -> dict:
         return self.service.analyze_app_data()
 
+    def _choose_file(
+        self,
+        *,
+        save: bool = False,
+        filename: str = "",
+    ) -> Path:
+        if _ACTIVE_WINDOW is None:
+            raise OSError("File dialog is unavailable")
+        import webview
+
+        selected = _ACTIVE_WINDOW.create_file_dialog(
+            webview.SAVE_DIALOG if save else webview.OPEN_DIALOG,
+            allow_multiple=False,
+            file_types=("Zip archive (*.zip)", "All files (*.*)"),
+            save_filename=filename,
+        )
+        if not selected:
+            raise ValueError("No file was selected")
+        path = Path(selected[0] if isinstance(selected, tuple) else selected)
+        return path
+
+    def restore_backup(self, backup_path: str) -> dict:
+        return self.service.restore(Path(backup_path))
+
+    def export_backup(self, backup_path: str) -> dict:
+        output = self._choose_file(save=True, filename="registry-backup.zip")
+        return self.service.export_backup(Path(backup_path), output)
+
+    def import_backup(self) -> dict:
+        archive = self._choose_file()
+        return self.service.import_backup(archive)
+
     def app_details(self, names: list[str]) -> dict:
         return self.service.list_appx_details(names)
 
@@ -171,6 +220,18 @@ class WebApi:
 
     def perform(self, action: str, payload: dict[str, Any] | None = None) -> dict:
         data = payload or {}
+        if action == "backup_restore":
+            path = data.get("path")
+            if not isinstance(path, str):
+                raise ValueError("Invalid registry backup")
+            return self.restore_backup(path)
+        if action == "backup_export":
+            path = data.get("path")
+            if not isinstance(path, str):
+                raise ValueError("Invalid registry backup")
+            return self.export_backup(path)
+        if action == "backup_import":
+            return self.import_backup()
         if action == "app_firewall":
             name = data.get("name")
             blocked = data.get("blocked")
@@ -338,6 +399,12 @@ class WebApi:
                     item["value"],
                 )
             return {"message": f"Updated {len(values)} registry value option(s)."}
+        if action == "reset_registry_value":
+            tweak_id = data.get("tweak_id")
+            name = data.get("name")
+            if not isinstance(tweak_id, str) or not isinstance(name, str):
+                raise ValueError("Invalid registry value reset")
+            return self.service.set_registry_value(tweak_id, name, reset=True)
         if action == "apply_registry":
             ids = data.get("ids")
             if not isinstance(ids, list):
@@ -380,9 +447,10 @@ def main() -> None:
     index = files("windows_tweaks").joinpath("web", "index.html")
     with as_file(index) as index_path:
         api = WebApi()
+        launch_index = _launch_assets(index_path, api.service.state_dir)
         window = webview.create_window(
             "Windows Tweaks",
-            index_path.as_uri(),
+            launch_index.as_uri(),
             js_api=api,
             width=1180,
             height=760,

@@ -99,6 +99,7 @@ function icon(name) {
     trash: svg`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
     sync: svg`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
     network: svg`<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/>`,
+    shield: svg`<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6Z"/><path d="m9 12 2 2 4-5"/>`,
     crash: svg`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
     check: svg`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
     warning: svg`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
@@ -530,7 +531,7 @@ class WindowsTweaksApp extends LitElement {
     .app-card .app-stats { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
     .app-card .toolbar { margin: 14px 0 0; margin-top: auto; }
     .app-actions {
-      display: grid; grid-template-columns: repeat(4, 34px);
+      display: grid; grid-template-columns: repeat(5, 34px);
       justify-content: end; gap: 6px; margin-top: auto; padding-top: 12px;
     }
     .app-actions .icon-action { margin: 0; }
@@ -1559,6 +1560,14 @@ class WindowsTweaksApp extends LitElement {
                 `)}
               </select>
               ` : ""}
+              <button class="action icon-action" aria-label="Reset registry value"
+                title="Reset to configured default"
+                @click=${() => this.perform("reset_registry_value", {
+                  tweak_id: row.item.id,
+                  name: row.value.name,
+                })}>
+                ${icon("sync")}
+              </button>
             </td>
             <td>${stateIcon(row.value.status)}</td></tr>
         `)}</tbody>
@@ -1755,6 +1764,10 @@ class WindowsTweaksApp extends LitElement {
           <button class="action icon-action" aria-label="Keep app" title="Keep app"
             @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "deselect" }); }}>
             ${icon("check")}
+          </button>
+          <button class="action icon-action" aria-label="Always keep app" title="Always keep app"
+            @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "protect" }); }}>
+            ${icon("shield")}
           </button>
           <button class="action icon-action" aria-label="Mark app for removal"
             title=${app.protected_by ? `Protected: ${app.protected_by}` : "Mark for removal"}
@@ -2111,9 +2124,30 @@ class WindowsTweaksApp extends LitElement {
 
   renderBackups() {
     const backups = this.data?.backups || [];
-    return html`<table><thead><tr><th>Created</th><th>Source</th><th>Values</th><th>Complete</th><th>Path</th></tr></thead>
+    return html`
+      <div class="toolbar">
+        <button class="action" @click=${() => this.openPalette(
+          "Import registry backup",
+          "Choose a portable Windows Tweaks backup archive. Import validates and stores it; it does not apply registry values.",
+          "backup_import",
+          {},
+        )}>Import backup</button>
+      </div>
+      <table><thead><tr><th>Created</th><th>Source</th><th>Values</th><th>Complete</th><th>Path</th><th></th></tr></thead>
       <tbody>${backups.map((item) => html`<tr><td>${item.created_at}</td><td>${item.source}</td>
-        <td>${item.value_count ?? "-"}</td><td>${item.complete ? "yes" : "no"}</td><td class="muted">${item.path}</td></tr>`)}</tbody></table>`;
+        <td>${item.value_count ?? "-"}</td><td>${item.complete ? "yes" : "no"}</td><td class="muted">${item.path}</td>
+        <td><span class="row-actions">
+          <button class="action" ?disabled=${!item.complete} @click=${() => this.openPalette(
+            "Restore registry backup",
+            `Restore ${item.value_count || 0} values from ${item.created_at}? Current values are captured into a new backup first.`,
+            "backup_restore",
+            { path: item.path },
+          )}>Restore</button>
+          <button class="action" ?disabled=${!item.complete} @click=${() => this.perform(
+            "backup_export",
+            { path: item.path },
+          )}>Export</button>
+        </span></td></tr>`)}</tbody></table>`;
   }
 
   renderAudit() {

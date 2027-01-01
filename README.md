@@ -171,8 +171,7 @@ You can also use `wintweaks-gui` after reinstalling the editable package. The
 desktop frontend is built from Lit web components and hosted in the native
 Microsoft Edge WebView2 window. The production application does not require
 Node.js; Node, Lit, and esbuild are only used when rebuilding the checked-in web
-assets with `npm --prefix ui run build`. `wintweaks-gui-tk` remains available as
-the legacy Tkinter fallback.
+assets with `npm --prefix ui run build`.
 
 The GUI requires administrator privileges. On Windows, a standard launch requests
 elevation with the Windows UAC prompt and starts one elevated GUI process. If the
@@ -268,11 +267,13 @@ wintweaks backups export "BACKUP_PATH" registry-backup.zip
 wintweaks backups import registry-backup.zip
 wintweaks audit list
 ```
-The primary GUI uses Microsoft Edge WebView2. End users do not need Node.js.
-The legacy Tkinter fallback can be launched with `wintweaks-gui-tk`; if Tkinter
-is missing from that optional fallback, modify or reinstall Python with the
-**tcl/tk and IDLE** component enabled. No Rust or C++ build tools are needed.
-This still requires Python: a standalone Windows installer has not been created.
+The GUI uses Microsoft Edge WebView2. End users do not need Node.js or Tkinter.
+No Rust or C++ build tools are needed. This still requires Python: a standalone
+Windows installer has not been created.
+
+Older editable-install launchers may still reference
+`windows_tweaks.gui:main`. That module now forwards to the WebView GUI, so an
+existing `wintweaks-gui.exe` no longer reopens the legacy Tkinter interface.
 
 ## Release security checks
 

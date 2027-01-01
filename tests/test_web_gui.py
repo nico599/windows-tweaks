@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from windows_tweaks.web_gui import WebApi
+from windows_tweaks.web_gui import WebApi, _launch_assets
 
 
 @pytest.fixture
@@ -183,6 +183,33 @@ def test_web_api_reports_package_version(service, monkeypatch):
     monkeypatch.setattr("windows_tweaks.web_gui.current_version", lambda: "0.3.0")
 
     assert WebApi(service).app_version() == "0.3.0"
+
+
+def test_web_api_ports_backup_workflows(service, monkeypatch):
+    service.restore.return_value = {"backup_path": "restored"}
+    service.export_backup.return_value = {"archive": "archive.zip"}
+    service.import_backup.return_value = {"backup_path": "imported"}
+    window = Mock()
+    window.create_file_dialog.side_effect = [
+        (str(Path("registry-backup.zip")),),
+        (str(Path("portable.zip")),),
+    ]
+    monkeypatch.setattr("windows_tweaks.web_gui._ACTIVE_WINDOW", window)
+    api = WebApi(service)
+
+    assert api.restore_backup("source")["backup_path"] == "restored"
+    assert api.export_backup("source")["archive"] == "archive.zip"
+    assert api.import_backup()["backup_path"] == "imported"
+    assert api.perform(
+        "reset_registry_value",
+        {"tweak_id": "privacy_test", "name": "AllowTelemetry"},
+    )
+
+    service.set_registry_value.assert_called_once_with(
+        "privacy_test",
+        "AllowTelemetry",
+        reset=True,
+    )
 
 
 def test_web_api_loads_only_requested_app_details(service):
@@ -374,3 +401,19 @@ def test_lit_assets_are_packaged():
     assert (root / "brand-icon.png").is_file()
     bundle = (root / "app.js").read_text(encoding="utf-8")
     assert "customElements.define" in bundle
+
+
+def test_launch_assets_use_content_hash_directory(tmp_path):
+    source = tmp_path / "package"
+    source.mkdir()
+    (source / "app.js").write_text("const version = 1;", encoding="utf-8")
+    (source / "index.html").write_text("<script src=\"./app.js\"></script>", encoding="utf-8")
+    (source / "brand-icon.png").write_bytes(b"png")
+    state = tmp_path / "state"
+
+    launch = _launch_assets(source / "index.html", state)
+
+    assert launch.parent.name
+    assert launch.read_text(encoding="utf-8").startswith("<script")
+    assert (launch.parent / "app.js").read_text(encoding="utf-8") == "const version = 1;"
+    assert (launch.parent / "brand-icon.png").read_bytes() == b"png"

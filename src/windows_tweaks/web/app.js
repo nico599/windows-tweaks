@@ -35,10 +35,10 @@ var T = globalThis, F = T.ShadowRoot && (T.ShadyCSS === void 0 || T.ShadyCSS.nat
 })(n) : n;
 
 // node_modules/@lit/reactive-element/reactive-element.js
-var { is: Pe, defineProperty: Ee, getOwnPropertyDescriptor: Le, getOwnPropertyNames: Ue, getOwnPropertySymbols: ze, getPrototypeOf: Oe } = Object, j = globalThis, de = j.trustedTypes, Re = de ? de.emptyScript : "", De = j.reactiveElementPolyfillSupport, z = (n, e) => n, Q = { toAttribute(n, e) {
+var { is: Pe, defineProperty: Ee, getOwnPropertyDescriptor: Le, getOwnPropertyNames: Ue, getOwnPropertySymbols: ze, getPrototypeOf: Re } = Object, j = globalThis, de = j.trustedTypes, Oe = de ? de.emptyScript : "", Ie = j.reactiveElementPolyfillSupport, z = (n, e) => n, Q = { toAttribute(n, e) {
   switch (e) {
     case Boolean:
-      n = n ? Re : null;
+      n = n ? Oe : null;
       break;
     case Object:
     case Array:
@@ -94,7 +94,7 @@ var $ = class extends HTMLElement {
   }
   static _$Ei() {
     if (this.hasOwnProperty(z("elementProperties"))) return;
-    let e = Oe(this);
+    let e = Re(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
@@ -245,26 +245,26 @@ var $ = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-$.elementStyles = [], $.shadowRootOptions = { mode: "open" }, $[z("elementProperties")] = /* @__PURE__ */ new Map(), $[z("finalized")] = /* @__PURE__ */ new Map(), De?.({ ReactiveElement: $ }), (j.reactiveElementVersions ??= []).push("2.1.2");
+$.elementStyles = [], $.shadowRootOptions = { mode: "open" }, $[z("elementProperties")] = /* @__PURE__ */ new Map(), $[z("finalized")] = /* @__PURE__ */ new Map(), Ie?.({ ReactiveElement: $ }), (j.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
-var ee = globalThis, ge = (n) => n, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, $e = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, Ie = `<${we}>`, M = document, R = () => M.createComment(""), D = (n) => n === null || typeof n != "object" && typeof n != "function", te = Array.isArray, Ne = (n) => te(n) || typeof n?.[Symbol.iterator] == "function", Y = `[ 	
-\f\r]`, O = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, be = />/g, S = RegExp(`>|${Y}(?:([^\\s"'>=/]+)(${Y}*=${Y}*(?:[^ 	
+var ee = globalThis, ge = (n) => n, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, $e = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, De = `<${we}>`, M = document, O = () => M.createComment(""), I = (n) => n === null || typeof n != "object" && typeof n != "function", te = Array.isArray, Ne = (n) => te(n) || typeof n?.[Symbol.iterator] == "function", Y = `[ 	
+\f\r]`, R = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, be = />/g, S = RegExp(`>|${Y}(?:([^\\s"'>=/]+)(${Y}*=${Y}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, ye = /"/g, ke = /^(?:script|style|textarea|title)$/i, ie = (n) => (e, ...t) => ({ _$litType$: n, strings: e, values: t }), d = ie(1), m = ie(2), Ke = ie(3), C = /* @__PURE__ */ Symbol.for("lit-noChange"), f = /* @__PURE__ */ Symbol.for("lit-nothing"), xe = /* @__PURE__ */ new WeakMap(), A = M.createTreeWalker(M, 129);
 function _e(n, e) {
   if (!te(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return me !== void 0 ? me.createHTML(e) : e;
 }
 var Te = (n, e) => {
-  let t = n.length - 1, i = [], a, s = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", c = O;
+  let t = n.length - 1, i = [], a, s = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", c = R;
   for (let p = 0; p < t; p++) {
     let h = n[p], r, v, l = -1, o = 0;
-    for (; o < h.length && (c.lastIndex = o, v = c.exec(h), v !== null); ) o = c.lastIndex, c === O ? v[1] === "!--" ? c = ve : v[1] !== void 0 ? c = be : v[2] !== void 0 ? (ke.test(v[2]) && (a = RegExp("</" + v[2], "g")), c = S) : v[3] !== void 0 && (c = S) : c === S ? v[0] === ">" ? (c = a ?? O, l = -1) : v[1] === void 0 ? l = -2 : (l = c.lastIndex - v[2].length, r = v[1], c = v[3] === void 0 ? S : v[3] === '"' ? ye : fe) : c === ye || c === fe ? c = S : c === ve || c === be ? c = O : (c = S, a = void 0);
+    for (; o < h.length && (c.lastIndex = o, v = c.exec(h), v !== null); ) o = c.lastIndex, c === R ? v[1] === "!--" ? c = ve : v[1] !== void 0 ? c = be : v[2] !== void 0 ? (ke.test(v[2]) && (a = RegExp("</" + v[2], "g")), c = S) : v[3] !== void 0 && (c = S) : c === S ? v[0] === ">" ? (c = a ?? R, l = -1) : v[1] === void 0 ? l = -2 : (l = c.lastIndex - v[2].length, r = v[1], c = v[3] === void 0 ? S : v[3] === '"' ? ye : fe) : c === ye || c === fe ? c = S : c === ve || c === be ? c = R : (c = S, a = void 0);
     let u = c === S && n[p + 1].startsWith("/>") ? " " : "";
-    s += c === O ? h + Ie : l >= 0 ? (i.push(r), h.slice(0, l) + $e + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
+    s += c === R ? h + De : l >= 0 ? (i.push(r), h.slice(0, l) + $e + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
   }
   return [_e(n, s + (n[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
-}, I = class n {
+}, D = class n {
   constructor({ strings: e, _$litType$: t }, i) {
     let a;
     this.parts = [];
@@ -283,8 +283,8 @@ var Te = (n, e) => {
           let l = a.textContent.split(k), o = l.length - 1;
           if (o > 0) {
             a.textContent = B ? B.emptyScript : "";
-            for (let u = 0; u < o; u++) a.append(l[u], R()), A.nextNode(), h.push({ type: 2, index: ++s });
-            a.append(l[o], R());
+            for (let u = 0; u < o; u++) a.append(l[u], O()), A.nextNode(), h.push({ type: 2, index: ++s });
+            a.append(l[o], O());
           }
         }
       } else if (a.nodeType === 8) if (a.data === we) h.push({ type: 2, index: s });
@@ -302,7 +302,7 @@ var Te = (n, e) => {
 };
 function P(n, e, t = n, i) {
   if (e === C) return e;
-  let a = i !== void 0 ? t._$Co?.[i] : t._$Cl, s = D(e) ? void 0 : e._$litDirective$;
+  let a = i !== void 0 ? t._$Co?.[i] : t._$Cl, s = I(e) ? void 0 : e._$litDirective$;
   return a?.constructor !== s && (a?._$AO?.(!1), s === void 0 ? a = void 0 : (a = new s(n), a._$AT(n, t, i)), i !== void 0 ? (t._$Co ??= [])[i] = a : t._$Cl = a), a !== void 0 && (e = P(n, a._$AS(n, e.values), a, i)), e;
 }
 var J = class {
@@ -350,7 +350,7 @@ var J = class {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = P(this, e, t), D(e) ? e === f || e == null || e === "" ? (this._$AH !== f && this._$AR(), this._$AH = f) : e !== this._$AH && e !== C && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Ne(e) ? this.k(e) : this._(e);
+    e = P(this, e, t), I(e) ? e === f || e == null || e === "" ? (this._$AH !== f && this._$AR(), this._$AH = f) : e !== this._$AH && e !== C && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Ne(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -359,10 +359,10 @@ var J = class {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== f && D(this._$AH) ? this._$AA.nextSibling.data = e : this.T(M.createTextNode(e)), this._$AH = e;
+    this._$AH !== f && I(this._$AH) ? this._$AA.nextSibling.data = e : this.T(M.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    let { values: t, _$litType$: i } = e, a = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = I.createElement(_e(i.h, i.h[0]), this.options)), i);
+    let { values: t, _$litType$: i } = e, a = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = D.createElement(_e(i.h, i.h[0]), this.options)), i);
     if (this._$AH?._$AD === a) this._$AH.p(t);
     else {
       let s = new J(a, this), c = s.u(this.options);
@@ -371,12 +371,12 @@ var J = class {
   }
   _$AC(e) {
     let t = xe.get(e.strings);
-    return t === void 0 && xe.set(e.strings, t = new I(e)), t;
+    return t === void 0 && xe.set(e.strings, t = new D(e)), t;
   }
   k(e) {
     te(this._$AH) || (this._$AH = [], this._$AR());
     let t = this._$AH, i, a = 0;
-    for (let s of e) a === t.length ? t.push(i = new n(this.O(R()), this.O(R()), this, this.options)) : i = t[a], i._$AI(s), a++;
+    for (let s of e) a === t.length ? t.push(i = new n(this.O(O()), this.O(O()), this, this.options)) : i = t[a], i._$AI(s), a++;
     a < t.length && (this._$AR(i && i._$AB.nextSibling, a), t.length = a);
   }
   _$AR(e = this._$AA.nextSibling, t) {
@@ -400,10 +400,10 @@ var J = class {
   }
   _$AI(e, t = this, i, a) {
     let s = this.strings, c = !1;
-    if (s === void 0) e = P(this, e, t, 0), c = !D(e) || e !== this._$AH && e !== C, c && (this._$AH = e);
+    if (s === void 0) e = P(this, e, t, 0), c = !I(e) || e !== this._$AH && e !== C, c && (this._$AH = e);
     else {
       let p = e, h, r;
-      for (e = s[0], h = 0; h < s.length - 1; h++) r = P(this, p[i + h], t, h), r === C && (r = this._$AH[h]), c ||= !D(r) || r !== this._$AH[h], r === f ? e = f : e !== f && (e += (r ?? "") + s[h + 1]), this._$AH[h] = r;
+      for (e = s[0], h = 0; h < s.length - 1; h++) r = P(this, p[i + h], t, h), r === C && (r = this._$AH[h]), c ||= !I(r) || r !== this._$AH[h], r === f ? e = f : e !== f && (e += (r ?? "") + s[h + 1]), this._$AH[h] = r;
     }
     c && !a && this.j(e);
   }
@@ -448,12 +448,12 @@ var J = class {
   }
 };
 var Fe = ee.litHtmlPolyfillSupport;
-Fe?.(I, N), (ee.litHtmlVersions ??= []).push("3.3.3");
+Fe?.(D, N), (ee.litHtmlVersions ??= []).push("3.3.3");
 var Se = (n, e, t) => {
   let i = t?.renderBefore ?? e, a = i._$litPart$;
   if (a === void 0) {
     let s = t?.renderBefore ?? null;
-    i._$litPart$ = a = new N(e.insertBefore(R(), s), s, void 0, t ?? {});
+    i._$litPart$ = a = new N(e.insertBefore(O(), s), s, void 0, t ?? {});
   }
   return a._$AI(n), a;
 };
@@ -581,6 +581,7 @@ function y(n) {
     trash: m`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
     sync: m`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
     network: m`<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/>`,
+    shield: m`<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6Z"/><path d="m9 12 2 2 4-5"/>`,
     crash: m`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
     check: m`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
     warning: m`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
@@ -976,7 +977,7 @@ var re = class extends _ {
     .app-card .app-stats { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
     .app-card .toolbar { margin: 14px 0 0; margin-top: auto; }
     .app-actions {
-      display: grid; grid-template-columns: repeat(4, 34px);
+      display: grid; grid-template-columns: repeat(5, 34px);
       justify-content: end; gap: 6px; margin-top: auto; padding-top: 12px;
     }
     .app-actions .icon-action { margin: 0; }
@@ -1747,6 +1748,14 @@ var re = class extends _ {
                 `)}
               </select>
               ` : ""}
+              <button class="action icon-action" aria-label="Reset registry value"
+                title="Reset to configured default"
+                @click=${() => this.perform("reset_registry_value", {
+      tweak_id: o.item.id,
+      name: o.value.name
+    })}>
+                ${y("sync")}
+              </button>
             </td>
             <td>${l(o.value.status)}</td></tr>
         `)}</tbody>
@@ -1926,6 +1935,12 @@ var re = class extends _ {
         g.stopPropagation(), this.perform("app_decision", { names: [r.name], decision: "deselect" });
       }}>
             ${y("check")}
+          </button>
+          <button class="action icon-action" aria-label="Always keep app" title="Always keep app"
+            @click=${(g) => {
+        g.stopPropagation(), this.perform("app_decision", { names: [r.name], decision: "protect" });
+      }}>
+            ${y("shield")}
           </button>
           <button class="action icon-action" aria-label="Mark app for removal"
             title=${r.protected_by ? `Protected: ${r.protected_by}` : "Mark for removal"}
@@ -2266,9 +2281,30 @@ Recent and locked files are excluded.`,
   }
   renderBackups() {
     let e = this.data?.backups || [];
-    return d`<table><thead><tr><th>Created</th><th>Source</th><th>Values</th><th>Complete</th><th>Path</th></tr></thead>
+    return d`
+      <div class="toolbar">
+        <button class="action" @click=${() => this.openPalette(
+      "Import registry backup",
+      "Choose a portable Windows Tweaks backup archive. Import validates and stores it; it does not apply registry values.",
+      "backup_import",
+      {}
+    )}>Import backup</button>
+      </div>
+      <table><thead><tr><th>Created</th><th>Source</th><th>Values</th><th>Complete</th><th>Path</th><th></th></tr></thead>
       <tbody>${e.map((t) => d`<tr><td>${t.created_at}</td><td>${t.source}</td>
-        <td>${t.value_count ?? "-"}</td><td>${t.complete ? "yes" : "no"}</td><td class="muted">${t.path}</td></tr>`)}</tbody></table>`;
+        <td>${t.value_count ?? "-"}</td><td>${t.complete ? "yes" : "no"}</td><td class="muted">${t.path}</td>
+        <td><span class="row-actions">
+          <button class="action" ?disabled=${!t.complete} @click=${() => this.openPalette(
+      "Restore registry backup",
+      `Restore ${t.value_count || 0} values from ${t.created_at}? Current values are captured into a new backup first.`,
+      "backup_restore",
+      { path: t.path }
+    )}>Restore</button>
+          <button class="action" ?disabled=${!t.complete} @click=${() => this.perform(
+      "backup_export",
+      { path: t.path }
+    )}>Export</button>
+        </span></td></tr>`)}</tbody></table>`;
   }
   renderAudit() {
     return d`<table><thead><tr><th>Time</th><th>Operation</th><th>Result</th><th>Changes</th></tr></thead>

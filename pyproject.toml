@@ -16,7 +16,6 @@ dev = ["pytest>=7"]
 [project.scripts]
 wintweaks = "windows_tweaks.cli:main"
 wintweaks-gui = "windows_tweaks.web_gui:main"
-wintweaks-gui-tk = "windows_tweaks.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
