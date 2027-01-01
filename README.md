@@ -159,10 +159,16 @@ After installing the project as described above, start the GUI from the
 checkout in PowerShell:
 
 ```powershell
-python -m windows_tweaks.gui
+python -m windows_tweaks.web_gui
 ```
 
-You can also use `wintweaks-gui` after reinstalling the editable package.
+You can also use `wintweaks-gui` after reinstalling the editable package. The
+desktop frontend is built from Lit web components and hosted in the native
+Microsoft Edge WebView2 window. The production application does not require
+Node.js; Node, Lit, and esbuild are only used when rebuilding the checked-in web
+assets with `npm --prefix ui run build`. `wintweaks-gui-tk` remains available as
+the legacy Tkinter fallback.
+
 The GUI requires administrator privileges. On Windows, a standard launch requests
 elevation with the Windows UAC prompt and starts one elevated GUI process. If the
 prompt is declined or elevation cannot be started, the original process exits

@@ -294,11 +294,38 @@ def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
                 "reversible": False,
                 "supported": False,
             },
+            {
+                "id": "old-windows-temp",
+                "name": "Old Windows temporary files",
+                "description": "Old Windows temporary data",
+                "item_count": 2,
+                "size_bytes": 2048,
+                "reversible": False,
+                "supported": True,
+            },
+            {
+                "id": "old-crash-dumps",
+                "name": "Old crash dumps",
+                "description": "Old Windows crash reports",
+                "item_count": 1,
+                "size_bytes": 1024,
+                "reversible": False,
+                "supported": True,
+            },
+            {
+                "id": "recycle-bin",
+                "name": "Recycle Bin",
+                "description": "Items in this account's Recycle Bin",
+                "item_count": 3,
+                "size_bytes": 3072,
+                "reversible": False,
+                "supported": True,
+            },
         ],
         "summary": {
-            "categories": 2,
-            "known_size_bytes": 4096,
-            "known_item_count": 4,
+            "categories": 5,
+            "known_size_bytes": 10240,
+            "known_item_count": 10,
         },
     })
 
@@ -308,16 +335,17 @@ def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
     assert not app.table.grid_info()
     assert app.cleanup_cards.grid_info()
     cards = app.cleanup_card_body.winfo_children()
-    assert len(cards) == 2
-    assert cards[0].grid_info()["column"] == 0
-    assert cards[1].grid_info()["column"] == 1
+    assert len(cards) == 5
+    assert [(card.grid_info()["row"], card.grid_info()["column"]) for card in cards] == [
+        (0, 0), (0, 1), (0, 2), (0, 3), (1, 0),
+    ]
     buttons = [
         child
         for card in cards
         for child in card.winfo_children()
         if isinstance(child, ttk.Button)
     ]
-    assert [button.cget("text") for button in buttons] == ["Run", "Run"]
+    assert [button.cget("text") for button in buttons] == ["Run"] * 5
     assert not buttons[0].instate(["disabled"])
     assert buttons[1].instate(["disabled"])
     icons = [
@@ -334,6 +362,15 @@ def test_cleanup_workspace_uses_action_cards_not_a_table(app, monkeypatch):
         if isinstance(child, ttk.Label)
     ]
     assert "Available" not in labels and "Unavailable" not in labels
+    previews = []
+    monkeypatch.setattr(app, "_preview_maintenance", lambda rows: previews.append(rows))
+    app.cleanup_run_all.invoke()
+    assert [item["id"] for item in previews[0]] == [
+        "old-user-temp",
+        "old-windows-temp",
+        "old-crash-dumps",
+        "recycle-bin",
+    ]
 
 
 def test_services_workspace_is_separate_from_maintenance(app, monkeypatch):
@@ -668,14 +705,22 @@ def test_preview_dialog_handles_bulk_text_and_confirmation(app):
     app.root.update_idletasks()
 
     def accept():
-        dialog = next(child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel))
+        dialog = app._command_palette
+        assert dialog is not None
+        assert dialog.master is app.root
         geometry["dialog"] = (
             dialog.winfo_rootx(),
             dialog.winfo_rooty(),
             dialog.winfo_width(),
             dialog.winfo_height(),
         )
-        buttons = next(child for child in dialog.winfo_children() if isinstance(child, ttk.Frame))
+        panel = dialog.winfo_children()[0]
+        buttons = next(
+            child
+            for child in panel.winfo_children()
+            if isinstance(child, ttk.Frame)
+            and any(isinstance(item, ttk.Button) for item in child.winfo_children())
+        )
         next(child for child in buttons.winfo_children() if child.cget("text") == "Apply").invoke()
 
     app.root.after(50, accept)
@@ -686,6 +731,11 @@ def test_preview_dialog_handles_bulk_text_and_confirmation(app):
     assert dialog_x + dialog_width <= root_x + app.root.winfo_width()
     assert root_y <= dialog_y
     assert dialog_y + dialog_height <= root_y + app.root.winfo_height()
+    assert app._command_palette is None
+    assert not any(
+        isinstance(child, tk.Toplevel)
+        for child in app.root.winfo_children()
+    )
 
 
 def test_registry_value_dialog_selects_documented_meaning(app):

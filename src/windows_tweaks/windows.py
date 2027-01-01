@@ -168,7 +168,7 @@ def require_admin() -> None:
             )
 
 
-def relaunch_gui_as_admin() -> None:
+def relaunch_gui_as_admin(module: str = "windows_tweaks.gui") -> None:
     if os.name != "nt":
         raise OSError("Automatic elevation is available only on Windows.")
     try:
@@ -176,7 +176,7 @@ def relaunch_gui_as_admin() -> None:
             None,
             "runas",
             sys.executable,
-            subprocess.list2cmdline(["-m", "windows_tweaks.gui"]),
+            subprocess.list2cmdline(["-m", module]),
             os.getcwd(),
             1,
         )

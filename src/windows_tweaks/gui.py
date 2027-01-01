@@ -698,6 +698,13 @@ class WindowsTweaksApp:
             self.table_actions, text="Refresh", command=self.refresh_page, style="Secondary.TButton"
         )
         self.refresh.pack(side="left")
+        self.cleanup_run_all = ttk.Button(
+            self.table_actions,
+            text="Run all",
+            command=self._run_all_cleanup,
+            style="Primary.TButton",
+        )
+        self.cleanup_run_all.pack_forget()
         self.actions_button = ttk.Menubutton(
             self.table_actions, text="More actions", style="Secondary.TMenubutton"
         )
@@ -723,61 +730,17 @@ class WindowsTweaksApp:
         ttk.Label(self.table_actions, textvariable=self.selection_count,
                   style="Muted.TLabel").pack(side="left", padx=(16, 0))
         self.context_menu = tk.Menu(root, tearoff=False)
-        self.table_surface = tk.Canvas(
-            self.results,
-            background=THEME["background"],
-            borderwidth=0,
-            highlightthickness=0,
-        )
-        self.table_surface.grid(row=1, column=0, columnspan=2, sticky="nsew")
-        table_body = ttk.Frame(self.table_surface, style="Page.TFrame")
-        table_body.columnconfigure(0, weight=1)
-        table_body.rowconfigure(0, weight=1)
-        table_window = self.table_surface.create_window(
-            8, 8, window=table_body, anchor="nw"
-        )
-        self.table = ttk.Treeview(table_body, show="headings", style="Material.Treeview")
-        self.table.grid(row=0, column=0, sticky="nsew")
+        self.table = ttk.Treeview(self.results, show="headings", style="Material.Treeview")
+        self.table.grid(row=1, column=0, sticky="nsew")
         self.vertical = MaterialScrollbar(
-            table_body, orient="vertical", command=self.table.yview,
-            grid_row=0, grid_column=1, sticky="ns"
+            self.results, orient="vertical", command=self.table.yview,
+            grid_row=1, grid_column=1, sticky="ns"
         )
         self.horizontal = MaterialScrollbar(
-            table_body, orient="horizontal", command=self.table.xview,
-            grid_row=1, grid_column=0, sticky="ew"
+            self.results, orient="horizontal", command=self.table.xview,
+            grid_row=2, grid_column=0, sticky="ew"
         )
         self.table.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
-
-        def resize_table_surface(event: tk.Event) -> None:
-            width, height = max(event.width, 16), max(event.height, 16)
-            self.table_surface.delete("surface")
-            radius = 10
-            self.table_surface.create_rectangle(
-                radius, 0, width - radius, height,
-                fill=THEME["surface"], outline="", tags="surface",
-            )
-            self.table_surface.create_rectangle(
-                0, radius, width, height - radius,
-                fill=THEME["surface"], outline="", tags="surface",
-            )
-            for x0, y0 in (
-                (0, 0),
-                (width - radius * 2, 0),
-                (0, height - radius * 2),
-                (width - radius * 2, height - radius * 2),
-            ):
-                self.table_surface.create_oval(
-                    x0, y0, x0 + radius * 2, y0 + radius * 2,
-                    fill=THEME["surface"], outline="", tags="surface",
-                )
-            self.table_surface.itemconfigure(
-                table_window,
-                width=width - 16,
-                height=height - 16,
-            )
-            self.table_surface.tag_lower("surface")
-
-        self.table_surface.bind("<Configure>", resize_table_surface)
         self.details = tk.StringVar(root)
         details_card = ttk.Frame(self.results, style="Card.TFrame", padding=16)
         details_card.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
@@ -853,8 +816,11 @@ class WindowsTweaksApp:
 
         self.cleanup_card_body.bind("<Configure>", resize_cleanup_cards)
         cleanup_canvas.bind("<Configure>", resize_cleanup_cards)
-        self.cleanup_card_body.columnconfigure((0, 1), weight=1, uniform="cleanup")
+        self.cleanup_card_body.columnconfigure(
+            (0, 1, 2, 3), weight=1, uniform="cleanup"
+        )
         self.cleanup_cards.grid_remove()
+        self._cleanup_items: list[dict] = []
         self.table_primary = ttk.Button(
             self.results, text="Review selected changes", command=self._primary_table_action,
             style="Primary.TButton"
@@ -1087,6 +1053,24 @@ class WindowsTweaksApp:
             foreground=THEME["text"], font=self.body_font
         )
         style.configure(
+            "CommandPalette.TFrame",
+            background=THEME["surface"],
+            relief="flat",
+            borderwidth=0,
+        )
+        style.configure(
+            "CommandPaletteTitle.TLabel",
+            background=THEME["surface"],
+            foreground=THEME["text"],
+            font=self.card_title_font,
+        )
+        style.configure(
+            "CommandPaletteHint.TLabel",
+            background=THEME["surface"],
+            foreground=THEME["muted"],
+            font=self.caption_font,
+        )
+        style.configure(
             "TButton", font=self.body_bold_font, padding=(14, 8), borderwidth=0
         )
         style.configure(
@@ -1139,7 +1123,16 @@ class WindowsTweaksApp:
         )
         style.configure(
             "Material.Treeview.Heading", background=THEME["surface_variant"],
-            foreground=THEME["muted"], font=self.caption_font, padding=(10, 8)
+            foreground=THEME["muted"], font=self.caption_font, padding=(10, 8),
+            borderwidth=0, relief="flat",
+        )
+        style.map(
+            "Material.Treeview.Heading",
+            background=[
+                ("active", THEME["surface_high"]),
+                ("!active", THEME["surface_variant"]),
+            ],
+            relief=[("active", "flat"), ("!active", "flat")],
         )
 
     def _build_overview(self) -> None:
@@ -1384,7 +1377,6 @@ class WindowsTweaksApp:
             self.results.grid()
             self.setup.grid_remove()
             if name == "Apps":
-                self.table_surface.grid_remove()
                 self.table.grid_remove()
                 self.vertical.grid_remove()
                 self.horizontal.grid_remove()
@@ -1392,7 +1384,6 @@ class WindowsTweaksApp:
                 self.cleanup_cards.grid_remove()
                 self.app_cards.grid()
             elif name == "Cleanup":
-                self.table_surface.grid_remove()
                 self.table.grid_remove()
                 self.vertical.grid_remove()
                 self.horizontal.grid_remove()
@@ -1402,7 +1393,6 @@ class WindowsTweaksApp:
             else:
                 self.app_cards.grid_remove()
                 self.cleanup_cards.grid_remove()
-                self.table_surface.grid()
                 self.table.grid()
                 self.vertical.grid()
                 self.horizontal.grid()
@@ -1421,7 +1411,6 @@ class WindowsTweaksApp:
             self.results.grid()
             self.app_cards.grid_remove()
             self.cleanup_cards.grid_remove()
-            self.table_surface.grid_remove()
             self.table.grid_remove()
             self.vertical.grid_remove()
             self.horizontal.grid_remove()
@@ -1454,6 +1443,7 @@ class WindowsTweaksApp:
             self.table.heading(column, text=column)
             self.table.column(column, width=TABLE_WIDTHS[column], minwidth=60, stretch=False)
         self._configure_actions(page)
+        self.cleanup_run_all.pack_forget()
         if page == "Registry backups":
             self.actions_button.pack_forget()
             self.app_removals_filter.pack_forget()
@@ -1468,6 +1458,9 @@ class WindowsTweaksApp:
                 self.app_removals_filter.pack(side="left", padx=(8, 0))
             else:
                 self.app_removals_filter.pack_forget()
+                self.cleanup_run_all.pack(
+                    side="left", padx=(8, 0), after=self.refresh
+                )
         else:
             self.export_backup_button.pack_forget()
             self.import_backup_button.pack_forget()
@@ -1776,6 +1769,11 @@ class WindowsTweaksApp:
         for child in self.cleanup_card_body.winfo_children():
             child.destroy()
         items = data["items"]
+        self._cleanup_items = list(items)
+        if any(item["supported"] for item in items):
+            self.cleanup_run_all.state(["!disabled"])
+        else:
+            self.cleanup_run_all.state(["disabled"])
         for index, item in enumerate(items):
             supported = bool(item["supported"])
             card_style = (
@@ -1798,13 +1796,13 @@ class WindowsTweaksApp:
                 style=card_style,
                 padding=(16, 14),
             )
-            row, column = divmod(index, 2)
+            row, column = divmod(index, 4)
             card.grid(
                 row=row,
                 column=column,
                 sticky="nsew",
-                padx=(0 if column == 0 else 8, 8 if column == 0 else 0),
-                pady=(0, 12),
+                padx=5,
+                pady=(0, 10),
             )
             card.columnconfigure(1, weight=1)
             icon_background = (
@@ -1820,7 +1818,7 @@ class WindowsTweaksApp:
                 borderwidth=0,
                 highlightthickness=0,
             )
-            icon.grid(row=0, column=0, rowspan=3, sticky="n", padx=(0, 12))
+            icon.grid(row=0, column=0, sticky="nw", padx=(0, 10), pady=(1, 0))
             _draw_cleanup_icon(
                 icon,
                 item["id"],
@@ -1830,14 +1828,16 @@ class WindowsTweaksApp:
                 card,
                 text=item["name"],
                 style=title_style,
-            ).grid(row=0, column=1, sticky="w")
+                wraplength=120,
+                justify="left",
+            ).grid(row=0, column=1, sticky="nw")
             ttk.Label(
                 card,
                 text=item["description"],
                 style=muted_style,
-                wraplength=300,
+                wraplength=155,
                 justify="left",
-            ).grid(row=1, column=1, sticky="w", pady=(4, 10))
+            ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 6))
             details = (
                 f"{item['item_count']} items"
                 if item["item_count"] is not None
@@ -1849,7 +1849,7 @@ class WindowsTweaksApp:
                 card,
                 text=details,
                 style=muted_style,
-            ).grid(row=2, column=1, sticky="w")
+            ).grid(row=2, column=0, columnspan=2, sticky="w")
             action = ttk.Button(
                 card,
                 text="Run",
@@ -1858,12 +1858,23 @@ class WindowsTweaksApp:
                 ),
                 style="Primary.TButton",
             )
-            action.grid(row=3, column=1, sticky="e", pady=(10, 0))
+            action.grid(
+                row=3, column=0, columnspan=2, sticky="e", pady=(10, 0)
+            )
             if not supported:
                 action.state(["disabled"])
         self.selection_count.set(
             f"{len(items)} cleanup categor{'y' if len(items) == 1 else 'ies'}"
         )
+
+    def _run_all_cleanup(self) -> None:
+        actions = [
+            {"kind": "cleanup", **item}
+            for item in self._cleanup_items
+            if item["supported"]
+        ]
+        if actions:
+            self._preview_maintenance(actions)
 
     def _selected_rows(self) -> list[dict]:
         rows = [self._row_data[row] for row in self.table.selection() if row in self._row_data]
@@ -2084,40 +2095,77 @@ class WindowsTweaksApp:
         self, title: str, text: str, *, confirm: bool = False,
         confirm_label: str = "Apply",
     ) -> bool:
-        dialog = tk.Toplevel(self.root)
-        dialog.title(title)
-        dialog.transient(self.root)
-        dialog.columnconfigure(0, weight=1)
-        dialog.rowconfigure(0, weight=1)
-        preview = tk.Text(dialog, wrap="word", width=90, height=20)
-        preview.grid(row=0, column=0, sticky="nsew", padx=(12, 0), pady=12)
-        scrollbar = MaterialScrollbar(
-            dialog, orient="vertical", command=preview.yview,
-            grid_row=0, grid_column=1, sticky="ns",
+        dialog = tk.Frame(
+            self.root,
+            name="command_palette",
+            background=THEME["outline"],
+            padx=1,
+            pady=1,
         )
-        scrollbar.grid_configure(padx=(0, 12), pady=12)
+        self._command_palette = dialog
+        dialog.place(relx=0.5, rely=0.08, anchor="n", relwidth=0.72)
+        panel = ttk.Frame(dialog, style="CommandPalette.TFrame", padding=(20, 18))
+        panel.pack(fill="both", expand=True)
+        panel.columnconfigure(0, weight=1)
+        header = ttk.Frame(panel, style="CommandPalette.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        ttk.Label(
+            header,
+            text=title,
+            style="CommandPaletteTitle.TLabel",
+        ).grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            header,
+            text="Esc cancel",
+            style="CommandPaletteHint.TLabel",
+        ).grid(row=0, column=1, sticky="e")
+        preview = tk.Text(
+            panel,
+            wrap="word",
+            width=78,
+            height=16,
+            borderwidth=0,
+            highlightthickness=0,
+            background=THEME["surface"],
+            foreground=THEME["text"],
+            insertbackground=THEME["text"],
+        )
+        preview.grid(row=1, column=0, sticky="nsew", padx=(0, 8), pady=(14, 12))
+        scrollbar = MaterialScrollbar(
+            panel, orient="vertical", command=preview.yview,
+            grid_row=1, grid_column=1, sticky="ns",
+        )
+        scrollbar.grid_configure(pady=(14, 12))
         preview.configure(yscrollcommand=scrollbar.set)
         preview.insert("1.0", text)
         preview.configure(state="disabled")
-        buttons = ttk.Frame(dialog)
-        buttons.grid(row=1, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
-        confirmed = tk.BooleanVar(dialog, value=False)
+        buttons = ttk.Frame(panel, style="CommandPalette.TFrame")
+        buttons.grid(row=2, column=0, columnspan=2, sticky="e")
+        accepted = {"value": False}
 
         def finish(accept: bool) -> None:
-            confirmed.set(accept)
+            accepted["value"] = accept
+            dialog.grab_release()
             dialog.destroy()
+            self._command_palette = None
 
         ttk.Button(buttons, text="Cancel" if confirm else "Close",
-                   command=lambda: finish(False)).pack(side="right")
+                   command=lambda: finish(False), style="Secondary.TButton").pack(side="right")
         if confirm:
-            ttk.Button(buttons, text=confirm_label, command=lambda: finish(True)).pack(
-                side="right", padx=(0, 8)
-            )
-        dialog.protocol("WM_DELETE_WINDOW", lambda: finish(False))
-        _position_window(dialog, self.root)
+            ttk.Button(
+                buttons,
+                text=confirm_label,
+                command=lambda: finish(True),
+                style="Primary.TButton",
+            ).pack(side="right", padx=(0, 8))
+        dialog.bind("<Escape>", lambda _event: finish(False))
+        dialog.bind("<Return>", lambda _event: finish(confirm))
+        self.root.update_idletasks()
+        dialog.focus_set()
         dialog.grab_set()
         self.root.wait_window(dialog)
-        return bool(confirmed.get())
+        return accepted["value"]
 
     def _show_apply_result(self, result: dict) -> None:
         lines = []

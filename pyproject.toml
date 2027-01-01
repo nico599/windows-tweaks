@@ -8,20 +8,21 @@ version = "0.2.0"
 description = "Windows registry and AppX management"
 requires-python = ">=3.9"
 readme = "README.md"
-dependencies = ["click>=8", "PyYAML>=6"]
+dependencies = ["click>=8", "PyYAML>=6", "pywebview>=5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 
 [project.scripts]
 wintweaks = "windows_tweaks.cli:main"
-wintweaks-gui = "windows_tweaks.gui:main"
+wintweaks-gui = "windows_tweaks.web_gui:main"
+wintweaks-gui-tk = "windows_tweaks.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-windows_tweaks = ["data/*.yaml"]
+windows_tweaks = ["data/*.yaml", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -27,6 +27,7 @@ env.bak/
 venv.bak/
 .pytest_cache/
 gui/target/
+ui/node_modules/
 .coverage
 htmlcov/
 .vscode/
