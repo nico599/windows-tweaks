@@ -170,17 +170,21 @@ def test_service_live_details_parse_process_metrics(monkeypatch):
         "executable": r"C:\Windows\System32\svchost.exe",
         "sampled_at": "2027-01-01T00:00:00Z",
     }
-    monkeypatch.setattr(windows, "_run_powershell", lambda script: SimpleNamespace(
-        returncode=0,
-        stdout=json.dumps(payload),
-        stderr="",
-    ))
+    scripts = []
+
+    def run(script):
+        scripts.append(script)
+        return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(windows, "_run_powershell", run)
 
     result = Services().live_details("WSearch")
 
     assert result["shared_process"] is True
     assert result["memory_bytes"] == 524288
     assert result["cpu_percent"] == 0.75
+    assert "$processId=" in scripts[0]
+    assert "$pid=" not in scripts[0]
 
 
 def test_visual_effects_read_and_write_through_system_parameters(monkeypatch):

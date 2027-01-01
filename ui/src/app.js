@@ -98,6 +98,7 @@ function icon(name) {
     windows: svg`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
     trash: svg`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
     sync: svg`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
+    network: svg`<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/>`,
     crash: svg`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
     check: svg`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
     warning: svg`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
@@ -147,17 +148,19 @@ function appColor(name) {
 }
 
 function sparkline(values, color) {
-  if (!values.length) return html`<span class="muted">No samples yet</span>`;
+  const validValues = values.filter((value) => Number.isFinite(value));
+  if (!validValues.length) return html`<span class="muted">—</span>`;
   const width = 120;
   const height = 30;
-  const max = Math.max(...values, 1);
-  const min = Math.min(...values, 0);
+  const max = Math.max(...validValues, 1);
+  const min = Math.min(...validValues, 0);
   const range = Math.max(max - min, 1);
   const points = values.map((value, index) => {
+    if (!Number.isFinite(value)) return null;
     const x = values.length === 1 ? width / 2 : index * width / (values.length - 1);
     const y = height - ((value - min) / range) * (height - 4) - 2;
     return `${x},${y}`;
-  }).join(" ");
+  }).filter(Boolean).join(" ");
   return html`
     <svg class="sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true">
       <line x1="0" y1="1" x2="${width}" y2="1"
@@ -186,7 +189,7 @@ function cacheLabel(cache) {
 
 function metricValue(samples, field, mode) {
   const values = samples
-    .map((sample) => Number(sample?.[field]))
+    .map((sample) => sample?.[field] == null ? null : Number(sample[field]))
     .filter((value) => Number.isFinite(value));
   if (!values.length) return null;
   if (mode === "min") return Math.min(...values);
@@ -462,6 +465,10 @@ class WindowsTweaksApp extends LitElement {
     .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .cleanup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .app-grid { grid-template-columns: 1fr; }
+    .pagination {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #e4e8ee;
+    }
     .app-store-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 14px;
@@ -555,6 +562,15 @@ class WindowsTweaksApp extends LitElement {
     .overview-card button { align-self: flex-start; margin-top: auto; }
     .row-actions { display: inline-flex; gap: 6px; }
     .row-actions .action { min-width: 78px; padding-inline: 10px; }
+    .icon-action {
+      width: 34px; min-width: 34px !important; height: 34px;
+      min-height: 34px !important; padding: 7px !important;
+      display: inline-grid; place-items: center;
+    }
+    .icon-action svg {
+      width: 17px; height: 17px; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    }
     .cleanup-card { padding: 15px; display: flex; flex-direction: column; min-height: 190px; }
     .cleanup-card {
       position: relative; height: 190px; min-height: 190px; overflow: visible;
@@ -1085,7 +1101,8 @@ class WindowsTweaksApp extends LitElement {
       this.serviceSamples.set(service.name, [...history, sample].slice(-20));
       this.serviceSamples = new Map(this.serviceSamples);
     } catch (error) {
-      this.error = String(error);
+      this.error = "";
+      this.status = "CPU/memory sample is not currently available for this service.";
     } finally {
       this.serviceLiveLoading = "";
     }
@@ -1116,7 +1133,8 @@ class WindowsTweaksApp extends LitElement {
         { name: app.name, blocked: nextBlocked },
       );
     } catch (error) {
-      this.error = String(error);
+      this.error = "";
+      this.status = "Firewall details are temporarily unavailable for this package.";
     }
   }
 
@@ -1654,18 +1672,22 @@ class WindowsTweaksApp extends LitElement {
         ${latest ? html`
           <div class="spark-grid">
             <div>
-              <strong>CPU ${latest.cpu_percent.toFixed(1)}%</strong>
+              <strong>CPU ${latest.cpu_percent == null ? "—" : `${latest.cpu_percent.toFixed(1)}%`}</strong>
               ${sparkline(samples.map((item) => item.cpu_percent), "#0b57d0")}
             </div>
             <div>
-              <strong>Memory ${Math.round(latest.memory_bytes / 1048576)} MB</strong>
+              <strong>Memory ${latest.memory_bytes == null ? "—" : `${Math.round(latest.memory_bytes / 1048576)} MB`}</strong>
               ${sparkline(samples.map((item) => item.memory_bytes), "#087f8c")}
             </div>
             <div>
-              <strong>Disk ${(latest.package_bytes + latest.data_bytes > 0
-                ? Math.round((latest.package_bytes + latest.data_bytes) / 1048576)
-                : 0)} MB</strong>
-              ${sparkline(samples.map((item) => item.package_bytes + item.data_bytes), "#7c3aed")}
+              <strong>Disk ${latest.package_bytes == null && latest.data_bytes == null
+                ? "—"
+                : `${Math.round(((latest.package_bytes || 0) + (latest.data_bytes || 0)) / 1048576)} MB`}</strong>
+              ${sparkline(samples.map((item) =>
+                item.package_bytes == null && item.data_bytes == null
+                  ? null
+                  : (item.package_bytes || 0) + (item.data_bytes || 0)
+              ), "#7c3aed")}
             </div>
           </div>
           <div class="live-sample">${latest.running
@@ -1675,19 +1697,44 @@ class WindowsTweaksApp extends LitElement {
           </div>
         ` : ""}
         <div class="toolbar"><span class="spacer"></span>
-          <button class="action ${this.appLiveLoading === app.name ? "button-busy" : ""}"
+          <button class="action icon-action ${this.appLiveLoading === app.name ? "button-busy" : ""}"
             ?disabled=${Boolean(this.appLiveLoading)}
+            aria-label="Sample app usage" title="Sample CPU, memory, and disk usage"
             @click=${(event) => { event.stopPropagation(); this.sampleAppUsage(app); }}>
-            ${this.appLiveLoading === app.name ? "Sampling" : "Sample"}
+            ${icon("sync")}
           </button>
-          <button class="action" @click=${(event) => { event.stopPropagation(); this.showAppNetwork(app); }}>
-            Network
+          <button class="action icon-action" aria-label="Network access" title="Review network access"
+            @click=${(event) => { event.stopPropagation(); this.showAppNetwork(app); }}>
+            ${icon("network")}
           </button>
-          <button class="action" @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "deselect" }); }}>Keep</button>
-          <button class="action" @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "select" }); }}>Remove</button>
+          <button class="action icon-action" aria-label="Keep app" title="Keep app"
+            @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "deselect" }); }}>
+            ${icon("check")}
+          </button>
+          <button class="action icon-action" aria-label="Mark app for removal"
+            title=${app.protected_by ? `Protected: ${app.protected_by}` : "Mark for removal"}
+            ?disabled=${Boolean(app.protected_by)}
+            @click=${(event) => { event.stopPropagation(); this.perform("app_decision", { names: [app.name], decision: "select" }); }}>
+            ${icon("trash")}
+          </button>
         </div>
       </article>
-      `})}</div>`;
+      `})}</div>
+      <div class="pagination">
+        <button class="action" ?disabled=${this.appPage <= 1 || this.appDetailsLoading}
+          @click=${async () => { this.appPage -= 1; await this.loadAppDetails(
+            visible.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+          ); }}>
+          Previous
+        </button>
+        <span class="muted">Page ${this.appPage} of ${pageCount} · Showing ${start + 1}-${Math.min(start + this.appPageSize, visible.length)} of ${visible.length}</span>
+        <button class="action" ?disabled=${this.appPage >= pageCount || this.appDetailsLoading}
+          @click=${async () => { this.appPage += 1; await this.loadAppDetails(
+            visible.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+          ); }}>
+          Next
+        </button>
+      </div>`;
   }
 
   renderServices() {
@@ -1753,15 +1800,15 @@ class WindowsTweaksApp extends LitElement {
         ${latestServiceSample ? html`
           <div class="spark-grid">
             <div>
-              <strong>CPU ${latestServiceSample.cpu_percent.toFixed(1)}%</strong>
+              <strong>CPU ${latestServiceSample.cpu_percent == null ? "—" : `${latestServiceSample.cpu_percent.toFixed(1)}%`}</strong>
               ${sparkline(selectedSamples.map((item) => item.cpu_percent), "#0b57d0")}
             </div>
             <div>
-              <strong>Memory ${Math.round(latestServiceSample.memory_bytes / 1048576)} MB</strong>
+              <strong>Memory ${latestServiceSample.memory_bytes == null ? "—" : `${Math.round(latestServiceSample.memory_bytes / 1048576)} MB`}</strong>
               ${sparkline(selectedSamples.map((item) => item.memory_bytes), "#087f8c")}
             </div>
             <div>
-              <strong>Executable ${Math.round(latestServiceSample.executable_bytes / 1048576)} MB</strong>
+              <strong>Executable ${latestServiceSample.executable_bytes == null ? "—" : `${Math.round(latestServiceSample.executable_bytes / 1048576)} MB`}</strong>
               ${sparkline(selectedSamples.map((item) => item.executable_bytes), "#7c3aed")}
             </div>
           </div>

@@ -35,7 +35,7 @@ var T = globalThis, F = T.ShadowRoot && (T.ShadyCSS === void 0 || T.ShadyCSS.nat
 })(o) : o;
 
 // node_modules/@lit/reactive-element/reactive-element.js
-var { is: Pe, defineProperty: Ee, getOwnPropertyDescriptor: Le, getOwnPropertyNames: Ue, getOwnPropertySymbols: Re, getPrototypeOf: ze } = Object, j = globalThis, de = j.trustedTypes, Oe = de ? de.emptyScript : "", Ie = j.reactiveElementPolyfillSupport, R = (o, e) => o, Q = { toAttribute(o, e) {
+var { is: Pe, defineProperty: Ee, getOwnPropertyDescriptor: Le, getOwnPropertyNames: Ue, getOwnPropertySymbols: ze, getPrototypeOf: Re } = Object, j = globalThis, de = j.trustedTypes, Oe = de ? de.emptyScript : "", De = j.reactiveElementPolyfillSupport, z = (o, e) => o, Q = { toAttribute(o, e) {
   switch (e) {
     case Boolean:
       o = o ? Oe : null;
@@ -93,14 +93,14 @@ var x = class extends HTMLElement {
     return this.elementProperties.get(e) ?? he;
   }
   static _$Ei() {
-    if (this.hasOwnProperty(R("elementProperties"))) return;
-    let e = ze(this);
+    if (this.hasOwnProperty(z("elementProperties"))) return;
+    let e = Re(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
-    if (this.hasOwnProperty(R("finalized"))) return;
-    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(R("properties"))) {
-      let t = this.properties, i = [...Ue(t), ...Re(t)];
+    if (this.hasOwnProperty(z("finalized"))) return;
+    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(z("properties"))) {
+      let t = this.properties, i = [...Ue(t), ...ze(t)];
       for (let a of i) this.createProperty(a, t[a]);
     }
     let e = this[Symbol.metadata];
@@ -245,30 +245,30 @@ var x = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-x.elementStyles = [], x.shadowRootOptions = { mode: "open" }, x[R("elementProperties")] = /* @__PURE__ */ new Map(), x[R("finalized")] = /* @__PURE__ */ new Map(), Ie?.({ ReactiveElement: x }), (j.reactiveElementVersions ??= []).push("2.1.2");
+x.elementStyles = [], x.shadowRootOptions = { mode: "open" }, x[z("elementProperties")] = /* @__PURE__ */ new Map(), x[z("finalized")] = /* @__PURE__ */ new Map(), De?.({ ReactiveElement: x }), (j.reactiveElementVersions ??= []).push("2.1.2");
 
 // node_modules/lit-html/lit-html.js
-var ee = globalThis, ge = (o) => o, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (o) => o }) : void 0, xe = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, De = `<${we}>`, M = document, O = () => M.createComment(""), I = (o) => o === null || typeof o != "object" && typeof o != "function", te = Array.isArray, Ne = (o) => te(o) || typeof o?.[Symbol.iterator] == "function", Y = `[ 	
-\f\r]`, z = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, be = />/g, S = RegExp(`>|${Y}(?:([^\\s"'>=/]+)(${Y}*=${Y}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, ye = /"/g, ke = /^(?:script|style|textarea|title)$/i, ie = (o) => (e, ...t) => ({ _$litType$: o, strings: e, values: t }), d = ie(1), v = ie(2), Ge = ie(3), C = /* @__PURE__ */ Symbol.for("lit-noChange"), f = /* @__PURE__ */ Symbol.for("lit-nothing"), $e = /* @__PURE__ */ new WeakMap(), A = M.createTreeWalker(M, 129);
+var ee = globalThis, ge = (o) => o, B = ee.trustedTypes, me = B ? B.createPolicy("lit-html", { createHTML: (o) => o }) : void 0, xe = "$lit$", k = `lit$${Math.random().toFixed(9).slice(2)}$`, we = "?" + k, Ie = `<${we}>`, M = document, O = () => M.createComment(""), D = (o) => o === null || typeof o != "object" && typeof o != "function", te = Array.isArray, Ne = (o) => te(o) || typeof o?.[Symbol.iterator] == "function", Y = `[ 	
+\f\r]`, R = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ve = /-->/g, be = />/g, S = RegExp(`>|${Y}(?:([^\\s"'>=/]+)(${Y}*=${Y}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, ye = /"/g, ke = /^(?:script|style|textarea|title)$/i, ie = (o) => (e, ...t) => ({ _$litType$: o, strings: e, values: t }), d = ie(1), m = ie(2), Ke = ie(3), C = /* @__PURE__ */ Symbol.for("lit-noChange"), f = /* @__PURE__ */ Symbol.for("lit-nothing"), $e = /* @__PURE__ */ new WeakMap(), A = M.createTreeWalker(M, 129);
 function _e(o, e) {
   if (!te(o) || !o.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return me !== void 0 ? me.createHTML(e) : e;
 }
 var Te = (o, e) => {
-  let t = o.length - 1, i = [], a, s = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", c = z;
+  let t = o.length - 1, i = [], a, s = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", c = R;
   for (let p = 0; p < t; p++) {
-    let h = o[p], r, m, l = -1, n = 0;
-    for (; n < h.length && (c.lastIndex = n, m = c.exec(h), m !== null); ) n = c.lastIndex, c === z ? m[1] === "!--" ? c = ve : m[1] !== void 0 ? c = be : m[2] !== void 0 ? (ke.test(m[2]) && (a = RegExp("</" + m[2], "g")), c = S) : m[3] !== void 0 && (c = S) : c === S ? m[0] === ">" ? (c = a ?? z, l = -1) : m[1] === void 0 ? l = -2 : (l = c.lastIndex - m[2].length, r = m[1], c = m[3] === void 0 ? S : m[3] === '"' ? ye : fe) : c === ye || c === fe ? c = S : c === ve || c === be ? c = z : (c = S, a = void 0);
+    let h = o[p], r, v, l = -1, n = 0;
+    for (; n < h.length && (c.lastIndex = n, v = c.exec(h), v !== null); ) n = c.lastIndex, c === R ? v[1] === "!--" ? c = ve : v[1] !== void 0 ? c = be : v[2] !== void 0 ? (ke.test(v[2]) && (a = RegExp("</" + v[2], "g")), c = S) : v[3] !== void 0 && (c = S) : c === S ? v[0] === ">" ? (c = a ?? R, l = -1) : v[1] === void 0 ? l = -2 : (l = c.lastIndex - v[2].length, r = v[1], c = v[3] === void 0 ? S : v[3] === '"' ? ye : fe) : c === ye || c === fe ? c = S : c === ve || c === be ? c = R : (c = S, a = void 0);
     let u = c === S && o[p + 1].startsWith("/>") ? " " : "";
-    s += c === z ? h + De : l >= 0 ? (i.push(r), h.slice(0, l) + xe + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
+    s += c === R ? h + Ie : l >= 0 ? (i.push(r), h.slice(0, l) + xe + h.slice(l) + k + u) : h + k + (l === -2 ? p : u);
   }
   return [_e(o, s + (o[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
-}, D = class o {
+}, I = class o {
   constructor({ strings: e, _$litType$: t }, i) {
     let a;
     this.parts = [];
-    let s = 0, c = 0, p = e.length - 1, h = this.parts, [r, m] = Te(e, t);
+    let s = 0, c = 0, p = e.length - 1, h = this.parts, [r, v] = Te(e, t);
     if (this.el = o.createElement(r, i), A.currentNode = this.el.content, t === 2 || t === 3) {
       let l = this.el.content.firstChild;
       l.replaceWith(...l.childNodes);
@@ -276,8 +276,8 @@ var Te = (o, e) => {
     for (; (a = A.nextNode()) !== null && h.length < p; ) {
       if (a.nodeType === 1) {
         if (a.hasAttributes()) for (let l of a.getAttributeNames()) if (l.endsWith(xe)) {
-          let n = m[c++], u = a.getAttribute(l).split(k), b = /([.?@])?(.*)/.exec(n);
-          h.push({ type: 1, index: s, name: b[2], strings: u, ctor: b[1] === "." ? G : b[1] === "?" ? K : b[1] === "@" ? Z : E }), a.removeAttribute(l);
+          let n = v[c++], u = a.getAttribute(l).split(k), b = /([.?@])?(.*)/.exec(n);
+          h.push({ type: 1, index: s, name: b[2], strings: u, ctor: b[1] === "." ? K : b[1] === "?" ? G : b[1] === "@" ? Z : E }), a.removeAttribute(l);
         } else l.startsWith(k) && (h.push({ type: 6, index: s }), a.removeAttribute(l));
         if (ke.test(a.tagName)) {
           let l = a.textContent.split(k), n = l.length - 1;
@@ -302,7 +302,7 @@ var Te = (o, e) => {
 };
 function P(o, e, t = o, i) {
   if (e === C) return e;
-  let a = i !== void 0 ? t._$Co?.[i] : t._$Cl, s = I(e) ? void 0 : e._$litDirective$;
+  let a = i !== void 0 ? t._$Co?.[i] : t._$Cl, s = D(e) ? void 0 : e._$litDirective$;
   return a?.constructor !== s && (a?._$AO?.(!1), s === void 0 ? a = void 0 : (a = new s(o), a._$AT(o, t, i)), i !== void 0 ? (t._$Co ??= [])[i] = a : t._$Cl = a), a !== void 0 && (e = P(o, a._$AS(o, e.values), a, i)), e;
 }
 var J = class {
@@ -350,7 +350,7 @@ var J = class {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = P(this, e, t), I(e) ? e === f || e == null || e === "" ? (this._$AH !== f && this._$AR(), this._$AH = f) : e !== this._$AH && e !== C && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Ne(e) ? this.k(e) : this._(e);
+    e = P(this, e, t), D(e) ? e === f || e == null || e === "" ? (this._$AH !== f && this._$AR(), this._$AH = f) : e !== this._$AH && e !== C && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Ne(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -359,10 +359,10 @@ var J = class {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== f && I(this._$AH) ? this._$AA.nextSibling.data = e : this.T(M.createTextNode(e)), this._$AH = e;
+    this._$AH !== f && D(this._$AH) ? this._$AA.nextSibling.data = e : this.T(M.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    let { values: t, _$litType$: i } = e, a = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = D.createElement(_e(i.h, i.h[0]), this.options)), i);
+    let { values: t, _$litType$: i } = e, a = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = I.createElement(_e(i.h, i.h[0]), this.options)), i);
     if (this._$AH?._$AD === a) this._$AH.p(t);
     else {
       let s = new J(a, this), c = s.u(this.options);
@@ -371,7 +371,7 @@ var J = class {
   }
   _$AC(e) {
     let t = $e.get(e.strings);
-    return t === void 0 && $e.set(e.strings, t = new D(e)), t;
+    return t === void 0 && $e.set(e.strings, t = new I(e)), t;
   }
   k(e) {
     te(this._$AH) || (this._$AH = [], this._$AR());
@@ -400,24 +400,24 @@ var J = class {
   }
   _$AI(e, t = this, i, a) {
     let s = this.strings, c = !1;
-    if (s === void 0) e = P(this, e, t, 0), c = !I(e) || e !== this._$AH && e !== C, c && (this._$AH = e);
+    if (s === void 0) e = P(this, e, t, 0), c = !D(e) || e !== this._$AH && e !== C, c && (this._$AH = e);
     else {
       let p = e, h, r;
-      for (e = s[0], h = 0; h < s.length - 1; h++) r = P(this, p[i + h], t, h), r === C && (r = this._$AH[h]), c ||= !I(r) || r !== this._$AH[h], r === f ? e = f : e !== f && (e += (r ?? "") + s[h + 1]), this._$AH[h] = r;
+      for (e = s[0], h = 0; h < s.length - 1; h++) r = P(this, p[i + h], t, h), r === C && (r = this._$AH[h]), c ||= !D(r) || r !== this._$AH[h], r === f ? e = f : e !== f && (e += (r ?? "") + s[h + 1]), this._$AH[h] = r;
     }
     c && !a && this.j(e);
   }
   j(e) {
     e === f ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
-}, G = class extends E {
+}, K = class extends E {
   constructor() {
     super(...arguments), this.type = 3;
   }
   j(e) {
     this.element[this.name] = e === f ? void 0 : e;
   }
-}, K = class extends E {
+}, G = class extends E {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -448,7 +448,7 @@ var J = class {
   }
 };
 var Fe = ee.litHtmlPolyfillSupport;
-Fe?.(D, N), (ee.litHtmlVersions ??= []).push("3.3.3");
+Fe?.(I, N), (ee.litHtmlVersions ??= []).push("3.3.3");
 var Se = (o, e, t) => {
   let i = t?.renderBefore ?? e, a = i._$litPart$;
   if (a === void 0) {
@@ -567,32 +567,33 @@ var Be = [
 ];
 function y(o) {
   let e = {
-    home: v`<path d="m3 11 9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>`,
-    sliders: v`<path d="M6 3v18M12 3v18M18 3v18"/><circle cx="6" cy="8" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="7" r="2"/>`,
-    registry: v`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M10 9v12M10 14h10"/>`,
-    apps: v`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`,
-    services: v`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
-    "visual-effects": v`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 8l2 2-2 2M12 8h5M12 12h5"/>`,
-    power: v`<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M21 10h2v4h-2M7 10v4M11 10v4M15 10v4"/>`,
-    startup: v`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
-    cleanup: v`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
-    files: v`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
-    windows: v`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
-    trash: v`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
-    sync: v`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
-    crash: v`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
-    check: v`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
-    warning: v`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
-    error: v`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>`,
-    skipped: v`<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>`,
-    backup: v`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
-    audit: v`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
-    about: v`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
-    github: v`<path fill="currentColor" stroke="none" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/>`,
-    star: v`<path fill="currentColor" stroke="none" d="M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.328.668A.75.75 0 0 1 12 .25Zm0 2.445L9.44 7.882a.75.75 0 0 1-.565.41l-5.725.832 4.143 4.038a.748.748 0 0 1 .215.664l-.978 5.702 5.121-2.692a.75.75 0 0 1 .698 0l5.12 2.692-.977-5.702a.748.748 0 0 1 .215-.664l4.143-4.038-5.725-.831a.75.75 0 0 1-.565-.41L12 2.694Z"/>`,
-    more: v`<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`
+    home: m`<path d="m3 11 9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>`,
+    sliders: m`<path d="M6 3v18M12 3v18M18 3v18"/><circle cx="6" cy="8" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="7" r="2"/>`,
+    registry: m`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M10 9v12M10 14h10"/>`,
+    apps: m`<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`,
+    services: m`<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>`,
+    "visual-effects": m`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 8l2 2-2 2M12 8h5M12 12h5"/>`,
+    power: m`<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M21 10h2v4h-2M7 10v4M11 10v4M15 10v4"/>`,
+    startup: m`<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>`,
+    cleanup: m`<path d="m5 20 7-7"/><path d="m10 11 7-7 4 4-7 7Z"/><path d="m15 6 4 4"/>`,
+    files: m`<path d="M4 7h6l2 2h8v11H4Z"/><path d="M4 7V4h7l2 3"/>`,
+    windows: m`<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M12 4v15M3 11h18"/><path d="M7 7h2M15 14h2"/>`,
+    trash: m`<path d="M5 7h14M8 4h8l1 3M7 7l1 14h8l1-14"/><path d="M10 10v7M14 10v7"/>`,
+    sync: m`<path d="M5 8a8 8 0 0 1 14-1"/><path d="m16 3 3 4-5 1M19 16A8 8 0 0 1 5 17"/><path d="m8 21-3-4 5-1"/>`,
+    network: m`<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="m7 11 10-4M7 13l10 4"/>`,
+    crash: m`<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v5h4M9 11l6 6M15 11l-6 6"/>`,
+    check: m`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 6-7"/>`,
+    warning: m`<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 18h.01"/>`,
+    error: m`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>`,
+    skipped: m`<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>`,
+    backup: m`<path d="M4 8a8 8 0 1 1 1 9"/><path d="M4 4v5h5"/><path d="M12 8v5l3 2"/>`,
+    audit: m`<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-3M12 8h5M7 14l1 1 2-3M12 14h5M7 19h10"/>`,
+    about: m`<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7" r=".8" fill="currentColor"/>`,
+    github: m`<path fill="currentColor" stroke="none" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/>`,
+    star: m`<path fill="currentColor" stroke="none" d="M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.328.668A.75.75 0 0 1 12 .25Zm0 2.445L9.44 7.882a.75.75 0 0 1-.565.41l-5.725.832 4.143 4.038a.748.748 0 0 1 .215.664l-.978 5.702 5.121-2.692a.75.75 0 0 1 .698 0l5.12 2.692-.977-5.702a.748.748 0 0 1 .215-.664l4.143-4.038-5.725-.831a.75.75 0 0 1-.565-.41L12 2.694Z"/>`,
+    more: m`<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`
   };
-  return v`<svg viewBox="0 0 24 24" aria-hidden="true">${e[o] || e.about}</svg>`;
+  return m`<svg viewBox="0 0 24 24" aria-hidden="true">${e[o] || e.about}</svg>`;
 }
 function Ae(o) {
   let e = [
@@ -611,20 +612,22 @@ function qe(o) {
   return e[Math.abs(t) % e.length];
 }
 function L(o, e) {
-  if (!o.length) return d`<span class="muted">No samples yet</span>`;
-  let t = 120, i = 30, a = Math.max(...o, 1), s = Math.min(...o, 0), c = Math.max(a - s, 1), p = o.map((h, r) => {
-    let m = o.length === 1 ? t / 2 : r * t / (o.length - 1), l = i - (h - s) / c * (i - 4) - 2;
-    return `${m},${l}`;
-  }).join(" ");
+  let t = o.filter((r) => Number.isFinite(r));
+  if (!t.length) return d`<span class="muted">—</span>`;
+  let i = 120, a = 30, s = Math.max(...t, 1), c = Math.min(...t, 0), p = Math.max(s - c, 1), h = o.map((r, v) => {
+    if (!Number.isFinite(r)) return null;
+    let l = o.length === 1 ? i / 2 : v * i / (o.length - 1), n = a - (r - c) / p * (a - 4) - 2;
+    return `${l},${n}`;
+  }).filter(Boolean).join(" ");
   return d`
-    <svg class="sparkline" viewBox="0 0 ${t} ${i}" aria-hidden="true">
-      <line x1="0" y1="1" x2="${t}" y2="1"
+    <svg class="sparkline" viewBox="0 0 ${i} ${a}" aria-hidden="true">
+      <line x1="0" y1="1" x2="${i}" y2="1"
         stroke="currentColor" stroke-width=".5" opacity=".16"></line>
-      <line x1="0" y1="${i / 2}" x2="${t}" y2="${i / 2}"
+      <line x1="0" y1="${a / 2}" x2="${i}" y2="${a / 2}"
         stroke="currentColor" stroke-width=".5" opacity=".14"></line>
-      <line x1="0" y1="${i - 1}" x2="${t}" y2="${i - 1}"
+      <line x1="0" y1="${a - 1}" x2="${i}" y2="${a - 1}"
         stroke="currentColor" stroke-width=".5" opacity=".16"></line>
-      <polyline points=${p} fill="none" stroke=${e} stroke-width="2"
+      <polyline points=${h} fill="none" stroke=${e} stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round"></polyline>
     </svg>
   `;
@@ -638,7 +641,7 @@ function se(o) {
   return `${o.cached ? "Cached" : "Fresh"} \xB7 ${t} old`;
 }
 function H(o, e, t) {
-  let i = o.map((a) => Number(a?.[e])).filter((a) => Number.isFinite(a));
+  let i = o.map((a) => a?.[e] == null ? null : Number(a[e])).filter((a) => Number.isFinite(a));
   return i.length ? t === "min" ? Math.min(...i) : t === "max" ? Math.max(...i) : i.reduce((a, s) => a + s, 0) / i.length : null;
 }
 var re = class extends _ {
@@ -908,6 +911,10 @@ var re = class extends _ {
     .overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .cleanup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .app-grid { grid-template-columns: 1fr; }
+    .pagination {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #e4e8ee;
+    }
     .app-store-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 14px;
@@ -1001,6 +1008,15 @@ var re = class extends _ {
     .overview-card button { align-self: flex-start; margin-top: auto; }
     .row-actions { display: inline-flex; gap: 6px; }
     .row-actions .action { min-width: 78px; padding-inline: 10px; }
+    .icon-action {
+      width: 34px; min-width: 34px !important; height: 34px;
+      min-height: 34px !important; padding: 7px !important;
+      display: inline-grid; place-items: center;
+    }
+    .icon-action svg {
+      width: 17px; height: 17px; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    }
     .cleanup-card { padding: 15px; display: flex; flex-direction: column; min-height: 190px; }
     .cleanup-card {
       position: relative; height: 190px; min-height: 190px; overflow: visible;
@@ -1383,8 +1399,8 @@ ${t.message}`
       try {
         let t = await window.pywebview.api.service_live(e.name), i = this.serviceSamples.get(e.name) || [];
         this.serviceSamples.set(e.name, [...i, t].slice(-20)), this.serviceSamples = new Map(this.serviceSamples);
-      } catch (t) {
-        this.error = String(t);
+      } catch {
+        this.error = "", this.status = "CPU/memory sample is not currently available for this service.";
       } finally {
         this.serviceLiveLoading = "";
       }
@@ -1410,8 +1426,8 @@ ${t.message}`
         "app_firewall",
         { name: e.name, blocked: i }
       );
-    } catch (t) {
-      this.error = String(t);
+    } catch {
+      this.error = "", this.status = "Firewall details are temporarily unavailable for this package.";
     }
   }
   ensureAppPageDetails() {
@@ -1616,7 +1632,7 @@ ${t.message}`
       for (let b of s)
         n ? u.add(b.key) : u.delete(b.key);
       this.selected = u, this.bulkOption = "";
-    }, m = async (n, u) => {
+    }, v = async (n, u) => {
       n.value.desired = u, this.requestUpdate();
       try {
         await window.pywebview.api.perform("set_registry_values", {
@@ -1684,7 +1700,7 @@ ${t.message}`
             <td>
               ${JSON.stringify(n.value.desired)}
               ${n.value.options?.length ? d`
-              <select @change=${(u) => m(n, JSON.parse(u.target.value))}>
+              <select @change=${(u) => v(n, JSON.parse(u.target.value))}>
                 ${n.value.options.map((u) => d`
                   <option value=${JSON.stringify(u.value)}
                     ?selected=${JSON.stringify(u.value) === JSON.stringify(n.value.desired)}>
@@ -1785,13 +1801,13 @@ ${t.message}`
         ` : ""}
       </div>
       <div class="app-store-grid">${h.map((r) => {
-      let m = Ae(r), l = this.appSamples.get(r.name) || [], n = l.at(-1), u = H(l, "cpu_percent", this.metricMode), b = H(l, "memory_bytes", this.metricMode);
+      let v = Ae(r), l = this.appSamples.get(r.name) || [], n = l.at(-1), u = H(l, "cpu_percent", this.metricMode), b = H(l, "memory_bytes", this.metricMode);
       return d`
       <article class="card app-card" @click=${() => this.openPalette(
         r.manifest_display_name || r.name,
         [
           `Package: ${r.name}`,
-          `Nickname: ${m}`,
+          `Nickname: ${v}`,
           `Full name: ${r.package_full_name || "Unknown"}`,
           `Publisher: ${r.manifest_publisher_display_name || r.publisher || "Unknown"}`,
           `Version: ${r.version || "Unknown"} (${r.architecture || "Unknown architecture"})`,
@@ -1818,7 +1834,7 @@ ${t.message}`
             ${r.manifest_logo_base64 ? d`<img src=${`data:${r.manifest_logo_mime || "image/png"};base64,${r.manifest_logo_base64}`} alt="">` : We(r)}
           </div>
           <div class="app-name">
-            <h3>${m}</h3>
+            <h3>${v}</h3>
             <small>${r.manifest_publisher_display_name || r.publisher || "Unknown publisher"}</small>
           </div>
         </div>
@@ -1834,16 +1850,18 @@ ${t.message}`
         ${n ? d`
           <div class="spark-grid">
             <div>
-              <strong>CPU ${n.cpu_percent.toFixed(1)}%</strong>
+              <strong>CPU ${n.cpu_percent == null ? "\u2014" : `${n.cpu_percent.toFixed(1)}%`}</strong>
               ${L(l.map((g) => g.cpu_percent), "#0b57d0")}
             </div>
             <div>
-              <strong>Memory ${Math.round(n.memory_bytes / 1048576)} MB</strong>
+              <strong>Memory ${n.memory_bytes == null ? "\u2014" : `${Math.round(n.memory_bytes / 1048576)} MB`}</strong>
               ${L(l.map((g) => g.memory_bytes), "#087f8c")}
             </div>
             <div>
-              <strong>Disk ${n.package_bytes + n.data_bytes > 0 ? Math.round((n.package_bytes + n.data_bytes) / 1048576) : 0} MB</strong>
-              ${L(l.map((g) => g.package_bytes + g.data_bytes), "#7c3aed")}
+              <strong>Disk ${n.package_bytes == null && n.data_bytes == null ? "\u2014" : `${Math.round(((n.package_bytes || 0) + (n.data_bytes || 0)) / 1048576)} MB`}</strong>
+              ${L(l.map(
+        (g) => g.package_bytes == null && g.data_bytes == null ? null : (g.package_bytes || 0) + (g.data_bytes || 0)
+      ), "#7c3aed")}
             </div>
           </div>
           <div class="live-sample">${n.running ? `${n.process_count} process${n.process_count === 1 ? "" : "es"} sampled` : "No matching process sampled"}
@@ -1851,28 +1869,57 @@ ${t.message}`
           </div>
         ` : ""}
         <div class="toolbar"><span class="spacer"></span>
-          <button class="action ${this.appLiveLoading === r.name ? "button-busy" : ""}"
+          <button class="action icon-action ${this.appLiveLoading === r.name ? "button-busy" : ""}"
             ?disabled=${!!this.appLiveLoading}
+            aria-label="Sample app usage" title="Sample CPU, memory, and disk usage"
             @click=${(g) => {
         g.stopPropagation(), this.sampleAppUsage(r);
       }}>
-            ${this.appLiveLoading === r.name ? "Sampling" : "Sample"}
+            ${y("sync")}
           </button>
-          <button class="action" @click=${(g) => {
+          <button class="action icon-action" aria-label="Network access" title="Review network access"
+            @click=${(g) => {
         g.stopPropagation(), this.showAppNetwork(r);
       }}>
-            Network
+            ${y("network")}
           </button>
-          <button class="action" @click=${(g) => {
+          <button class="action icon-action" aria-label="Keep app" title="Keep app"
+            @click=${(g) => {
         g.stopPropagation(), this.perform("app_decision", { names: [r.name], decision: "deselect" });
-      }}>Keep</button>
-          <button class="action" @click=${(g) => {
+      }}>
+            ${y("check")}
+          </button>
+          <button class="action icon-action" aria-label="Mark app for removal"
+            title=${r.protected_by ? `Protected: ${r.protected_by}` : "Mark for removal"}
+            ?disabled=${!!r.protected_by}
+            @click=${(g) => {
         g.stopPropagation(), this.perform("app_decision", { names: [r.name], decision: "select" });
-      }}>Remove</button>
+      }}>
+            ${y("trash")}
+          </button>
         </div>
       </article>
       `;
-    })}</div>`;
+    })}</div>
+      <div class="pagination">
+        <button class="action" ?disabled=${this.appPage <= 1 || this.appDetailsLoading}
+          @click=${async () => {
+      this.appPage -= 1, await this.loadAppDetails(
+        s.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+      );
+    }}>
+          Previous
+        </button>
+        <span class="muted">Page ${this.appPage} of ${c} · Showing ${p + 1}-${Math.min(p + this.appPageSize, s.length)} of ${s.length}</span>
+        <button class="action" ?disabled=${this.appPage >= c || this.appDetailsLoading}
+          @click=${async () => {
+      this.appPage += 1, await this.loadAppDetails(
+        s.slice((this.appPage - 1) * this.appPageSize, this.appPage * this.appPageSize)
+      );
+    }}>
+          Next
+        </button>
+      </div>`;
   }
   renderServices() {
     let e = this.data?.items || [], t = this.serviceQuery.trim().toLowerCase(), i = e.filter((l) => {
@@ -1891,7 +1938,7 @@ ${t.message}`
       return (!t || u.includes(t)) && (!this.serviceState || l.state?.toLowerCase() === this.serviceState);
     }), a = Math.max(1, Math.ceil(i.length / this.servicePageSize));
     this.servicePage = Math.min(this.servicePage, a);
-    let s = (this.servicePage - 1) * this.servicePageSize, c = i.slice(s, s + this.servicePageSize), p = i.find((l) => l.name === this.selectedServiceName), h = p ? this.serviceSamples.get(p.name) || [] : [], r = h.at(-1), m = p ? d`
+    let s = (this.servicePage - 1) * this.servicePageSize, c = i.slice(s, s + this.servicePageSize), p = i.find((l) => l.name === this.selectedServiceName), h = p ? this.serviceSamples.get(p.name) || [] : [], r = h.at(-1), v = p ? d`
       <article class="service-details" style="margin: 0 0 14px">
         <div class="service-detail-header">
           <div class="service-detail-heading">
@@ -1917,15 +1964,15 @@ ${t.message}`
         ${r ? d`
           <div class="spark-grid">
             <div>
-              <strong>CPU ${r.cpu_percent.toFixed(1)}%</strong>
+              <strong>CPU ${r.cpu_percent == null ? "\u2014" : `${r.cpu_percent.toFixed(1)}%`}</strong>
               ${L(h.map((l) => l.cpu_percent), "#0b57d0")}
             </div>
             <div>
-              <strong>Memory ${Math.round(r.memory_bytes / 1048576)} MB</strong>
+              <strong>Memory ${r.memory_bytes == null ? "\u2014" : `${Math.round(r.memory_bytes / 1048576)} MB`}</strong>
               ${L(h.map((l) => l.memory_bytes), "#087f8c")}
             </div>
             <div>
-              <strong>Executable ${Math.round(r.executable_bytes / 1048576)} MB</strong>
+              <strong>Executable ${r.executable_bytes == null ? "\u2014" : `${Math.round(r.executable_bytes / 1048576)} MB`}</strong>
               ${L(h.map((l) => l.executable_bytes), "#7c3aed")}
             </div>
           </div>
@@ -1967,7 +2014,7 @@ ${t.message}`
         <span class="spacer"></span>
         <button class="action" ?disabled=${this.loading} @click=${() => this.refresh("Services")}>Refresh</button>
       </div>
-      ${m}
+      ${v}
       <table class="services-table"><thead><tr><th></th><th>Service</th><th>Startup</th><th>State</th><th>CPU ${this.metricMode}</th><th>Memory ${this.metricMode}</th><th>Dependencies</th><th></th></tr></thead>
       <tbody>${c.map((l) => {
       let n = this.serviceSamples.get(l.name) || [], u = H(n, "cpu_percent", this.metricMode), b = H(n, "memory_bytes", this.metricMode) ?? l.memory_bytes, $ = l.state?.toLowerCase() === "running", g = l.start_mode?.toLowerCase() === "disabled", ne = l.compatibility?.state === "not_applicable", oe = (Me, Ce) => this.openPalette(

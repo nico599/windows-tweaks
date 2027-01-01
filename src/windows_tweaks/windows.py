@@ -534,9 +534,10 @@ class Appx:
                 "$paths=@($m.Package.Applications.Application | "
                 "Where-Object {$null -ne $_.Executable} | "
                 "ForEach-Object {[IO.Path]::Combine($root,[string]$_.Executable)}); "
-                f"$rules=@(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Outbound "
-                f"-DisplayName '{rule_prefix.replace(chr(39), chr(39)*2)}*' "
-                "-ErrorAction SilentlyContinue | ForEach-Object { "
+                "$rules=@(Get-NetFirewallRule -PolicyStore ActiveStore "
+                "-ErrorAction SilentlyContinue | Where-Object { "
+                "$_.Direction -eq 'Outbound' -and $_.DisplayName -like "
+                f"'{rule_prefix.replace(chr(39), chr(39)*2)}*' }} | ForEach-Object {{ "
                 "$rule=$_; $filter=$rule | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue; "
                 "[ordered]@{ name=[string]$rule.DisplayName; enabled=[bool]$rule.Enabled; "
                 "action=[string]$rule.Action; program=[string]$filter.Program } }); "
@@ -610,26 +611,31 @@ class Services:
             "$service=Get-CimInstance Win32_Service -ErrorAction Stop | "
             "Where-Object {$_.Name -ieq $name} | Select-Object -First 1; "
             "if (-not $service) { [Console]::Error.WriteLine('Service not found'); exit 3 }; "
-            "$pid=[int]$service.ProcessId; $running=$pid -gt 0; "
+            "$processId=[int]$service.ProcessId; $running=$processId -gt 0; "
             "$path=[string]$service.PathName; $shared=$service.ServiceType -like '*ShareProcess*'; "
             "$executable=$null; if ($path -match '^\\s*\"([^\"]+)\"') { $executable=$Matches[1] } "
             "elseif ($path -match '^\\s*(\\S+)') { $executable=$Matches[1] }; "
             "$before=$null; $beforeCpu=0.0; if ($running) { "
-            "try { $before=Get-Process -Id $pid -ErrorAction Stop; "
+            "try { $before=Get-Process -Id $processId -ErrorAction Stop; "
             "$beforeCpu=$before.TotalProcessorTime.TotalSeconds } catch { $running=$false } }; "
             "Start-Sleep -Milliseconds 1000; $after=$null; $cpu=0.0; $memory=0; "
-            "if ($running) { try { $after=Get-Process -Id $pid -ErrorAction Stop; "
+            "if ($running) { try { $after=Get-Process -Id $processId -ErrorAction Stop; "
             "$cpu=($after.TotalProcessorTime.TotalSeconds-$beforeCpu) / "
             "[Environment]::ProcessorCount * 100; $memory=[int64]$after.WorkingSet64 } catch {} }; "
             "$size=0; $expanded=[Environment]::ExpandEnvironmentVariables($executable); "
             "if ($expanded -and (Test-Path -LiteralPath $expanded -PathType Leaf)) { "
             "try { $size=[int64](Get-Item -LiteralPath $expanded).Length } catch {} }; "
             "[ordered]@{ running=[bool]$running; process_count=[int]([bool]$running); "
-            "process_id=[int]$pid; shared_process=[bool]$shared; "
+            "process_id=[int]$processId; shared_process=[bool]$shared; "
             "memory_bytes=[int64]$memory; cpu_percent=[double]$cpu; "
             "executable_bytes=[int64]$size; executable=[string]$expanded; "
             "sampled_at=[DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress"
         )
+        if result.returncode:
+            raise OSError(
+                result.stderr.strip()
+                or f"PowerShell exited with code {result.returncode}"
+            )
         try:
             data = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
@@ -645,8 +651,6 @@ class Services:
             "executable": str,
             "sampled_at": str,
         }
-        if result.returncode:
-            raise OSError(result.stderr.strip() or f"PowerShell exited with code {result.returncode}")
         if not isinstance(data, dict) or any(
             not isinstance(data.get(key), kinds)
             for key, kinds in required.items()
