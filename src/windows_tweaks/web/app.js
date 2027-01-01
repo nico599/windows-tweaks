@@ -277,7 +277,7 @@ var Re = (r, e) => {
       if (i.nodeType === 1) {
         if (i.hasAttributes()) for (let h of i.getAttributeNames()) if (h.endsWith(be)) {
           let o = b[n++], p = i.getAttribute(h).split($), f = /([.?@])?(.*)/.exec(o);
-          c.push({ type: 1, index: a, name: f[2], strings: p, ctor: f[1] === "." ? Q : f[1] === "?" ? K : f[1] === "@" ? Y : E }), i.removeAttribute(h);
+          c.push({ type: 1, index: a, name: f[2], strings: p, ctor: f[1] === "." ? Q : f[1] === "?" ? Y : f[1] === "@" ? K : E }), i.removeAttribute(h);
         } else h.startsWith($) && (c.push({ type: 6, index: a }), i.removeAttribute(h));
         if (fe.test(i.tagName)) {
           let h = i.textContent.split($), o = h.length - 1;
@@ -417,14 +417,14 @@ var F = class {
   j(e) {
     this.element[this.name] = e === m ? void 0 : e;
   }
-}, K = class extends E {
+}, Y = class extends E {
   constructor() {
     super(...arguments), this.type = 4;
   }
   j(e) {
     this.element.toggleAttribute(this.name, !!e && e !== m);
   }
-}, Y = class extends E {
+}, K = class extends E {
   constructor(e, t, s, i, a) {
     super(e, t, s, i, a), this.type = 5;
   }
@@ -985,7 +985,19 @@ var te = class extends w {
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .update-button {
+      position: relative; padding-left: 23px;
       color: #6b4f00; background: #fef3d0; border-color: #efd99b;
+    }
+    .update-button::before {
+      content: ""; position: absolute; left: 9px; top: 50%;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #d93025; box-shadow: 0 0 0 0 rgba(217, 48, 37, .42);
+      transform: translateY(-50%); animation: update-pulse 1.8s ease-out infinite;
+    }
+    @keyframes update-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .42); }
+      70% { box-shadow: 0 0 0 7px rgba(217, 48, 37, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(217, 48, 37, 0); }
     }
     table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
     th { padding: 10px 12px; text-align: left; color: var(--muted); background: var(--surface-soft); font-size: 12px; font-weight: 650; }
@@ -1125,6 +1137,13 @@ var te = class extends w {
     }
   }
   async checkForUpdates(e = !1) {
+    if (!e)
+      try {
+        let t = await window.pywebview.api.update_result();
+        t && (this.error = t.error || "", this.status = t.message || "Update completed.");
+      } catch (t) {
+        this.error = String(t);
+      }
     try {
       let t = e ? await window.pywebview.api.check_update() : await window.pywebview.api.update_notice();
       this.updateInfo = t?.revisions_differ ? t : null, e && (this.status = this.updateInfo ? "Update available." : "Windows Tweaks is up to date.");

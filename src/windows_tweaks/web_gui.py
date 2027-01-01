@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -97,6 +98,17 @@ class WebApi:
     def check_update(self) -> dict | None:
         return updater.update_notice(force=True)
 
+    def update_result(self) -> dict | None:
+        path = self.service.state_dir / "update-helper-result.json"
+        try:
+            result = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(f"Invalid update helper result in {path}: {exc}") from exc
+        path.unlink(missing_ok=True)
+        return result
+
     def analyze_app_data(self) -> dict:
         return self.service.analyze_app_data()
 
@@ -110,15 +122,54 @@ class WebApi:
             expected = data.get("expected")
             if not isinstance(expected, dict) or not isinstance(expected.get("branch"), str):
                 raise ValueError("Invalid update preview")
-            result = updater.update(expected["branch"], expected)
-            return {
-                **result,
-                "message": (
-                    "Update installed. Windows Tweaks will restart."
-                    if result["updated"]
-                    else "Windows Tweaks is already current."
+            status = updater.check_update(expected["branch"])
+            updater.validate_update(status)
+            if status != expected:
+                raise updater.UpdateError(
+                    "Checkout or remote branch changed; review the update and try again."
+                )
+            self.service.state_dir.mkdir(parents=True, exist_ok=True)
+            request = self.service.state_dir / "pending-update.json"
+            request.write_text(
+                json.dumps(
+                    {"branch": expected["branch"], "expected": expected},
+                    indent=2,
+                    ensure_ascii=False,
                 ),
-                "restart_required": result["updated"],
+                encoding="utf-8",
+            )
+            result_path = self.service.state_dir / "update-helper-result.json"
+            log_path = self.service.state_dir / "update-helper.log"
+            flags = 0
+            if os.name == "nt":
+                flags = (
+                    subprocess.CREATE_NEW_PROCESS_GROUP
+                    | subprocess.DETACHED_PROCESS
+                )
+            with log_path.open("ab") as log:
+                subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-m",
+                        "windows_tweaks.update_helper",
+                        "--request",
+                        str(request),
+                        "--result",
+                        str(result_path),
+                        "--parent-pid",
+                        str(os.getpid()),
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    cwd=os.getcwd(),
+                    close_fds=True,
+                    creationflags=flags,
+                )
+            return {
+                "scheduled": True,
+                "message": "Update scheduled. Windows Tweaks is closing now.",
+                "restart_required": True,
             }
         if action == "save_setup":
             preferences = data.get("preferences")
@@ -228,18 +279,6 @@ class WebApi:
         raise ValueError(f"Unknown action: {action}")
 
     def restart(self) -> dict:
-        creation_flags = 0
-        if os.name == "nt":
-            creation_flags = (
-                subprocess.CREATE_NEW_PROCESS_GROUP
-                | subprocess.DETACHED_PROCESS
-            )
-        subprocess.Popen(
-            [sys.executable, "-m", "windows_tweaks.web_gui"],
-            cwd=os.getcwd(),
-            close_fds=True,
-            creationflags=creation_flags,
-        )
         if _ACTIVE_WINDOW is not None:
             _ACTIVE_WINDOW.destroy()
         return {"restarting": True}
